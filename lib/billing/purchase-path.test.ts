@@ -216,7 +216,16 @@ describe("one purchase by an early user, from the press to the reader (Phase 30,
     for (const wordsVersion of earlyVersions) {
       const fake = fakeBilling();
       const launchedAt = launchDays === null ? null : new Date(NOW_ISH(fake).getTime() + launchDays * DAY);
-      expect(await earlyPress(fake, launchedAt, wordsVersion)).toEqual({ kind: "words-changed", words: agreementWords("low_month"), version: AGREEMENT_WORDS_VERSION });
+      // Only the record whose 60 days have ended is told the price changed, with the day they ended.
+      const ended = earlyStanding(recordOf(fake, launchedAt), NOW_ISH(fake))?.halfPriceEndedAt ?? null;
+      expect(ended === null).toBe(launchDays !== -70);
+      expect(await earlyPress(fake, launchedAt, wordsVersion)).toEqual({
+        kind: "words-changed",
+        words: agreementWords("low_month"),
+        version: AGREEMENT_WORDS_VERSION,
+        why: ended === null ? "words" : "price",
+        halfPriceEndedAt: ended === null ? null : ended.toISOString(),
+      });
       expect(fake.store.consents).toEqual([]);
       expect(fake.stripe.sessions).toEqual([]);
     }
@@ -237,7 +246,7 @@ describe("one purchase by an early user, from the press to the reader (Phase 30,
     const fake = fakeBilling();
     const launchedAt = new Date(NOW_ISH(fake).getTime() - 40 * DAY);
     const offer = checkoutOfferFor(LOW_MONTH, earlyStanding(recordOf(fake, launchedAt), NOW_ISH(fake)))!;
-    expect(await earlyPress(fake, launchedAt, AGREEMENT_WORDS_VERSION)).toEqual({ kind: "words-changed", words: offer.words, version: offer.version });
+    expect(await earlyPress(fake, launchedAt, AGREEMENT_WORDS_VERSION)).toEqual({ kind: "words-changed", words: offer.words, version: offer.version, why: "words", halfPriceEndedAt: null });
     expect(offer.words.lines).not.toContain(EARLY_COPY.chargedToday);
     expect(fake.store.consents).toEqual([]);
     expect(fake.stripe.sessions).toEqual([]);

@@ -174,6 +174,35 @@ describe("the version is the proof of which words were shown (D-15, T-30-06)", (
   });
 });
 
+describe("the sentence for a price that changed under an open window", () => {
+  it("names the day it is handed and says the plan is now at its usual price, in plain words", () => {
+    expect(EARLY_COPY.priceChanged("Mar 5, 2027")).toBe(
+      "Half price could be started until Mar 5, 2027, and that day has passed. This plan is now at its usual price. Read the new price, then tick the box to go on.",
+    );
+    expect(EARLY_COPY.priceChanged("THE-DAY")).toBe(
+      "Half price could be started until THE-DAY, and that day has passed. This plan is now at its usual price. Read the new price, then tick the box to go on.",
+    );
+  });
+
+  it("is a function of what it is handed: it types no day, no price and no plan's name", () => {
+    const bare = EARLY_COPY.priceChanged("");
+    expect(bare).not.toMatch(/\d/);
+    expect(bare).not.toMatch(/\$/);
+    for (const name of Object.values(TIER_NAMES)) expect(bare).not.toMatch(new RegExp(`\\b${name}\\b`));
+  });
+
+  it("promises nothing about what a price will be, and calls nobody a founder", () => {
+    const said = EARLY_COPY.priceChanged("THE-DAY");
+    expect(said).not.toMatch(/guarantee|locked in|for life|never go up|price lock|forever|always be|will never/i);
+    expect(said).not.toMatch(/found(er|ing)/i);
+    expect(said).not.toMatch(/\u2014/);
+  });
+
+  it("is not one of the words a shaper agrees to: it changes no version", () => {
+    for (const said of ALL) expect(earlyAgreementText(said)!).not.toContain("could be started until");
+  });
+});
+
 describe("the file a browser loads", () => {
   /** The file's code with its comments taken out, so a sentence in a comment can never trip a rule. */
   const code = readFileSync(join(REPO_ROOT, "lib/billing/early-copy.ts"), "utf8")

@@ -88,7 +88,7 @@ import {
   billingStandInPortalAddress,
   billingStandInStanding,
 } from "@/lib/billing/billing-stand-in";
-import { checkoutOfferFor, startCheckoutFor } from "@/lib/billing/checkout";
+import { checkoutOfferFor, startCheckoutFor, wordsChangedFor, type WordsChanged } from "@/lib/billing/checkout";
 import { moveUpOfferFor, moveUpOfferOf, pretendMoveUpPlans, startMoveUpFor } from "@/lib/billing/move-up";
 import { planStamp } from "@/lib/billing/plan-return-rules";
 import { fixedPlanView, planReadDue, planViewOf, portalPageOf, type PlanView } from "@/lib/billing/plan-view";
@@ -98,7 +98,7 @@ import { billingDepsForServer } from "@/lib/billing/server-deps";
 import { describeStripeError, moveUpStripeForServer, portalStripeForServer } from "@/lib/billing/stripe-client";
 import { syncForOwner } from "@/lib/billing/sync";
 import { readAccountEntitlement } from "@/lib/db/queries";
-import { standInEarlyStanding } from "@/lib/early-user-server";
+import { standInEarlyStanding, standInHeldForGood } from "@/lib/early-user-server";
 import { entitlementsOrThrow, requireEntitlements, resolveEntitlements } from "@/lib/entitlements-server";
 import { paidStanding, type EarlyStanding } from "@/lib/entitlements/reader";
 import type { PaidTierId } from "@/lib/entitlements/tier-table";
@@ -120,8 +120,12 @@ export type StartCheckoutResult =
    * did (Phase 30: the early user's price and the normal one have different words). The server's own words for its own
    * offer come back with their version, so the window can show them, unticked, and the shaper agrees to what the
    * server will store.
+   *
+   * `why` is `price` when what changed is the price: the 60 days in which an early user could start at half price ended
+   * while the window stood open. `halfPriceEndedAt` is then the moment they ended, for the window to name the day in
+   * the shaper's own time zone. Otherwise `why` is `words` and there is no moment.
    */
-  | { kind: "words-changed"; words: AgreementWords | null; version: string }
+  | { kind: "words-changed"; words: AgreementWords | null; version: string; why: "price" | "words"; halfPriceEndedAt: string | null }
   | { kind: "not-agreed" }
   | { kind: "too-many" }
   | { kind: "try-again" };
@@ -190,13 +194,14 @@ async function paymentIsOpen(): Promise<boolean> {
 
 /**
  * What the server itself read about the caller, for a purchase: whether payment is open (as `paymentIsOpen` says it),
- * and where their own account record stands as an early user. A throw when the record could not be read, exactly as
- * `requireEntitlements` throws. All of it is the one reader's answer for this request; nothing here comes from the
- * browser.
+ * where their own account record stands as an early user, and whether the account is held on the top tier for good
+ * (the site owner's own and the accounts marked by hand, which are never sold a plan: D-21). A throw when the record
+ * could not be read, exactly as `requireEntitlements` throws. All of it is the one reader's answer for this request;
+ * nothing here comes from the browser.
  */
-async function buyerOnRecord(): Promise<{ open: boolean; early: EarlyStanding | null }> {
+async function buyerOnRecord(): Promise<{ open: boolean; early: EarlyStanding | null; heldForGood: boolean }> {
   const resolved = await resolveEntitlements();
-  return { open: entitlementsOrThrow(resolved).live, early: resolved.early ?? null };
+  return { open: entitlementsOrThrow(resolved).live, early: resolved.early ?? null, heldForGood: resolved.heldForGood === true };
 }
 
 /** How many times one account may have its plan read from Stripe inside the window below. See the header. */
@@ -250,9 +255,12 @@ async function billToPay(userId: string, stripeCustomerId: string | null): Promi
   }
 }
 
-/** The answer that tells the window the words have changed, with the words and the version of the server's own offer. */
-function wordsChanged(offer: { words: AgreementWords; version: string }): StartCheckoutResult {
-  return { kind: "words-changed", words: offer.words, version: offer.version };
+/**
+ * The answer that tells the window the words have changed: the words and the version of the server's own offer, and
+ * whether it is the price that changed, with the moment half price ended when it is.
+ */
+function wordsChanged(answer: WordsChanged): StartCheckoutResult {
+  return { kind: "words-changed", words: answer.words, version: answer.version, why: answer.why, halfPriceEndedAt: answer.halfPriceEndedAt };
 }
 
 /**
@@ -292,11 +300,16 @@ async function standInCheckout(lookupKey: unknown, agreed: unknown, wordsVersion
   if (origin === null) return { kind: "not-open" };
 
   // The offer the server would make this pretend shaper now, for the plan pressed. Null for a plan nobody offers.
+  const now = new Date();
   const plan = offeredPlanOf(lookupKey);
-  const offer = plan === null ? null : checkoutOfferFor(plan, standInEarlyStanding(choice, held.tier, new Date()));
+  const early = standInEarlyStanding(choice, held.tier, now);
+  const offer = plan === null ? null : checkoutOfferFor(plan, early);
 
   const said = billingStandInCheckout({ lookupKey, agreed, wordsVersion, choice, offerVersion: offer?.version });
-  if (said === "unknown-plan") return { kind: "not-open" };
+  if (said === "unknown-plan" || plan === null) return { kind: "not-open" };
+  // A pretend shaper held on the top tier plays an account held for good, which is never sold a plan: answered as the
+  // real road answers one, right after the plan is known and before the yes is looked at (D-21).
+  if (standInHeldForGood(choice, held.tier, now)) return { kind: "have-plan", unlocked: true };
   if (said === "not-agreed") return { kind: "not-agreed" };
   // The price list could not stand behind an offer: nothing is sold, as on the real road.
   if (offer === null) return { kind: "try-again" };
@@ -304,7 +317,7 @@ async function standInCheckout(lookupKey: unknown, agreed: unknown, wordsVersion
     case "unfinished":
       return { kind: "unfinished" };
     case "words-changed":
-      return wordsChanged(offer);
+      return wordsChanged(wordsChangedFor(plan, offer, early, wordsVersion));
     case "go":
       return { kind: "go", url: billingStandInAddress(origin, safeReturnPath(returnTo)) };
   }
@@ -485,8 +498,10 @@ export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVe
       wordsVersion,
       origin,
       returnPath: safeReturnPath(returnTo),
-      // Where the account's own record stands as an early user, as the server read it. Never the browser's word.
+      // Where the account's own record stands as an early user, and whether it is held on the top tier for good, as
+      // the server read them. Never the browser's word.
       early: buyer.early,
+      heldForGood: buyer.heldForGood,
     });
     switch (outcome.kind) {
       case "go":

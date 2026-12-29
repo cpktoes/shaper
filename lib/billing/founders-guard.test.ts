@@ -324,6 +324,14 @@ describe("foundersOfferAt: who is offered the founders' prices (Phase 30, D-02, 
     expect(foundersOfferAt(standing as never)).toBe("none");
   });
 
+  it("a paid plan that has ended changes nothing: half price again until the same date, and none after (D-20)", () => {
+    const ended = { grantTier: null, grantEndsAt: null, foundingLaunchAt: LAUNCH, paidTier: "low", paidStatus: "canceled", paidPeriodEnd: at(20), paidCancelAt: at(20), pastDueSince: null } as const;
+    for (const days of [21, 45, 59]) expect(foundersOfferAt(earlyStanding(ended, at(days))), `${days} days`).toBe("low-and-high");
+    for (const days of [HALF_PRICE_DAYS, 61, 200]) expect(foundersOfferAt(earlyStanding(ended, at(days))), `${days} days`).toBe("none");
+    // And it is the same answer, day for day, as for an early user who never had a plan.
+    for (const days of [21, 45, 59, HALF_PRICE_DAYS, 61]) expect(foundersOfferAt(earlyStanding(ended, at(days)))).toBe(foundersOfferAt(standingAt(at(days))));
+  });
+
   it("it never answers low-only: one date ends half price for both tiers (D-02)", () => {
     const answers = new Set([at(0), at(31), at(59), at(60), at(61), at(-5)].map((now) => foundersOfferAt(standingAt(now))));
     expect([...answers].sort()).toEqual(["low-and-high", "none"]);

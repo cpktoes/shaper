@@ -16,7 +16,7 @@
  * server only takes a yes whose version is the one it would show this account now, so a press can never be charged a
  * price it did not read (`lib/billing/checkout.ts`).
  *
- * No sentence carries a date, so the words and their version are the same in every time zone.
+ * No sentence a shaper agrees to carries a date, so the words and their version are the same in every time zone.
  *
  * **No price is known here.** This file is loaded by the browser (the window draws from it), so it imports no price
  * list: each price arrives as a number. The server hands an early user's own page what the plans cost that one account
@@ -56,6 +56,14 @@ export const EARLY_COPY = Object.freeze({
   keepingIt: "You keep half price for as long as your plan keeps running. A plan that ends and is started again later may be at the usual price.",
   /** Only while the free month is in force (D-11). */
   chargedToday: "You are charged today, and your free month ends today.",
+  /**
+   * Said in the window, above its button, when the 60 days ended while the window stood open: the price is what
+   * changed, and the shaper is told so plainly, never just that the terms changed. `day` is the last whole day half
+   * price could be started, already written out in the shaper's own time zone. It is not one of the words agreed to:
+   * the normal words take the early ones' place under it, unticked.
+   */
+  priceChanged: (day: string): string =>
+    `Half price could be started until ${day}, and that day has passed. This plan is now at its usual price. Read the new price, then tick the box to go on.`,
 });
 
 /** A price in cents that can be written: a whole number of cents above nothing. */

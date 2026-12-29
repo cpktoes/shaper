@@ -16,6 +16,11 @@
  * month and the 60 days (who then sees exactly what any shaper sees), a plan that can't be read, and everybody while
  * the go-live switch is off or at interim.
  *
+ * **An account held for good gets nothing either (D-21).** The site owner's own account and the accounts marked by
+ * hand hold the top tier by a grant with no end date. They are never sold a plan, so no page draws them an early
+ * price, a free-month line or a button that pays, with the 60 days open or not: for them the pricing page is exactly
+ * what it is for any shaper on the top plan. The reader's own `heldForGood` says who they are.
+ *
  * **What it costs.** The answer is remembered for the request, as the plan reader's is, so the root layout and the
  * pricing page asking in the same request ask once. Nothing is asked of Stripe and nothing is written.
  *
@@ -39,7 +44,7 @@ import { billingStandInFacts, billingStandInLaunch, type BillingStandInChoice } 
 import { foundersCents, foundersOfferAt } from "@/lib/billing/founders-guard";
 import { resolveEntitlements } from "@/lib/entitlements-server";
 import type { EarlyUserView } from "@/lib/entitlements/founding";
-import { earlyStanding, type AccountRecord, type EarlyStanding } from "@/lib/entitlements/reader";
+import { earlyStanding, heldForGood, type AccountRecord, type EarlyStanding } from "@/lib/entitlements/reader";
 import { TIER_IDS, type TierId } from "@/lib/entitlements/tier-table";
 
 /** The top tier: the one a pretend shaper must be held on to play an account marked by hand. */
@@ -65,6 +70,14 @@ export function standInEarlyRecord(choice: BillingStandInChoice, heldTier: TierI
  */
 export function standInEarlyStanding(choice: BillingStandInChoice, heldTier: TierId, now: Date): EarlyStanding | null {
   return earlyStanding(standInEarlyRecord(choice, heldTier, now), now);
+}
+
+/**
+ * Is the suite's pretend shaper held on the top tier for good? By the reader's own rule over the same pretend record:
+ * true exactly when the pretend shaper is held on the top tier, whatever Stripe is said to hold.
+ */
+export function standInHeldForGood(choice: BillingStandInChoice, heldTier: TierId, now: Date): boolean {
+  return heldForGood(standInEarlyRecord(choice, heldTier, now), now);
 }
 
 /** The four founders' prices in cents, or null when the price list does not hold all four. */
@@ -96,14 +109,20 @@ export function earlyUserViewOf(standing: EarlyStanding | null): EarlyUserView |
 
 /** Works out this request's answer. `resolveEarlyUser` below is the same thing remembered for the request. */
 export async function resolveEarlyUserNow(): Promise<EarlyUserView | null> {
-  const { userId, unreadable, entitlements, early } = await resolveEntitlements();
+  const { userId, unreadable, entitlements, early, heldForGood: held } = await resolveEntitlements();
   if (!entitlements.live || unreadable) return null;
 
   if (userId === null) {
     const choice = await billingStandInForRequest();
-    return choice === null ? null : earlyUserViewOf(standInEarlyStanding(choice, entitlements.tier, new Date()));
+    if (choice === null) return null;
+    const now = new Date();
+    // A pretend shaper held on the top tier plays an account marked by hand: shown nothing, as a real one is.
+    if (standInHeldForGood(choice, entitlements.tier, now)) return null;
+    return earlyUserViewOf(standInEarlyStanding(choice, entitlements.tier, now));
   }
 
+  // Held on the top tier for good: never sold a plan, so nothing of this is drawn for them (D-21).
+  if (held === true) return null;
   // The server's reader answered this for the one record it read, at the same moment as the plan.
   return earlyUserViewOf(early ?? null);
 }

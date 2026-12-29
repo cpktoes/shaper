@@ -50,6 +50,11 @@
  * alone picks the price, so a view that has gone stale costs nobody anything: the press comes back with the server's
  * words, unticked. For everyone else `early` is null and the window is exactly what it was.
  *
+ * When the words came back because the price changed (the 60 days in which half price could be started ended while the
+ * window stood open), the window says that, with the last day half price could be started in the shaper's own time
+ * zone, and never just that the terms changed. The usual price's words take the early ones' place, unticked. A move
+ * up's answer is always a change of words until plan 30-04 teaches it the same.
+ *
  * Every word comes from `lib/billing/billing-copy.ts` and, for an early user, `lib/billing/early-copy.ts`.
  */
 
@@ -62,10 +67,10 @@ import { LOCK_EDGE } from "@/components/locks/plan-lock-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AGREEMENT_WORDS_VERSION, BILLING_COPY, agreementWords, offeredLookupKey, offeredPlanOf, type AgreementWords } from "@/lib/billing/billing-copy";
-import { earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "@/lib/billing/early-copy";
+import { EARLY_COPY, earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "@/lib/billing/early-copy";
 import { PLAN_RETURN_PATH_KEY } from "@/lib/billing/plan-return-rules";
 import { HOME_PATH } from "@/lib/billing/return-path";
-import type { EarlyUserView } from "@/lib/entitlements/founding";
+import { lastWholeDayText, type EarlyUserView } from "@/lib/entitlements/founding";
 import {
   agreementRequest,
   clearAgreementRequest,
@@ -132,8 +137,11 @@ function browserTimeZone(): string | null {
 type PressAnswer =
   /** Leave for Stripe's page. */
   | { kind: "go"; url: string }
-  /** The server's own words, to be shown unticked. `words` is null only when the plan itself is not on offer. */
-  | { kind: "words-changed"; words: AgreementWords | null; version: string }
+  /**
+   * The server's own words, to be shown unticked. `words` is null only when the plan itself is not on offer. `why` is
+   * `price` when the price is what changed, and `halfPriceEndedAt` is then the moment half price ended.
+   */
+  | { kind: "words-changed"; words: AgreementWords | null; version: string; why: "price" | "words"; halfPriceEndedAt: string | null }
   /** The plan can't move up after all: Your plan says how it stands. */
   | { kind: "your-plan" }
   /** A line to say in the window. `readAgain`: the page under the window is read again as well. */
@@ -182,7 +190,7 @@ async function pressToBuy(lookupKey: string, ticked: boolean, version: string): 
     case "go":
       return answer;
     case "words-changed":
-      return { kind: "words-changed", words: answer.words, version: answer.version };
+      return { kind: "words-changed", words: answer.words, version: answer.version, why: answer.why, halfPriceEndedAt: answer.halfPriceEndedAt };
     case "have-plan":
       // The server has just read their plan from Stripe: the page under the window is read again, so it shows.
       return { kind: "said", line: answer.unlocked ? BILLING_COPY.refusals.havePlan : BILLING_COPY.refusals.planWaiting, readAgain: true };
@@ -198,7 +206,8 @@ async function pressToMoveUp(ticked: boolean, version: string): Promise<PressAns
     case "go":
       return answer;
     case "words-changed":
-      return { kind: "words-changed", words: answer.words, version: answer.wordsVersion };
+      // A move up's words only ever change as words: its own price is plan 30-04's to teach.
+      return { kind: "words-changed", words: answer.words, version: answer.wordsVersion, why: "words", halfPriceEndedAt: null };
     case "your-plan":
       return { kind: "your-plan" };
     default:
@@ -399,7 +408,10 @@ function AgreementContent({
       // The new words take the old ones' place, and the yes given to the old ones is not carried over to them.
       if (answer.words !== null) setFresh({ words: answer.words, version: answer.version });
       setTicked(false);
-      setSaid(BILLING_COPY.refusals.wordsChanged);
+      // The price is what changed: say so, with the last whole day half price could be started, in this browser's own
+      // time zone. With no day to name, and for every other change, the sentence is the one it always was.
+      const lastDay = answer.why === "price" ? lastWholeDayText(answer.halfPriceEndedAt) : null;
+      setSaid(lastDay !== null ? EARLY_COPY.priceChanged(lastDay) : BILLING_COPY.refusals.wordsChanged);
       return;
     }
     if (answer.kind === "your-plan") {

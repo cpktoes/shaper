@@ -33,7 +33,7 @@ vi.mock("next/headers", () => ({
 const readAccountEntitlement = vi.hoisted(() => vi.fn<(clerkId: string) => Promise<AccountRecord | null>>(async () => null));
 vi.mock("@/lib/db/queries", () => ({ readAccountEntitlement }));
 
-const { earlyUserViewOf, resolveEarlyUser, resolveEarlyUserNow, standInEarlyRecord, standInEarlyStanding } = await import("./early-user-server");
+const { earlyUserViewOf, resolveEarlyUser, resolveEarlyUserNow, standInEarlyRecord, standInEarlyStanding, standInHeldForGood } = await import("./early-user-server");
 
 /** An early user whose launch moment was `daysAgo` days ago, with nothing else on their record. */
 function launched(daysAgo: number, over: Partial<AccountRecord> = {}): AccountRecord {
@@ -158,6 +158,31 @@ describe("a signed-in early user, from their own record", () => {
   });
 });
 
+describe("an account held for good is shown nothing of this (D-21)", () => {
+  it.each([
+    ["in the free month", 10],
+    ["after it, inside the 60 days", 40],
+    ["after the 60 days", 70],
+  ])("the top tier by a grant with no end date, %s: no view at all", async (_when, daysAgo) => {
+    readAccountEntitlement.mockResolvedValue(launched(daysAgo, { grantTier: "high", grantEndsAt: null }));
+    expect(await resolveEarlyUserNow()).toBeNull();
+  });
+
+  it("with a paid plan on the record as well: still no view", async () => {
+    readAccountEntitlement.mockResolvedValue(launched(10, { grantTier: "high", grantEndsAt: null, ...PAID_UP }));
+    expect(await resolveEarlyUserNow()).toBeNull();
+  });
+
+  it.each([
+    ["the top tier with an end date still to come", { grantTier: "high", grantEndsAt: daysFromNow(30) }],
+    ["the lower tier with no end date", { grantTier: "low", grantEndsAt: null }],
+    ["the top tier whose end date has passed", { grantTier: "high", grantEndsAt: daysFromNow(-1) }],
+  ])("%s is not held for good: an early user's prices are still theirs inside the 60 days", async (_what, grant) => {
+    readAccountEntitlement.mockResolvedValue(launched(40, grant));
+    expect(await resolveEarlyUserNow()).toMatchObject({ halfPriceUntil: foundingDates(daysFromNow(-40))!.halfPriceUntil.toISOString(), cents: ALL_FOUR });
+  });
+});
+
 describe("the view a standing is worth", () => {
   const at = (daysAgo: number, over: Partial<AccountRecord> = {}) => earlyStanding(launched(daysAgo, over), NOW);
 
@@ -232,6 +257,13 @@ describe("signed out", () => {
     expect(await resolveEarlyUserNow()).toBeNull();
   });
 
+  it("a pretend shaper held on the top tier is shown nothing, for every choice: an account marked by hand (D-21)", async () => {
+    for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
+      pretend(choice, "high");
+      expect(await resolveEarlyUserNow(), choice).toBeNull();
+    }
+  });
+
   it.each(["live-today", "live-interim", "unreadable"])("the early-free choice seen as %s: nothing", async (view) => {
     pretend("early-free", view);
     expect(await resolveEarlyUserNow()).toBeNull();
@@ -273,6 +305,14 @@ describe("the suite's pretend record", () => {
   it("a pretend shaper held on the top tier is on that, never on the free month (D-08)", () => {
     expect(standInEarlyStanding("early-free", "low", NOW)?.freeUntil).not.toBeNull();
     expect(standInEarlyStanding("early-free", "high", NOW)?.freeUntil).toBeNull();
+  });
+
+  it("a pretend shaper held on the top tier is held for good, whatever Stripe is said to hold, and no other is (D-21)", () => {
+    for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
+      expect(standInHeldForGood(choice, "high", NOW), choice).toBe(true);
+      expect(standInHeldForGood(choice, "low", NOW), choice).toBe(false);
+      expect(standInHeldForGood(choice, "free", NOW), choice).toBe(false);
+    }
   });
 });
 

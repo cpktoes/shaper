@@ -27,6 +27,10 @@
  * directly. Whether the free month really is what they are on was the server's answer when it drew the page, and the
  * server decides again at the press.
  *
+ * Paying during the free month starts the charge that day for either plan, so the other paid card's button says so
+ * too: it reads "Pay for (the plan) Plan Now" in place of Choose, and is pressed exactly as Choose is. After the free
+ * month it is Choose again.
+ *
  * The button is never greyed and never blocked, so nobody is left pressing something that says nothing.
  */
 
@@ -160,7 +164,7 @@ function useCarryOnAfterSignIn(tier: TierId, current: boolean): void {
   }, [tier, current, signedIn, held, unreadable, isSignedIn, router]);
 }
 
-function ChooseButton({ tier, name, interval }: { tier: PaidTierId; name: string; interval: PricingInterval }) {
+function ChooseButton({ tier, name, interval, payNow = false }: { tier: PaidTierId; name: string; interval: PricingInterval; payNow?: boolean }) {
   const { signedIn, tier: held, unreadable } = useEntitlements();
   const { isSignedIn } = useUser();
   const [signInOpen, setSignInOpen] = useState(false);
@@ -181,8 +185,15 @@ function ChooseButton({ tier, name, interval }: { tier: PaidTierId; name: string
 
   return (
     <div className="relative">
-      <Button type="button" data-pricing-choose={tier} onClick={press} className={cn(PLAN_BUTTON, CHOOSE_COLOURS)}>
-        {PRICING_COPY.choose(name)}
+      {/* In an early user's free month the button says that paying starts now, and carries that button's own mark. */}
+      <Button
+        type="button"
+        data-pricing-choose={payNow ? undefined : tier}
+        data-pricing-start-paying={payNow ? tier : undefined}
+        onClick={press}
+        className={cn(PLAN_BUTTON, CHOOSE_COLOURS)}
+      >
+        {payNow ? PRICING_COPY.early.payNow(name) : PRICING_COPY.choose(name)}
       </Button>
       <PlanLine tier={tier} />
       {/* Beside the button, never inside a menu. Opened as every other sign-in card in the app is. */}
@@ -233,5 +244,5 @@ export function PlanButton({
     );
   }
   if (current) return freeMonth ? <StartPaying tier={tier} interval={interval} /> : <YourPlan className="h-11 rounded-lg bg-surf-well" />;
-  return <ChooseButton tier={tier} name={name} interval={interval} />;
+  return <ChooseButton tier={tier} name={name} interval={interval} payNow={freeMonth} />;
 }

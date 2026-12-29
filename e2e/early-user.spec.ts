@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { BILLING_COPY, offeredLookupKey, type PlanInterval } from "../lib/billing/billing-copy";
-import { billingStandInLaunch } from "../lib/billing/billing-stand-in";
+import { AGREEMENT_WORDS_VERSION, BILLING_COPY, agreementWords, offeredLookupKey, type PlanInterval } from "../lib/billing/billing-copy";
+import { billingStandInLaunch, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
 import { EARLY_COPY, earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "../lib/billing/early-copy";
 import { foundersCents } from "../lib/billing/founders-guard";
 import { HOME_PATH } from "../lib/billing/return-path";
@@ -11,9 +11,10 @@ import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { priceText } from "../lib/pricing/price-text";
 import { PRICING_COPY } from "../lib/pricing/pricing-copy";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
-import { builtOnce, standInNowHolds, standInPage, standInPaid } from "./helpers/billing";
+import { billingStandIn, builtOnce, standInNowHolds, standInPage, standInPaid } from "./helpers/billing";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { asEarlyUser } from "./helpers/early";
+import { asShaper } from "./helpers/plan";
 
 /**
  * An early user, walked in a browser on a computer (Phase 30, plan 30-02; FOUND-02, GRANT-03): a shaper who had an
@@ -30,6 +31,8 @@ import { asEarlyUser } from "./helpers/early";
 /** A page's first visit is built by the development server on the way, and so is a Server Action's first call. */
 const SERVER = { timeout: 90_000 };
 const LOW: PaidTierId = "low";
+const HIGH: PaidTierId = "high";
+const PAID: readonly PaidTierId[] = [LOW, HIGH];
 
 const agreement = (page: Page) => page.locator("[data-agreement]");
 const go = (page: Page) => page.locator("[data-agreement-go]");
@@ -39,6 +42,8 @@ const card = (page: Page, tier: string) => page.locator(`[data-pricing-card="${t
 const freeLine = (page: Page) => page.locator("[data-pricing-early-free]");
 const earlyPrice = (page: Page, tier: PaidTierId) => card(page, tier).locator("[data-pricing-early-price]");
 const startPaying = (page: Page, tier: PaidTierId) => card(page, tier).locator(`[data-pricing-start-paying="${tier}"]`);
+const choose = (page: Page, tier: PaidTierId) => card(page, tier).locator(`[data-pricing-choose="${tier}"]`);
+const said = (page: Page) => page.locator("[data-agreement-said]");
 
 async function quietPage(page: Page) {
   await page.addInitScript(
@@ -77,6 +82,22 @@ async function freeThroughDay(page: Page): Promise<string> {
   const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const freeUntil = foundingDates(billingStandInLaunch("early-free", new Date()))!.freeUntil;
   return lastWholeDayText(freeUntil, zone)!;
+}
+
+/** The last whole day half price could be started by a choice's pretend shaper, in this browser's own time zone. */
+async function halfPriceLastDay(page: Page, choice: BillingStandInChoice): Promise<string> {
+  const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const halfPriceUntil = foundingDates(billingStandInLaunch(choice, new Date()))!.halfPriceUntil;
+  return lastWholeDayText(halfPriceUntil, zone)!;
+}
+
+/** Every call the page makes to the server from now on that names this plan, as the text it sent. */
+function pressesFor(page: Page, lookupKey: string): string[] {
+  const presses: string[] = [];
+  page.on("request", (request) => {
+    if (isServerCall(request) && (request.postData() ?? "").includes(lookupKey)) presses.push(request.postData() ?? "");
+  });
+  return presses;
 }
 
 test.describe("an early user starts paying (plan 30-02)", () => {
@@ -154,5 +175,119 @@ test.describe("an early user starts paying (plan 30-02)", () => {
     await expect(card(page, LOW).locator("[data-pricing-your-plan]")).toBeVisible();
     await expect(freeLine(page)).toHaveCount(0);
     await expect(page.locator("[data-pricing-start-paying]")).toHaveCount(0);
+  });
+
+  test("e2. in the free month the higher plan's button says that paying starts now too, and its window is the early user's for that plan, with the charged-today line", async ({
+    page,
+  }) => {
+    await asEarlyUser(page, "early-free");
+    await openPricing(page);
+
+    // The higher plan's card: the early price, the usual one beside it, and no free-month line of its own.
+    const earlyCents = foundersCents(HIGH, "month")!;
+    expect(earlyCents * 2).toBe(TIER_PRICE_CENTS[HIGH].month);
+    await expect(card(page, HIGH).locator("[data-pricing-month]")).toHaveText(priceText(earlyCents));
+    await expect(earlyPrice(page, HIGH)).toHaveText(PRICING_COPY.early.halfPrice(usualPrice(HIGH)));
+    await expect(card(page, HIGH).locator("[data-pricing-early-free]")).toHaveCount(0);
+
+    // Its button says paying starts now, in place of Choose.
+    await expect(startPaying(page, HIGH)).toHaveText(PRICING_COPY.early.payNow(TIER_NAMES[HIGH]));
+    await expect(choose(page, HIGH)).toHaveCount(0);
+    await expect(page.locator("[data-pricing-start-paying]")).toHaveCount(2);
+
+    // The window: the early user's words for the higher plan, with the free month in force.
+    await startPaying(page, HIGH).click();
+    const lookupKey = offeredLookupKey(HIGH, "month");
+    const words = earlyAgreementWords(earlySaid(HIGH, "month", true))!;
+    await expect(agreement(page)).toBeVisible(SERVER);
+    await expect(agreement(page)).toHaveAttribute("data-agreement", lookupKey);
+    await expect(page.getByRole("dialog", { name: words.title })).toBeVisible();
+    await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
+    expect(words.lines).toContain(EARLY_COPY.chargedToday);
+    expect(words.lines[0]).toContain(priceText(earlyCents));
+
+    // And its yes carries that window's own version, by the plan's normal name.
+    const presses = pressesFor(page, lookupKey);
+    await tick(page).check();
+    await go(page).click();
+    await expect(standInPage(page)).toBeVisible(SERVER);
+    expect(presses).toHaveLength(1);
+    expect(JSON.parse(presses[0]).slice(0, 3)).toEqual([lookupKey, true, earlyAgreementVersion(earlySaid(HIGH, "month", true))]);
+    expect(presses[0]).not.toContain("founders");
+  });
+
+  test("e3. after the free month, inside the 60 days: both paid cards at the early price with Choose again, no free-month line, and a window that says nothing of a free month", async ({ page }) => {
+    await asEarlyUser(page, "early-after-free");
+    await openPricing(page);
+
+    await expect(card(page, "free").locator("[data-pricing-your-plan]")).toBeVisible();
+    await expect(freeLine(page)).toHaveCount(0);
+    await expect(page.locator("[data-pricing-start-paying]")).toHaveCount(0);
+    for (const tier of PAID) {
+      await expect(card(page, tier).locator("[data-pricing-month]")).toHaveText(priceText(foundersCents(tier, "month")!));
+      await expect(earlyPrice(page, tier)).toHaveText(PRICING_COPY.early.halfPrice(usualPrice(tier)));
+      await expect(choose(page, tier)).toHaveText(PRICING_COPY.choose(TIER_NAMES[tier]));
+    }
+
+    await choose(page, LOW).click();
+    const words = earlyAgreementWords(earlySaid(LOW, "month", false))!;
+    await expect(agreement(page)).toBeVisible();
+    await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
+    expect(words.lines).not.toContain(EARLY_COPY.chargedToday);
+  });
+
+  test("e4. the 60 days end while the window stands open: the press is told the price changed and on which day, the usual price's words take the early ones' place unticked, and nothing is sold until those are ticked", async ({
+    page,
+  }) => {
+    await asEarlyUser(page, "early-after-free");
+    await builtOnce(page, HOME_PATH, PRICING_ROUTE);
+    await openPricing(page);
+    await choose(page, LOW).click();
+    const lookupKey = offeredLookupKey(LOW, "month");
+    const early = earlyAgreementWords(earlySaid(LOW, "month", false))!;
+    await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...early.lines]);
+    await tick(page).check();
+
+    // The 60 days end under the open window: from now on the pretend shaper's launch moment is seventy days back.
+    await billingStandIn(page, "early-after-60");
+    const presses = pressesFor(page, lookupKey);
+    await go(page).click();
+
+    // Told plainly: half price has passed, and the last day it could be started, in this browser's own time zone.
+    await expect(said(page)).toHaveText(EARLY_COPY.priceChanged(await halfPriceLastDay(page, "early-after-60")), SERVER);
+    // The usual price's words, in place of the early ones, and the yes given to the early ones is not carried over.
+    const usual = agreementWords(lookupKey)!;
+    await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...usual.lines]);
+    expect(usual.lines[0]).toContain(priceText(TIER_PRICE_CENTS[LOW].month));
+    await expect(tick(page)).not.toBeChecked();
+    await expect(go(page)).toBeDisabled();
+    // Nothing was sold: the browser is still on the pricing page.
+    await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE);
+
+    // Ticked again, the usual price's own version goes on to the payment page.
+    await tick(page).check();
+    await go(page).click();
+    await expect(standInPage(page)).toBeVisible(SERVER);
+    expect(presses.map((press) => JSON.parse(press).slice(0, 3))).toEqual([
+      [lookupKey, true, earlyAgreementVersion(earlySaid(LOW, "month", false))],
+      [lookupKey, true, AGREEMENT_WORDS_VERSION],
+    ]);
+  });
+
+  test("e5. a shaper held on the top plan for good sees no mark of any of this: the usual prices, no free-month line, no button that pays", async ({ page }) => {
+    // An account marked by hand, the site owner's own first of all: the top plan by a grant, with an early user's
+    // launch moment on its record all the same.
+    await asShaper(page, HIGH);
+    await billingStandIn(page, "early-free");
+    await openPricing(page);
+
+    await expect(page.locator("[data-pricing-your-plan]")).toHaveCount(1);
+    await expect(card(page, HIGH).locator("[data-pricing-your-plan]")).toBeVisible();
+    await expect(page.locator("[data-pricing-early-price]")).toHaveCount(0);
+    await expect(freeLine(page)).toHaveCount(0);
+    await expect(page.locator("[data-pricing-start-paying]")).toHaveCount(0);
+    for (const tier of PAID) await expect(card(page, tier).locator("[data-pricing-month]")).toHaveText(priceText(TIER_PRICE_CENTS[tier].month));
+    await expect(page.locator("[data-pricing-page]")).not.toContainText(PRICING_COPY.early.startPayingNow);
+    await expect(page.locator("[data-pricing-page]")).not.toContainText(PRICING_COPY.early.halfPrice(usualPrice(LOW)));
   });
 });
