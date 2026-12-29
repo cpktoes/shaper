@@ -176,7 +176,7 @@ as the review says.
 through for the three words refused anywhere, and a word with any doubled letter is squeezed and tried against the
 strongest words' own forms. The whole list is never matched this way. "Fuuck Stick", "Fucck Stick", "Shiit Stick",
 "Asshoole" and "Cuunt" are refused now, with twenty more of the same trick. Bass, Grass, Assassin, Shirt, Cannon and
-Kook's Class stay allowed, with seventeen more honest names holding doubled letters.
+Kook's Class stay allowed, with nineteen more honest names holding doubled letters.
 
 **An extra file, and why:** one honest name the tests already protected, Twatt (a village in Orkney), sits one doubled
 letter from a strong word and would have been refused. It was added to the short list of honest forms in
