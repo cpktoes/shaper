@@ -556,7 +556,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 *Shortened by the founder on 2026-12-27: 1 free month, not 3; the Founder mark and the 30 days to come back wait until just after launch (AFTER-06, AFTER-07). Settled 2026-12-29 by the founder: the free month starts on launch day for everyone, and either plan can be started at half price until the same day, 60 days after launch; after that, full price.*
 
-**Plans**: 10 plans, in 6 waves (planned 2026-12-29, 30-10 added the same evening, revised the same day after the plan check; no UI-SPEC, as in 27, 28 and 29; never more than two plans at once; it stops once, at the end, for the founder's test-money sitting; the window's terms line and the new words beside the box, D-17 and D-18, and the seller's name and address, D-19, are built here for every buyer; his own account is never charged, D-21; everyone signed up before launch gets the same deal, so the plans from the old Pro tag end at the launch moment, D-22)
+**Plans**: 15 plans, in 11 waves (planned 2026-12-29, 30-10 added the same evening, revised the same day after the plan check; 30-11 to 30-15 added 2026-12-30 for two rulings the founder made after seeing the windows: a plan bought in the free month is first charged the day the free month ends, with the EPIC plan open right away, D-24, which overturns D-11; and the seller's name and address come out of the payment windows, D-25, which overturns D-19; no migration for either; no UI-SPEC, as in 27, 28 and 29; never more than two plans at once, and one at a time from wave 6 on; it stops twice, at the end, for the founder's test-money sitting, now in two short parts three and a half hours apart so he sees the first payments arrive; the window's terms line and the new words beside the box, D-17 and D-18, are built here for every buyer; his own account is never charged, D-21; everyone signed up before launch gets the same deal, so the plans from the old Pro tag end at the launch moment, D-22)
 
 **Wave 1**
 
@@ -580,11 +580,31 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 30-08-PLAN.md — Every new word on one page, the walk sheet, the go-live list and the phase gate
+- [x] 30-08-PLAN.md — Every new word on one page, the walk sheet, the go-live list and the phase gate (the gate's Android run of the neighbouring specs and the built-site run were left for 30-14)
 
-**Wave 6** *(blocked on Wave 5 completion, the code review, the security check and the built-site run)*
+**Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 30-09-PLAN.md — The founder's sitting: half price bought and moved up with test money
+- [ ] 30-11-PLAN.md — A plan bought in the free month: the card taken, nothing charged, first paid the day the free month ends, and the EPIC plan open right away by one rule (D-24)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+
+- [ ] 30-12-PLAN.md — A change of mind before the first payment at every door: from GOOD to EPIC right away, cancelling, a deleted account; what the founder is told; the two tools for his sitting
+
+**Wave 8** *(blocked on Wave 7 completion)*
+
+- [ ] 30-13-PLAN.md — The seller's name and address out of both payment windows (D-25); the pricing page's buttons, the stand-ins and every early-user browser test for D-24
+
+**Wave 9** *(blocked on Wave 8 completion)*
+
+- [ ] 30-14-PLAN.md — The walk sheet and the go-live list rewritten, then the phase gate: the whole unit suite, types, lint, every phase spec on three devices, a production build and the built-site specs
+
+**Wave 10** *(blocked on Wave 9 completion, the code review, the security check and the built-site run after the last fix)*
+
+- [ ] 30-09-PLAN.md — The founder's first sitting: the GOOD and EPIC plans bought in the free month with test money, nothing charged, and what Stripe holds for them read back
+
+**Wave 11** *(blocked on Wave 10 completion and three and a half hours)*
+
+- [ ] 30-15-PLAN.md — The founder's second sitting: the first payments arrive, then a move up at half price and one after the 60 days
 
 **UI hint**: yes
 
@@ -655,6 +675,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
 | 28. Saved-Board Limits That Never Take a Board Away | 12/12 | Complete | 2026-12-28 |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 11/11 | Complete | 2026-12-29 |
-| 30. The Founders' Reward | 8/10 | In Progress| — |
+| 30. The Founders' Reward | 9/15 | In Progress| — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 0/0 | Not started | — |
 | 32. Test Money Run-Through and Go-Live | 0/0 | Not started | — |
