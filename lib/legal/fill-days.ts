@@ -47,6 +47,11 @@ export interface LegalDays {
 /** A slot nobody has filled in: square brackets with a word in capitals between them. */
 const SLOT_LEFT = /\[[^\]\n]*[A-Z]{2,}[^\]\n]*\]/;
 
+/** The first slot a page still holds, exactly as it stands there, or null when every one is filled in. */
+export function slotLeftIn(markdown: string): string | null {
+  return SLOT_LEFT.exec(markdown)?.[0] ?? null;
+}
+
 /**
  * The draft with its days filled in, each in the long form ("January 5, 2027"), every place a slot stands. It throws a
  * `LegalDaysRefusal`, and so gives no page at all, for a day that is not a real day, for new terms with less notice than
@@ -68,8 +73,8 @@ export function fillLegalDays(draft: string, { noticeDay, newTermsDay }: LegalDa
     filled = filled.replaceAll(NEW_TERMS_DAY_SLOT, longDayText(newTermsDay));
   }
 
-  const left = SLOT_LEFT.exec(filled);
-  if (left !== null) throw new LegalDaysRefusal(`The page still holds ${left[0]}, which nobody has filled in.`);
+  const left = slotLeftIn(filled);
+  if (left !== null) throw new LegalDaysRefusal(`The page still holds ${left}, which nobody has filled in.`);
   return filled;
 }
 
