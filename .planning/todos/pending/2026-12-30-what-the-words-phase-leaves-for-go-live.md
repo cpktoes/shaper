@@ -124,6 +124,9 @@ The first four are an agent's, on your word. Do them on the day the branch is pu
 - [ ] Switch plans on **at or after 4 in the morning in California**. Then the days the email and the site named hold for
       every shaper from Hawaii to Europe. Switched on earlier, a shaper west of California would get one day less than was
       said. The early users' page adds: before 4 in the afternoon.
+- [ ] The line that marks the early users carries `--promised-launch-day` and the day `SHAPER_LAUNCH_DAY` holds. It stops if
+      the days it would write are not the ones the email named. **If it refuses, stop: nothing was written.** The whole line,
+      and what to do then, are on the early users' page, step 4.
 - The note goes by itself, and the pricing page becomes the ordinary one. Nothing to switch off. The setting can stay or go.
 
 ## Afterwards

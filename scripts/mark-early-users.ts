@@ -41,6 +41,10 @@
  *   the new moment. It comes second, after `--move-launch-to now` has marked the new test accounts. On the 29th to the
  *   31st after a shorter month no launch moment has that end: then it stops, writes nothing, and says the first time of
  *   day (UTC) at which it will work.
+ * - `--promised-launch-day <YYYY-MM-DD>` is the launch day the site and the email named. With it, a run stops before
+ *   anything is written when the free month's last day or the last day for half price would not be the one they named, in
+ *   California or in Hawaii. Without it nothing about the hour is asked, so a sitting on the development copy leaves it
+ *   out.
  * - An account made at the launch moment or after it is never marked, however often this runs (D-14).
  * - Before any run (a check included) it proves it read every account, that each account's creation time is a
  *   plausible time, and that the Clerk key and the database belong together. Nothing is written until all three pass.
@@ -50,8 +54,8 @@
  *
  * Options: `--check`, `--launch-at <moment>`, `--move-launch-to <moment>`, `--launch-slipped`, `--production` (needed
  * with the production Clerk instance's key, and refused with a development key), `--verbose`, and, on development
- * only, `--free-month-ends-in <minutes>`. A moment is the word `now` or a time written with its own offset, such as
- * 2027-01-05T09:00:00-08:00. Anything else is refused by name.
+ * only, `--free-month-ends-in <minutes>`, and, for launch day, `--promised-launch-day <YYYY-MM-DD>`. A moment is the word
+ * `now` or a time written with its own offset, such as 2027-01-05T09:00:00-08:00. Anything else is refused by name.
  *
  * Commands (no npm script; `--no-install` means npx can only ever run the tsx and the Vercel command already on this
  * machine):
@@ -69,9 +73,9 @@
  *
  *   Production is the founder's alone, on launch day, from a file he writes by hand holding the production branch's
  *   DATABASE_URL and the production Clerk instance's CLERK_SECRET_KEY, named by EARLY_ENV_FILE:
- *     EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --launch-at now
- *     EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --launch-at now
- *     EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check
+ *     EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --launch-at now --promised-launch-day <YYYY-MM-DD>
+ *     EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --launch-at now --promised-launch-day <YYYY-MM-DD>
+ *     EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --promised-launch-day <YYYY-MM-DD>
  *
  * Where the settings come from: when EARLY_ENV_FILE is set, the three settings this script reads are dropped from the
  * shell first and that file is loaded, so nothing left over in the shell can stand in for a line the file lacks. When it
@@ -227,7 +231,9 @@ async function main(): Promise<void> {
   // 6. The one launch moment: the record's own, the first one typed, or a move. A wrong value stops here, before any write.
   // --free-month-ends-in is a move too: its moment is worked out from the clock, and the verdict is told the minutes so
   // it can hold the moment to them and stop on a day no launch moment has that end.
+  // With --promised-launch-day it also stops here when the days it would write are not the ones the site and the email named.
   const verdict = launchVerdict({
+    promisedLaunchDay: options.promisedLaunchDay,
     typed: { launchAt: momentTyped(options.launchAt, clock), moveLaunchTo: momentTyped(options.moveLaunchTo, clock) },
     held: heldMoments(rows),
     now: clock,

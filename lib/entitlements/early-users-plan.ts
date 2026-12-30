@@ -20,6 +20,8 @@
  *   else are never counted here and never written.
  * - On production a launch moment can only ever be moved later, and never by more than 48 hours without the word that
  *   says launch slipped, because a later moment starts every early user's free month again.
+ * - `--promised-launch-day` is the launch day the site and the email named. With it, a run stops before it writes when the
+ *   free month's last day or the last day for half price would not be the one that was named, in California or in Hawaii.
  * - `--free-month-ends-in` (plan 30-12, D-24) is a move for the founder's test sitting on the development copy, and is
  *   never taken on production: it works out the launch moment whose free month ends a number of minutes from now and
  *   moves the record's to it, so a first payment set for the free month's end can be watched the same afternoon.
@@ -51,6 +53,12 @@ const EARLIEST_ACCOUNT_MS = Date.UTC(2020, 0, 1);
 
 /** The founder's own time zone, which every printed day is written in and names. */
 const FOUNDERS_TIME_ZONE = "America/Los_Angeles";
+
+/** Where the promised days are checked: the founder's own zone, and the last American one the day reaches. */
+const PROMISE_ZONES = [
+  { place: "California", timeZone: FOUNDERS_TIME_ZONE },
+  { place: "Hawaii", timeZone: "Pacific/Honolulu" },
+] as const;
 
 /** The name of the top plan, read from the tier table: the plan the old Pro tag gave and the site owner holds. */
 const TOP_PLAN = TIER_NAMES.high;
@@ -176,13 +184,16 @@ export type EarlyOptions =
       launchAt: TypedMoment | null;
       moveLaunchTo: TypedMoment | null;
       launchSlipped: boolean;
+      /** The launch day the site and the email named, as `YYYY-MM-DD`, when `--promised-launch-day` was typed. */
+      promisedLaunchDay?: string;
     }
   | { status: "refused"; reason: string };
 
 const PLAIN_OPTIONS = ["--check", "--production", "--verbose", "--launch-slipped"];
 const MOMENT_OPTIONS = ["--launch-at", "--move-launch-to"];
 const FREE_MONTH_OPTION = "--free-month-ends-in";
-const KNOWN_OPTIONS = ["--check", "--production", "--verbose", "--launch-at", "--move-launch-to", "--launch-slipped", FREE_MONTH_OPTION];
+const PROMISED_DAY_OPTION = "--promised-launch-day";
+const KNOWN_OPTIONS = ["--check", "--production", "--verbose", "--launch-at", "--move-launch-to", "--launch-slipped", FREE_MONTH_OPTION, PROMISED_DAY_OPTION];
 
 /** An instant written with its own offset: a day, a time of day, and `Z` or hours and minutes from UTC. */
 const INSTANT_FORM = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -220,6 +231,11 @@ function instantOf(text: string): Date | null {
   return Number.isNaN(time) ? null : new Date(time);
 }
 
+/** Noon UTC of a day written exactly `YYYY-MM-DD`, or null for anything else and for a day the calendar does not have. */
+function noonOfDay(text: string): Date | null {
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? instantOf(`${text}T12:00Z`) : null;
+}
+
 /**
  * Reads the script's command-line options. It knows exactly `--check` (read only), `--production` (allow the production
  * Clerk instance's key), `--verbose` (show a failure's own words, scrubbed), `--launch-at <moment>` (the first run says
@@ -231,6 +247,9 @@ function instantOf(text: string): Date | null {
  * whose moment is worked out later from the script's clock, so it is handed back as the move's moment. It is refused
  * by name with `--production`, before anything is read, and beside either moment option or `--launch-slipped`.
  *
+ * And `--promised-launch-day <YYYY-MM-DD>` (the review of Phase 31): the launch day the site and the email named. It
+ * writes nothing of its own. The verdict is held to it, and stops when the days a run would leave are not that day's.
+ *
  * Anything else is refused by name, so a mistyped `--check` can never become a run that writes. `--check` beside a
  * move is allowed: it shows what the move would do. What was typed where a moment goes is never repeated back.
  */
@@ -239,6 +258,7 @@ export function readEarlyOptions(args: readonly string[]): EarlyOptions {
   const plain = new Set<string>();
   const moments = new Map<string, TypedMoment>();
   let freeMonthEndsIn: number | null = null;
+  let promisedLaunchDay: string | undefined;
   for (let at = 0; at < args.length; at += 1) {
     const arg = args[at];
     if (PLAIN_OPTIONS.includes(arg)) {
@@ -256,6 +276,14 @@ export function readEarlyOptions(args: readonly string[]): EarlyOptions {
         );
       }
       freeMonthEndsIn = minutes;
+      continue;
+    }
+    if (arg === PROMISED_DAY_OPTION) {
+      if (promisedLaunchDay !== undefined) return refused(`${arg} was typed more than once.`);
+      at += 1;
+      const typed = at < args.length ? args[at] : "";
+      if (noonOfDay(typed) === null) return refused(`${arg} needs a day after it, written like 2027-01-12: the launch day the site and the email named.`);
+      promisedLaunchDay = typed;
       continue;
     }
     if (!MOMENT_OPTIONS.includes(arg)) {
@@ -299,6 +327,7 @@ export function readEarlyOptions(args: readonly string[]): EarlyOptions {
     launchAt,
     moveLaunchTo: freeMonthEndsIn === null ? moveLaunchTo : { freeMonthEndsInMinutes: freeMonthEndsIn },
     launchSlipped,
+    ...(promisedLaunchDay === undefined ? {} : { promisedLaunchDay }),
   };
 }
 
@@ -393,15 +422,52 @@ export type LaunchVerdict =
  *   launch moment whose free month ends that many minutes after `now`, and nothing else: on production it is refused
  *   by name; with no such moment (a day no launch has that end) it stops and says the first time of day, in UTC, at
  *   which it will work; and a moment that does not end then is refused. After that it is judged as any move is.
+ * - With `promisedLaunchDay` (typed after `--promised-launch-day`) a verdict that would go ahead is also held to the days
+ *   the site and the email named (`promisedDaysRefusal`). Without it nothing about a verdict changes.
  */
-export function launchVerdict(input: {
+export function launchVerdict({ promisedLaunchDay, ...input }: LaunchQuestion & { promisedLaunchDay?: string }): LaunchVerdict {
+  const verdict = momentVerdict(input);
+  if (verdict.status === "refused" || promisedLaunchDay === undefined) return verdict;
+  const reason = promisedDaysRefusal(promisedLaunchDay, verdict.launchAt);
+  return reason === null ? verdict : { status: "refused", reason: `${reason} Nothing was changed.` };
+}
+
+/**
+ * Why a launch moment does not keep the days a launch day promised, or null when it does. The site and the email worked
+ * the free month's last day and the last day for half price out at noon UTC of the launch day (`launchDatesOf` in
+ * `lib/launch/launch-day.ts`; this file may not read it, so its test holds the two together). The account records count
+ * from the launch moment itself. Both days must come out the same in California and in Hawaii: switched on too early in
+ * the day, a shaper in Hawaii would get a day less than was said.
+ */
+function promisedDaysRefusal(promisedLaunchDay: string, launchAt: Date): string | null {
+  const promised = foundingDates(noonOfDay(promisedLaunchDay));
+  const given = foundingDates(launchAt);
+  if (promised === null || given === null) return `Refusing to go on: ${PROMISED_DAY_OPTION} needs a real day, written like 2027-01-12.`;
+  for (const { place, timeZone } of PROMISE_ZONES) {
+    for (const [what, end] of [
+      ["the free month's last whole day", "freeUntil"],
+      ["the last whole day for half price", "halfPriceUntil"],
+    ] as const) {
+      const said = lastWholeDayText(promised[end], "UTC");
+      const would = lastWholeDayText(given[end], timeZone);
+      if (would !== said) return `Refusing to go on: from this launch moment ${what} in ${place} would be ${would}, and the launch day promised, ${promisedLaunchDay}, gives ${said}.`;
+    }
+  }
+  return null;
+}
+
+/** What the launch moment is decided from. */
+interface LaunchQuestion {
   typed: { launchAt: Date | null; moveLaunchTo: Date | null };
   held: readonly Date[];
   now: Date;
   production: boolean;
   slipped: boolean;
   freeMonthEndsIn?: number | null;
-}): LaunchVerdict {
+}
+
+/** The launch moment itself, by every rule above but the promised days. */
+function momentVerdict(input: LaunchQuestion): LaunchVerdict {
   const refused = (reason: string): LaunchVerdict => ({ status: "refused", reason: `${reason} Nothing was changed.` });
   const now = timeOf(input.now);
   if (now === null) return refused("Refusing to go on: this machine's clock did not give a real time.");
