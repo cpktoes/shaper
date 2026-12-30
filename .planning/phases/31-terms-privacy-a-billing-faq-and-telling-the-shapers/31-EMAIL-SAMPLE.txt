@@ -1,0 +1,42 @@
+THIS IS A SAMPLE. Its days are made up. The real email is made on the day it is sent.
+Resend fills in the last line's unsubscribe address, a different one for each reader.
+
+Subject: Thank you from Shaper Assistant
+Preview line: Plans start on Jan 12, 2027, and you get a free month of the GOOD plan.
+From: Shaper Assistant <support@shaperassistant.com>
+Replies to: support@shaperassistant.com
+
+----------
+
+Hi,
+
+Thanks for being an early user of ShaperAssistant.com.
+
+On Jan 12, 2027 we're starting three plans: FAIR, GOOD and EPIC. The FAIR plan is free.
+
+To thank you for your early support, you get:
+
+- A free month of the GOOD plan. It starts by itself on Jan 12, 2027, and you don't need a card.
+- Half off the GOOD plan or the EPIC plan, for as long as you keep your plan current. Start by Mar 12, 2027.
+- Every board you've saved, on any plan.
+
+What's changing:
+
+- EPIC plan, from Jan 12, 2027: STEP and 3D .dxf files, the One Long Sheet, and your logo and contact details.
+- GOOD plan, after your free month: full-size templates, photo tracing, .brd files, private boards, and saving more than 3 boards.
+- Everything else stays free.
+
+Compare the plans side by side, with how many boards each one saves:
+https://www.shaperassistant.com/pricing
+
+Your free month runs through Feb 11, 2027. After that you're on the FAIR plan, unless you choose another. You're never charged unless you do.
+
+Our new terms cover paid plans and public boards. They apply to you from Jan 20, 2027, or from the day you buy a plan if that comes first:
+https://www.shaperassistant.com/terms
+
+Questions? Just reply.
+
+Thanks again,
+Shaper Assistant
+Oceanside, CA 92054 USA
+Unsubscribe from news and offers: {{{RESEND_UNSUBSCRIBE_URL}}}
