@@ -682,6 +682,65 @@ describe("planCatalogue: a price that differs is replaced, never edited (D-13, D
   });
 });
 
+describe("planCatalogue: with a live key a price is never replaced (WR-02, Phase 32 D-08, T-32-02)", () => {
+  /** The whole catalogue as a live account would hold it, with one price swapped for a changed copy when asked. */
+  const liveCatalogue = (key?: string, overrides: Partial<ObservedPrice> = {}): ObservedCatalogue => {
+    const found = wholeCatalogue(key === undefined ? {} : { prices: [price(key, overrides)] });
+    return {
+      products: found.products.map((entry) => ({ ...entry, livemode: true })),
+      prices: found.prices.map((entry) => ({ ...entry, livemode: true })),
+    };
+  };
+
+  it("a live price at another amount plans nothing, and is a problem that names it and says why", () => {
+    const plan = planCatalogue(liveCatalogue("low_month", { unitAmount: 500 }), "live");
+    expect(plan.actions).toEqual([]);
+    expect(plan.problems).toEqual([
+      "differs: price low_month (price_low_month) is 500 cents instead of 600. A live price is never replaced by this command, because shapers may be paying it. Nothing was changed.",
+    ]);
+    expect(plan.asExpected).toEqual({ products: 2, prices: 7 });
+  });
+
+  it.each([
+    ["with tax included", { taxBehavior: "inclusive" }],
+    ["on the other product", { productId: "shaper_high" }],
+    ["with a hand-added price in pounds", { otherCurrencies: ["gbp"] }],
+    ["switched off as well, since plans on it still bill", { active: false, unitAmount: 500 }],
+  ] as [string, Partial<ObservedPrice>][])("the same for a live price %s", (_name, overrides) => {
+    const plan = planCatalogue(liveCatalogue("low_month", overrides), "live");
+    expect(plan.actions).toEqual([]);
+    expect(plan.problems).toHaveLength(1);
+    expect(plan.problems[0]).toContain("low_month");
+  });
+
+  it("one such price stops everything else too: a missing product is not made beside it", () => {
+    const found = liveCatalogue("low_month", { unitAmount: 500 });
+    const plan = planCatalogue({ products: [], prices: found.prices }, "live");
+    expect(plan.actions).toEqual([]);
+    expect(plan.problems).toHaveLength(1);
+  });
+
+  it("the same account asked about with a practice key plans the replacement exactly as before", () => {
+    const plan = planCatalogue(wholeCatalogue({ prices: [price("low_month", { unitAmount: 500 })] }), "test");
+    expect(plan.problems).toEqual([]);
+    expect(plan.actions.map((action) => action.kind)).toEqual(["create-price", "deactivate-price"]);
+  });
+
+  it("an empty live account plans two products and eight prices, replacing nothing, with no problem", () => {
+    const plan = planCatalogue({ products: [], prices: [] }, "live");
+    expect(plan.problems).toEqual([]);
+    expect(plan.actions.map((action) => action.kind)).toEqual([...Array(2).fill("create-product"), ...Array(8).fill("create-price")]);
+    expect(plan.actions.every((action) => action.kind !== "create-price" || action.replaces === null)).toBe(true);
+  });
+
+  it("a live account that is already right plans nothing, and a right price that was switched off is only switched on", () => {
+    expect(planCatalogue(liveCatalogue(), "live").actions).toEqual([]);
+    const off = planCatalogue(liveCatalogue("high_year", { active: false }), "live");
+    expect(off.problems).toEqual([]);
+    expect(off.actions).toEqual([{ kind: "reactivate-price", priceId: "price_high_year", lookupKey: "high_year" }]);
+  });
+});
+
 describe("planCatalogue: a switched-off price that holds a lookup key", () => {
   it("is switched back on when it matches", () => {
     const plan = planCatalogue(wholeCatalogue({ prices: [price("high_year", { active: false })] }), "test");
@@ -1162,5 +1221,26 @@ describe("the command, with a made-up Stripe: the account comes first (WR-03, T-
     expect(await catalogueCommand(["--account"], { [STRIPE_KEY_ENV]: TEST_KEY }, never)).toBe(1);
     expect(await catalogueCommand([], {}, never)).toBe(1);
     expect(said.join("\n")).not.toContain("a client was made");
+  });
+});
+
+describe("the command, with a made-up Stripe: a live price is never replaced (WR-02, T-32-02)", () => {
+  const said: string[] = [];
+  beforeEach(() => {
+    said.length = 0;
+    vi.spyOn(console, "log").mockImplementation((line: string) => void said.push(line));
+    vi.spyOn(console, "error").mockImplementation((line: string) => void said.push(line));
+  });
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("a practice run replaces a price at another amount, as it always has", async () => {
+    const made = madeUpStripe(false);
+    const run = () => catalogueCommand([], { [STRIPE_KEY_ENV]: TEST_KEY }, async () => made.client);
+    expect(await run()).toBe(0);
+    made.prices[0].unit_amount = 500;
+    const before = made.writes().length;
+    expect(await run()).toBe(0);
+    expect(said).toContain("replaced price low_month (was $5.00), because the old one was: 500 cents instead of 600");
+    expect(made.writes().slice(before, before + 2)).toEqual(["MAKE a price", "CHANGE a price"]);
   });
 });

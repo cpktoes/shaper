@@ -8,8 +8,10 @@
  *
  * Safe to run again: it reads what Stripe holds first and only makes or repairs what differs, so a second run changes
  * nothing. It never deletes anything in Stripe, and it never edits a price's amount, currency, interval or tax behaviour:
- * Stripe fixes those when a price is made, so a wrong price is replaced by a new one that takes over the lookup key, and the
- * old one is switched off.
+ * Stripe fixes those when a price is made, so in the sandbox a wrong price is replaced by a new one that takes over the
+ * lookup key, and the old one is switched off. With a live key it never replaces a price, because shapers may be paying it:
+ * a live price that differs stops the run before anything is made or changed. Changing a live price on purpose is later work
+ * with a plan of its own.
  *
  * Two old portal setups are retired. `normal` (Phase 24) let a plan be moved to any normal price and charged nothing on the
  * day of a move up. `founders` (Phase 24) listed all four founders' prices, so a shaper opened in it could choose among
@@ -112,6 +114,9 @@ import {
 
 /** The most rows Stripe hands back in one list. The catalogue is far smaller, so more than one page means a mis-read. */
 const PAGE_SIZE = 100;
+
+/** What is said last when a run stops before its first change. */
+const NOTHING_CHANGED = "Nothing was changed.";
 
 /** Everything the script keeps in Stripe, as read just now. */
 interface StripeState {
@@ -452,7 +457,7 @@ async function runCatalogue(
   const stops = [...cataloguePlan.problems, ...portalSetupProblems(before.portalSetups, mode)];
   if (stops.length > 0) {
     for (const line of stops) console.error(line);
-    console.error("Nothing was changed.");
+    if (!stops.at(-1)?.endsWith(NOTHING_CHANGED)) console.error(NOTHING_CHANGED);
     return 1;
   }
 

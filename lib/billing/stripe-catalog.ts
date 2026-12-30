@@ -302,7 +302,7 @@ export function accountUse(mode: StripeKeyMode, typed: string | undefined, actua
 // The script turns what Stripe holds into the plain shapes below (no SDK type reaches this file), and `planCatalogue` decides
 // what must be done to make Stripe match the catalogue above. Stripe fixes a price's amount, currency, interval and tax
 // behaviour when the price is made, so a wrong price is never edited: a new price takes over its lookup key and the old one is
-// switched off. Nothing is ever deleted.
+// switched off. Nothing is ever deleted. With a live key not even that is done: a live price that differs stops the run.
 // ---------------------------------------------------------------------------------------------------------------------------
 
 /** A product as Stripe holds it. */
@@ -424,6 +424,10 @@ function priceInWords(found: ObservedPrice): string {
  *
  * `mode` is the mode of the key in use. Anything Stripe handed back from the other mode (live data under a test key, or test
  * data under a live key) is a problem, and so are two prices holding one lookup key: a plan with a problem has no actions.
+ *
+ * With a live key a price is never replaced (24-REVIEW WR-02): a plan stays on the price it was bought at, and once that
+ * price has lost its lookup key the shaper paying it can no longer move up in the app. So a live price that differs is a
+ * problem, and nothing here lets a run past it.
  */
 export function planCatalogue(observed: ObservedCatalogue, mode: StripeKeyMode): CataloguePlan {
   const live = mode === "live";
@@ -478,7 +482,11 @@ export function planCatalogue(observed: ObservedCatalogue, mode: StripeKeyMode):
       continue;
     }
     const differences = priceDifferences(holder, wanted);
-    if (differences.length > 0) {
+    if (differences.length > 0 && live) {
+      problems.push(
+        `differs: price ${wanted.lookupKey} (${holder.id}) is ${differences.join(", ")}. A live price is never replaced by this command, because shapers may be paying it. Nothing was changed.`,
+      );
+    } else if (differences.length > 0) {
       priceActions.push({ kind: "create-price", ...wanted, replaces: holder.id, differences });
       if (holder.active) switchOffs.push({ kind: "deactivate-price", priceId: holder.id, lookupKey: wanted.lookupKey });
     } else if (!holder.active) {
@@ -497,8 +505,8 @@ export function planCatalogue(observed: ObservedCatalogue, mode: StripeKeyMode):
     );
 
   return {
-    actions: [...productActions, ...priceActions, ...switchOffs],
-    problems: [],
+    actions: problems.length > 0 ? [] : [...productActions, ...priceActions, ...switchOffs],
+    problems,
     extras,
     asExpected: { products: productsAsExpected, prices: pricesAsExpected },
   };
