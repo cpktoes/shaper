@@ -46,8 +46,9 @@
  * - `early-waiting-good` (plan 30-11, D-24): a launch moment that leaves three days of the free month, and the lower
  *   plan by the month bought in it and not yet charged. Stripe's word for it is `active`, and its paid time ends at
  *   the moment the free month ends, which is when its first payment is taken.
- * - `early-waiting-epic` (plan 30-13): the same launch moment, and the higher plan by the year bought in the free
- *   month and not yet charged. It is open today, and its first payment is the moment the free month ends.
+ * - `early-paid-epic` (plan 32-10, 32-CONTEXT D-14; it was `early-waiting-epic` while the top plan could be bought
+ *   with nothing paid): the same launch moment, and the higher plan by the year bought in the free month and paid
+ *   for that day, at half price. It is open because it is paid for, and its year counts from the day it was bought.
  * - `early-waiting-cancelled` (plan 30-13): the same launch moment, and the lower plan by the month bought in the free
  *   month and cancelled before its first payment. It stops at the moment that payment would have been taken, so
  *   nothing is ever charged for it.
@@ -93,10 +94,10 @@ interface StandInPlan {
   interval: PlanInterval;
   /**
    * Paid up and renewing, cancelled and running out, kept while its card is failing, stopped because it was never
-   * fixed, bought in the free month and waiting for its first payment, or bought in the free month and cancelled
-   * before that payment.
+   * fixed, bought in the free month and waiting for its first payment, bought in the free month and cancelled
+   * before that payment, or bought in the free month and paid for that day (the top plan, which never waits).
    */
-  state: "renewing" | "cancelling" | "card-failed" | "stopped" | "waiting" | "waiting-cancelled";
+  state: "renewing" | "cancelling" | "card-failed" | "stopped" | "waiting" | "waiting-cancelled" | "paid-in-free-month";
 }
 
 /** Every answer a test can ask for, by cookie value. See the header for what each stands for. */
@@ -119,7 +120,7 @@ export const BILLING_STAND_IN_CHOICES = {
   "early-good-month": { tier: "low", interval: "month", state: "renewing" },
   "early-good-late": { tier: "low", interval: "month", state: "renewing" },
   "early-waiting-good": { tier: "low", interval: "month", state: "waiting" },
-  "early-waiting-epic": { tier: "high", interval: "year", state: "waiting" },
+  "early-paid-epic": { tier: "high", interval: "year", state: "paid-in-free-month" },
   "early-waiting-cancelled": { tier: "low", interval: "month", state: "waiting-cancelled" },
   "early-last-hours": null,
 } as const satisfies Record<string, StandInPlan | "unfinished" | "no-key" | null>;
@@ -204,6 +205,16 @@ export function billingStandInFacts(choice: BillingStandInChoice, now: Date): Bi
       paidAmountCents: TIER_PRICE_CENTS[plan.tier][plan.interval] / 2,
     };
   }
+  if (plan.state === "paid-in-free-month") {
+    // Bought today, in the free month, and paid for today at the early user's half price: in force, and paid up to a
+    // month or a year from today, which is always past the free month's end.
+    return {
+      ...facts,
+      paidStatus: "active",
+      paidPeriodEnd: daysFromToday(plan.interval === "year" ? 365 : 30),
+      paidAmountCents: TIER_PRICE_CENTS[plan.tier][plan.interval] / 2,
+    };
+  }
   if (plan.state === "cancelling") {
     const stops = daysFromToday(CANCELLING_DAYS_LEFT);
     return { ...facts, paidStatus: "active", paidPeriodEnd: stops, paidCancelAt: stops };
@@ -226,7 +237,7 @@ const LAUNCHED_DAYS_AGO: Partial<Record<BillingStandInChoice, number>> = {
 /** How many days of the free month `early-last-week` and the three choices with a plan bought in it have left. */
 const LAST_WEEK_DAYS_LEFT = 3;
 /** The choices whose launch moment leaves that many days: one with no plan, and three with a plan bought in the free month. */
-const LEAVES_LAST_WEEK_DAYS: readonly BillingStandInChoice[] = ["early-last-week", "early-waiting-good", "early-waiting-epic", "early-waiting-cancelled"];
+const LEAVES_LAST_WEEK_DAYS: readonly BillingStandInChoice[] = ["early-last-week", "early-waiting-good", "early-paid-epic", "early-waiting-cancelled"];
 
 const HOUR_MS = 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;

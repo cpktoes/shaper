@@ -313,8 +313,8 @@ describe("a plan bought in the free month, before its first payment (plan 30-12,
       expect(storedFirstPayment(stored({ periodEnd: new Date(ENDS.getTime() + 1000) }), odd)).toEqual(new Date(ENDS.getTime() + 1000));
     });
 
-    it.each(PRICES.filter((price) => price.set === "founders").map((price) => [price.lookupKey, price] as const))("at the early user's price %s, for that plan and period: that end", (_key, price) => {
-      expect(storedFirstPayment(stored({ tier: price.tier, interval: price.interval, amountCents: price.cents }), DATES)).toEqual(ENDS);
+    it.each(PRICES.filter((price) => price.set === "founders").map((price) => [price.lookupKey, price] as const))("at the early user's price %s, for that plan and period: that end for the plan the free month gives, and none for the plan above it, which is paid for when it is bought (32-CONTEXT D-14)", (_key, price) => {
+      expect(storedFirstPayment(stored({ tier: price.tier, interval: price.interval, amountCents: price.cents }), DATES)).toEqual(price.tier === "low" ? ENDS : null);
     });
 
     // 30-REVIEW WR-01. A plan paid for before the launch moment renews inside the free month and has this same shape.

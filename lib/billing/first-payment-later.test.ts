@@ -274,18 +274,19 @@ describe("the day the free month ends", () => {
   });
 });
 
-describe("from the lower plan to the top one before the first payment (plan 30-12, D-24)", () => {
+describe("from the lower plan to the top one before the first payment (plan 30-12, D-24; plan 32-10, 32-CONTEXT D-14)", () => {
   /**
    * An early user bought the lower plan in the free month and was charged nothing. They change their mind and want
-   * the top plan. The press makes a payment page for the top plan and ends nothing, so backing out of Stripe's page
-   * loses nothing. Only once the top plan is bought does the next read of Stripe end the lower one, which never made a
-   * bill. One bill comes, for the top plan, when the free month ends.
+   * the top plan. The press makes a payment page for the top plan, to be charged that day, and ends nothing, so
+   * backing out of Stripe's page loses nothing. Only once the top plan is paid for does the next read of Stripe end
+   * the lower one, which never made a bill. One bill is ever paid: the top plan's, the day it is bought. The whole
+   * road, with every way a payment can fail, is in `epic-paid-when-bought.test.ts`.
    */
   type Interval = "month" | "year";
   const TOP = (interval: Interval) => offeredPlanOf(`high_${interval}`)!;
   const HALF = { month: foundersCents("high", "month")!, year: foundersCents("high", "year")! };
   /** The two sentences, as the founder's page writes them, with each plan's name from the tier table. */
-  const OPENS_NOW = EARLY_COPY.payNothingOpensNow(TIER_NAMES.high, "Feb 5, 2027");
+  const OPENS_NOW = EARLY_COPY.payTodayOpens(TIER_NAMES.high);
   const TAKES_ITS_PLACE = `This takes the place of your ${TIER_NAMES.low} plan. Nothing was charged for it.`;
 
   afterEach(() => {
@@ -342,7 +343,7 @@ describe("from the lower plan to the top one before the first payment (plan 30-1
     it.each([
       ["month", 750],
       ["year", 6000],
-    ] as const)("the top plan by the %s: a payment page at %i cents, first paid for at the free month's end, and the lower plan is not touched", async (interval, cents) => {
+    ] as const)("the top plan by the %s: a payment page at %i cents, charged that day, and the lower plan is not touched", async (interval, cents) => {
       const { fake, plan } = await bought();
       const offer = topOfferOf(fake, interval);
       expect(HALF[interval]).toBe(cents);
@@ -351,8 +352,8 @@ describe("from the lower plan to the top one before the first payment (plan 30-1
       expect(fake.stripe.sessions).toHaveLength(2);
       const { params } = fake.stripe.sessions.at(-1)!;
       expect(params.line_items).toEqual([{ price: `price_fake_${lookupKeyFor("founders", "high", interval)}`, quantity: 1 }]);
-      expect(params.subscription_data.billing_cycle_anchor).toBe(firstPaymentSeconds(FREE_MONTH_ENDS));
-      expect(params.subscription_data.proration_behavior).toBe("none");
+      // Charged at the purchase: no first payment's moment is sent for the top plan.
+      expect(Object.keys(params.subscription_data)).toEqual(["metadata"]);
       expect(JSON.stringify(params)).not.toMatch(/trial/i);
 
       const yes = fake.store.consents.at(-1)!;
@@ -404,11 +405,13 @@ describe("from the lower plan to the top one before the first payment (plan 30-1
 
       const row = fake.store.rows.get(USER)!;
       expect(row).toMatchObject({ stripeSubscriptionId: top.id, paidTier: "high", paidInterval: interval, paidStatus: "active", paidAmountCents: HALF[interval], paidPlanCount: 1, paidCancelAt: null });
-      expect(row.paidPeriodEnd).toEqual(FREE_MONTH_ENDS);
+      // Paid for that day: the paid time is the top plan's own period, counted from the purchase.
+      expect(top.latest_invoice).toMatchObject({ status: "paid" });
+      expect(row.paidPeriodEnd).toEqual(new Date(top.items.data[0].current_period_end * 1000));
       expect(opens(fake)).toBe("high");
-      // Your plan names the day of the one first payment.
-      expect(firstPaymentLine(planViewOf(row, null, fake.clock.peek(), standingOf(fake)), ZONE)).toBe(FIRST_PAYMENT_ON);
-      expect(standingOf(fake)).toMatchObject({ firstPaymentAt: FREE_MONTH_ENDS, firstPaymentTier: "high" });
+      // No first payment is ahead any more, and Your plan names none.
+      expect(firstPaymentLine(planViewOf(row, null, fake.clock.peek(), standingOf(fake)), ZONE)).toBeNull();
+      expect(standingOf(fake)?.firstPaymentAt ?? null).toBeNull();
     });
 
     it("the founder is told once, of a move up, and never of a cancellation or of two plans", async () => {
@@ -417,8 +420,8 @@ describe("from the lower plan to the top one before the first payment (plan 30-1
       await syncFromStripe(fake.deps, customerId);
       expect(fake.notes.map((note) => note.change.kind)).toEqual(["moved-up"]);
       expect(fake.notes[0].change).toMatchObject({ tier: "high", interval: "month", amountCents: 750 });
-      // The move up says when the one first payment is, and nothing is said of the lower plan ending.
-      expect(fake.notes[0].change).toEqual({ kind: "moved-up", tier: "high", interval: "month", amountCents: 750, firstPaymentAt: FREE_MONTH_ENDS });
+      // The move up was paid for that day, so it names no first payment to come, and nothing is said of the lower plan ending.
+      expect(fake.notes[0].change).toEqual({ kind: "moved-up", tier: "high", interval: "month", amountCents: 750 });
     });
 
     it("the lower plan cancelled first, then the top plan bought: still one note, of a move up", async () => {
@@ -431,15 +434,16 @@ describe("from the lower plan to the top one before the first payment (plan 30-1
       held.fake.stripe.pay(held.fake.stripe.sessions.at(-1)!.id);
       await syncFromStripe(held.fake.deps, held.customerId);
       await syncFromStripe(held.fake.deps, held.customerId);
-      expect(held.fake.notes.map((note) => note.change)).toEqual([{ kind: "moved-up", tier: "high", interval: "month", amountCents: 750, firstPaymentAt: FREE_MONTH_ENDS }]);
+      expect(held.fake.notes.map((note) => note.change)).toEqual([{ kind: "moved-up", tier: "high", interval: "month", amountCents: 750 }]);
       expect(held.fake.store.rows.get(USER)!).toMatchObject({ paidTier: "high", paidPlanCount: 1, paidCancelAt: null });
     });
 
-    it("one bill comes, for the top plan, when the free month ends", async () => {
+    it("one bill is ever paid, the top plan's on the day it was bought: nothing comes for the lower plan when the free month ends", async () => {
       const { fake, plan, top, customerId } = await boughtTheTop();
       await syncFromStripe(fake.deps, customerId);
       fake.clock.set(new Date(FREE_MONTH_ENDS.getTime() + 60_000));
-      fake.stripe.billFirstPayment(top.id, { paid: true });
+      // The lower plan was ended before its first payment's moment, so there is nothing for Stripe to bill then.
+      expect(() => fake.stripe.billFirstPayment(top.id, { paid: true })).toThrow();
       await syncFromStripe(fake.deps, customerId);
 
       expect(fake.stripe.subscriptions.filter((each) => each.latest_invoice !== null).map((each) => each.id)).toEqual([top.id]);
@@ -623,12 +627,13 @@ describe("from the lower plan to the top one before the first payment (plan 30-1
       expect(fake.stripe.sessions).toHaveLength(1);
     });
 
-    it("the lower plan, or the top one again, while the top plan waits for its first payment", async () => {
+    it("the lower plan, or the top one again, by a shaper who bought the top plan in the free month and paid for it that day", async () => {
       const fake = earlyUserOnTheFreeMonth();
       expect((await startCheckoutFor(fake.deps, pressTop(fake))).kind).toBe("go");
       const top = fake.stripe.pay(fake.stripe.sessions[0].id);
       await syncFromStripe(fake.deps, top.customer);
-      expect(standingOf(fake)).toMatchObject({ firstPaymentTier: "high" });
+      expect(top.latest_invoice).toMatchObject({ status: "paid" });
+      expect(standingOf(fake)?.firstPaymentTier ?? null).toBeNull();
 
       // Nothing takes the top plan's place: neither press is shown the sentence, and neither makes a page.
       expect(offerOf(fake).words.lines).not.toContain(TAKES_ITS_PLACE);

@@ -396,12 +396,14 @@ describe("the lower plan that gives way to the top one could not be ended: Strip
   type Wired = ReturnType<typeof wired>;
   /** A plan at the pretend Stripe as one bought in the free month stands: in force, no bill, the first payment ahead. */
   function waitingPlan({ fake, customerId }: Pick<Wired, "fake" | "customerId">, tier: "low" | "high") {
+    // The top plan is paid for the day it is bought (32-CONTEXT D-14): in force, with a paid bill. Only the lower plan waits.
+    if (tier === "high") return fake.stripe.addSubscription(customerId, { lookupKey: "founders_high_month" });
     const plan = fake.stripe.addSubscription(customerId, { lookupKey: `founders_${tier}_month`, billing_cycle_anchor: ANCHOR, latest_invoice: null });
     plan.items.data[0].current_period_end = ANCHOR;
     return plan;
   }
   /**
-   * An early user who holds the lower plan and has just bought the top one, both waiting for their first payment.
+   * An early user who holds the lower plan, waiting for its first payment, and has just bought and paid for the top one.
    * `refusals` is how many of the read's own requests to end the lower plan Stripe refuses; the rest go through. Only
    * the read's request is refused: a refund's or a dispute's own ending of a charge's plan is left to work.
    */

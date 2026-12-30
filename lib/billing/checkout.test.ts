@@ -749,7 +749,9 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
     usualCents: plan.cents,
     freeMonth,
     termsDay: TERMS_DAY,
-    firstPaymentDay: freeMonth ? FIRST_PAYMENT_DAY : null,
+    // Only the plan the free month gives waits; the plan above it is paid for today and opens then (32-CONTEXT D-14).
+    firstPaymentDay: freeMonth && plan.tier === "low" ? FIRST_PAYMENT_DAY : null,
+    paysToday: freeMonth && plan.tier === "high",
   });
 
   it("the three standings are what their names say", () => {
@@ -777,13 +779,13 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
         expect(offer.words).toEqual(earlyAgreementWords(said(plan, freeMonth)));
         expect(offer.text).toBe(earlyAgreementText(said(plan, freeMonth)));
         expect(offer.version).toBe(earlyAgreementVersion(said(plan, freeMonth)));
-        // In the free month, with its end ten days off or more, nothing is paid today and the day is named (D-24).
+        // In the free month, with its end ten days off or more: for the plan the free month gives, nothing is paid
+        // today and the day is named (D-24); the plan above it is paid for today and opens right away (D-14).
         // The charged-today line is left for the free month's last two hours.
-        // The plan the free month gives starts that day; the plan above it opens now (W1, W2).
-        const paysLater = plan.tier === "low" ? EARLY_COPY.payNothingToday(FIRST_PAYMENT_DAY) : EARLY_COPY.payNothingOpensNow(TIER_NAMES[plan.tier], FIRST_PAYMENT_DAY);
-        expect(offer.words.lines.includes(paysLater)).toBe(freeMonth);
+        const whenPaid = plan.tier === "low" ? EARLY_COPY.payNothingToday(FIRST_PAYMENT_DAY) : EARLY_COPY.payTodayOpens(TIER_NAMES[plan.tier]);
+        expect(offer.words.lines.includes(whenPaid)).toBe(freeMonth);
         expect(offer.words.lines).not.toContain(EARLY_COPY.chargedToday);
-        expect(offer.firstPaymentAt).toEqual(freeMonth ? IN_FREE_MONTH.freeMonthEnds : null);
+        expect(offer.firstPaymentAt).toEqual(freeMonth && plan.tier === "low" ? IN_FREE_MONTH.freeMonthEnds : null);
       }
     });
 
@@ -1114,7 +1116,7 @@ describe("a plan bought in the free month: when Stripe is told to take the first
   const { high: TOP } = TIER_NAMES;
   /** The sentences as the founder's page writes them, for a shaper in California. */
   const W1 = "You pay nothing today. Your plan starts Feb 5, 2027, when your free month ends.";
-  const W2 = `You pay nothing today. The ${TOP} plan opens now. Your first payment is Feb 5, 2027, when your free month ends.`;
+  const W2 = `You pay today, and the ${TOP} plan opens right away.`;
   const W3 = "I agree that my plan renews until I cancel, and I ask for it to start on Feb 5, 2027.";
   const W4 = "I agree that my plan renews until I cancel, and I ask for it to start now.";
   const W5 = "You pay today, and your free month ends today.";
@@ -1139,7 +1141,7 @@ describe("a plan bought in the free month: when Stripe is told to take the first
   it.each([
     ["by the month", "month", 750],
     ["by the year", "year", 6000],
-  ] as const)("the top plan %s: nothing paid today and the plan opens now in the stored words, start-now beside the box, %i cents, and the first payment at the free month's end", async (_name, interval, cents) => {
+  ] as const)("the top plan %s: paid for today and open right away in the stored words, start-now beside the box, %i cents, and no first payment's moment sent to Stripe (32-CONTEXT D-14)", async (_name, interval, cents) => {
     const plan = planOf("high", interval);
     const fake = at(TEN_DAYS_IN);
     const offer = offerAt(plan, TEN_DAYS_IN);
@@ -1147,7 +1149,8 @@ describe("a plan bought in the free month: when Stripe is told to take the first
     expect(offer.words.lines).not.toContain(W1);
     expect(offer.words.tick).toBe(W4);
     expect(offer.cents).toBe(cents);
-    expect(offer.firstPaymentAt).toEqual(ENDS);
+    expect(offer.firstPaymentAt).toBeNull();
+    expect(offer.text).not.toMatch(/nothing today/i);
 
     expect((await startCheckoutFor(fake.deps, pressAt(plan, TEN_DAYS_IN))).kind).toBe("go");
     expect(fake.store.consents).toHaveLength(1);
@@ -1155,8 +1158,8 @@ describe("a plan bought in the free month: when Stripe is told to take the first
     expect(fake.store.consents[0].words.split("\n")).toContain(W2);
     expect(fake.store.consents[0].words.split("\n").at(-1)).toBe(W4);
     expect(fake.stripe.sessions[0].params.line_items).toEqual([{ price: `price_fake_${lookupKeyFor("founders", "high", interval)}`, quantity: 1 }]);
-    expect(sentPlan(fake).billing_cycle_anchor).toBe(ENDS.getTime() / SECOND);
-    expect(sentPlan(fake).proration_behavior).toBe("none");
+    // Charged at the purchase: no first payment's moment, and nothing about part-charges.
+    expect(Object.keys(sentPlan(fake))).toEqual(["metadata"]);
     expect(JSON.stringify(fake.stripe.sessions[0].params)).not.toMatch(/trial/i);
   });
 
@@ -1187,13 +1190,19 @@ describe("a plan bought in the free month: when Stripe is told to take the first
     }
   });
 
-  it.each(OFFERED_PLANS.map((plan) => [plan.lookupKey, plan] as const))("%s, two hours and one second before the free month's end: the first payment waits for it", async (_key, plan) => {
+  it.each(OFFERED_PLANS.map((plan) => [plan.lookupKey, plan] as const))("%s, two hours and one second before the free month's end: the lower plan's first payment waits for it, and the top plan is charged today in its own words", async (_key, plan) => {
     const now = new Date(ENDS.getTime() - 2 * HOUR - SECOND);
     const fake = at(now);
-    expect(offerAt(plan, now).firstPaymentAt).toEqual(ENDS);
+    const waits = plan.tier === "low";
+    expect(offerAt(plan, now).firstPaymentAt).toEqual(waits ? ENDS : null);
     expect((await startCheckoutFor(fake.deps, pressAt(plan, now))).kind).toBe("go");
-    expect(sentPlan(fake).billing_cycle_anchor).toBe(ENDS.getTime() / SECOND);
-    expect(sentPlan(fake).proration_behavior).toBe("none");
+    if (waits) {
+      expect(sentPlan(fake).billing_cycle_anchor).toBe(ENDS.getTime() / SECOND);
+      expect(sentPlan(fake).proration_behavior).toBe("none");
+    } else {
+      expect(Object.keys(sentPlan(fake))).toEqual(["metadata"]);
+      expect(fake.store.consents[0].words.split("\n")).toContain(W2);
+    }
     expect(fake.store.consents[0].words).not.toContain(W5);
   });
 
@@ -1341,8 +1350,10 @@ describe("a plan bought in the free month: when Stripe is told to take the first
   });
 
   describe("a date Stripe would refuse is answered not-yet, before any yes is stored and before anything is asked of Stripe", () => {
-    const MONTHLY = [planOf("low", "month"), planOf("high", "month")];
-    const YEARLY = [planOf("low", "year"), planOf("high", "year")];
+    // Only the plan that waits has a date to refuse. The top plan is charged at the purchase (32-CONTEXT D-14).
+    const MONTHLY = [planOf("low", "month")];
+    const YEARLY = [planOf("low", "year")];
+    const NEVER_WAITS = [planOf("high", "month"), planOf("high", "year")];
     const launchOn = (day: number) => new Date(Date.UTC(2027, 0, day, 17, 0, 0));
     /** A later day of January, at an hour of the day in UTC. */
     const january = (day: number, hour: number, minute = 0) => new Date(Date.UTC(2027, 0, day, hour, minute, 0));
@@ -1369,6 +1380,13 @@ describe("a plan bought in the free month: when Stripe is told to take the first
           const fake = at(after, launch);
           expect((await startCheckoutFor(fake.deps, pressAt(plan, after, launch))).kind, `${plan.lookupKey} ${after.toISOString()}`).toBe("go");
           expect(sentPlan(fake).billing_cycle_anchor).toBe(ends.getTime() / SECOND);
+        }
+        // The top plan has no first payment's moment, so the same press goes through, charged that day.
+        for (const plan of NEVER_WAITS) {
+          const before = january(day, 9);
+          const fake = at(before, launch);
+          expect((await startCheckoutFor(fake.deps, pressAt(plan, before, launch))).kind, `${plan.lookupKey} ${before.toISOString()}`).toBe("go");
+          expect(Object.keys(sentPlan(fake))).toEqual(["metadata"]);
         }
         // By the year the same press goes through: a year on always reaches the free month's end.
         for (const plan of YEARLY) {
@@ -1419,12 +1437,12 @@ describe("a plan bought in the free month: when Stripe is told to take the first
     const holding = (paidTier: "low" | "high", over: Partial<AccountRecord> = {}): Partial<AccountRecord> => ({ paidTier, paidStatus: "active", paidPeriodEnd: ENDS, paidAmountCents: foundersCents(paidTier, "month"), ...over });
     const offerHolding = (plan: OfferedPlan, now: Date, record: Partial<AccountRecord>) => checkoutOfferFor(plan, standing(now, LAUNCH, record), TERMS_DAY, { now, timeZone: ZONE })!;
 
-    it.each(["month", "year"] as const)("the top plan by the %s, for a record that holds the lower plan with its first payment ahead: the offer says it takes that plan's place, straight after saying it opens now", (interval) => {
+    it.each(["month", "year"] as const)("the top plan by the %s, for a record that holds the lower plan with its first payment ahead: the offer says it takes that plan's place, straight after saying they pay today and it opens right away", (interval) => {
       const offer = offerHolding(planOf("high", interval), TEN_DAYS_IN, holding("low"));
       expect(offer.replacesLowerPlan).toBe(true);
       expect(offer.words.lines.indexOf(W6)).toBe(offer.words.lines.indexOf(W2) + 1);
       expect(offer.text.split("\n")).toContain(W6);
-      expect(offer.firstPaymentAt).toEqual(ENDS);
+      expect(offer.firstPaymentAt).toBeNull();
       expect(offer.cents).toBe(foundersCents("high", interval));
       // The same record with nothing held is offered the same plan without the sentence, under another version.
       const plain = offerAt(planOf("high", interval), TEN_DAYS_IN);

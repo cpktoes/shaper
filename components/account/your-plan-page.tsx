@@ -38,8 +38,8 @@
  * the plan's own block and outside it, so that block's buttons stay the ones that open Stripe's pages.
  *
  * **Moving up before the first payment (plan 30-12, D-24).** A lower plan bought in the free month and not yet charged
- * has nothing to pay a difference on, so the line above the button says instead that the higher plan opens now and
- * the first payment stays the day it was. The button is the same one and asks the same question, for the plan's own
+ * has nothing to pay a difference on, so the line above the button says instead that they pay for the higher plan
+ * today and it opens right away (plan 32-10, 32-CONTEXT D-14). The button is the same one and asks the same question, for the plan's own
  * period (by the month or by the year): the server answers with the window that buys the higher plan in its place.
  *
  * **An early user (Phase 30, plan 30-07).** The free month, what comes after it, a plan at half price and a plan that ended
@@ -328,7 +328,7 @@ export function YourPlanPage({
     view.canMoveUp && (
       <section data-your-plan-move-up-block className={CLASSES.section}>
         <p data-your-plan-move-up-how className={CLASSES.body}>
-          {/* A plan not yet charged has no difference to pay: the higher plan opens now, first paid for on the same day. */}
+          {/* A plan not yet charged has no difference to pay: the higher plan is paid for today, and opens right away. */}
           {moveUpHowLine(view) ?? MOVE_UP.how(higher)}
         </p>
         {onMoveUp ? (

@@ -112,8 +112,8 @@ export const PRICING_COPY = Object.freeze({
      */
     keepPlan: (name: string): string => `Keep ${name} Plan`,
     /**
-     * The other paid card's button during the free month, in place of Choose (D-24): that plan opens the day it is
-     * bought, and its first payment waits for the day the free month ends. `name` is that plan's.
+     * The other paid card's button during the free month, in place of Choose (D-24): that plan is paid for the day it
+     * is bought, and opens on that payment (plan 32-10, 32-CONTEXT D-14). `name` is that plan's.
      */
     getPlanNow: (name: string): string => `Get ${name} Plan Now`,
   },

@@ -225,17 +225,24 @@ A first payment that fails follows the same retries, and the shaper gets the sam
 
 ### 10. The first month after launch: two plans on one account, and the first payments
 
-Every plan bought in the free month is first charged at the same moment: the moment the free month ends. Step 6's last
-read-back names it, on the line that starts `The free month's last whole day`.
+Every GOOD plan bought in the free month is first charged at the same moment: the moment the free month ends. Step 6's
+last read-back names it, on the line that starts `The free month's last whole day`. The EPIC plan is different (your
+ruling of 2026-12-30): it is charged the day it is bought, in the free month too, so its payments come one by one all
+month and none of them waits for that moment.
 
 - [ ] **During that month, watch support@ for a note that says "two plans on one account, the GOOD plan could not be
-      ended".** A shaper went from the GOOD plan to the EPIC plan, and Stripe did not end the GOOD plan. The app keeps
-      trying, so look in Stripe first. If the GOOD plan is still there, **end it in Stripe before the day the note names.
-      If you don't, both plans are charged.** After that day, end the GOOD plan and refund its charge.
+      ended".** A shaper went from the GOOD plan to the EPIC plan and paid for the EPIC plan that day, and Stripe did
+      not end the GOOD plan. The app keeps trying, so look in Stripe first. If the GOOD plan is still there, **end it in
+      Stripe before the day the note names. If you don't, the GOOD plan is charged too.** After that day, end the GOOD
+      plan and refund its charge.
 - [ ] Any other note about two plans on one account in that month: look at that account in Stripe the same way, before the
       free month ends.
-- [ ] **On the day of the first payments, look at Stripe.** They come within about an hour after that moment. Look for
-      payments that failed, and for any account charged twice.
+- [ ] **On the day of the GOOD plans' first payments, look at Stripe.** They come within about an hour after that
+      moment. Look for payments that failed, and for any account charged twice: a shaper charged for the GOOD plan that
+      day who also paid for the EPIC plan earlier in the month.
+- [ ] **If you refund an EPIC plan bought in the free month,** the shaper goes back to the free month until it ends,
+      then to the FAIR plan. The GOOD plan they may have had waiting is gone, and nothing is charged for it. They can buy
+      either plan again at half price.
 
 ## Two things that go with this list
 

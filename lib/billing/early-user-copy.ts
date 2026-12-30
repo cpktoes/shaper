@@ -9,14 +9,15 @@
  * zone, and are handed in here already written out.
  *
  * **Before the first payment (plan 30-12, D-24).** A lower plan bought in the free month and not yet charged can
- * change to the top plan: above the button Your plan says the top plan opens now and the first payment stays the day
- * it was. And a plan cancelled before its first payment is told it won't be charged, with the last whole day it is
+ * change to the top plan: above the button Your plan says they pay today and the top plan opens right away (plan
+ * 32-10, 32-CONTEXT D-14: the top plan is paid for the day it is bought, never later). And a plan cancelled before its first payment is told it won't be charged, with the last whole day it is
  * theirs, but only when it stops no later than that payment's moment.
  *
  * **A plan bought in the free month (plan 30-11, D-24).** Its first payment is taken the day the free month ends. That
  * day is the day the month stops (`planDayText`), the same day the agreement window named. Your plan says it where it
  * would have said when the plan renews. The note on the way back from Stripe's page says, for the plan the free month
- * already gives, that it starts then; for the plan above it, that it is open and when its first payment is.
+ * already gives, that it starts then. Only that plan can be bought this way: the plan above it is paid for the day it
+ * is bought, in the free month too (plan 32-10, 32-CONTEXT D-14), and reads the note every buyer reads.
  *
  * Loaded by the browser: it types no price and imports no price list. The early user's price on the strip arrives as a
  * number from the server, for that one account. Nothing here says a price never changes (D-16), and the sentence that
@@ -52,10 +53,11 @@ export const EARLY_USER_COPY = {
     firstPayment: (day: string): string => `First payment on ${day}, when your free month ends.`,
     /**
      * Above the button that moves up, for the lower plan bought in the free month and not yet charged, in place of the
-     * sentence about paying the difference: nothing has been paid, so there is no difference (plan 30-12, D-24).
-     * `name` is the higher plan's, from the tier table; `day` is the day the free month ends.
+     * sentence about paying the difference: nothing has been paid, so there is no difference (plan 30-12, D-24). The
+     * higher plan is paid for that day, and opens on that payment (plan 32-10, 32-CONTEXT D-14). `name` is the higher
+     * plan's, from the tier table.
      */
-    moveUpOpensNow: (name: string, day: string): string => `Move up to the ${name} plan and it opens now. Your first payment stays ${day}.`,
+    moveUpPaysToday: (name: string): string => `Move up to the ${name} plan and you pay today. It opens right away.`,
     /**
      * For a plan bought in the free month and cancelled before its first payment, in place of the sentence every
      * cancelled plan reads: the same sentence, with the promise that nothing will be charged (plan 30-12, D-24).
@@ -63,12 +65,14 @@ export const EARLY_USER_COPY = {
      */
     cancelledNotCharged: (day: string): string => `Your plan is cancelled, and you won't be charged. Its last day is ${day}, then you're on the ${FREE} plan. ${KEPT_BOARDS_WORDS}`,
   },
-  /** The note on the way back from Stripe's page, for a plan bought in the free month (D-24). */
+  /**
+   * The note on the way back from Stripe's page, for the plan the free month already gives, bought in the free month
+   * (D-24). The plan above it has none of its own: it was paid for on Stripe's page, so it reads the note every buyer
+   * reads (plan 32-10, 32-CONTEXT D-14).
+   */
   note: {
-    /** For the plan the free month already gives. `name` is the plan's, from the tier table; `day` is the day the free month ends. */
+    /** `name` is the plan's, from the tier table; `day` is the day the free month ends. */
     startsOn: (name: string, day: string): string => `Your ${name} plan starts ${day}. You pay nothing until then.`,
-    /** For the plan above it, which opens the day it is bought. `day` is the day of its first payment. */
-    openNow: (name: string, day: string): string => `Your ${name} plan is open. Your first payment is ${day}.`,
   },
   /** The strip above the rack and on the design pages, in the free month's last week. */
   strip: {
@@ -166,25 +170,24 @@ export function cancelledNotChargedLine(view: Pick<PlanView, "kind" | "day" | "f
 }
 
 /**
- * Your plan's sentence above the button that moves up, for a plan bought in the free month and not yet charged: the
- * higher plan opens now and the first payment stays the day it was, in a time zone (the browser's own when none is
- * given). Null for every other view, and then the page says what it always did above that button.
+ * Your plan's sentence above the button that moves up, for a plan bought in the free month and not yet charged: they
+ * pay for the higher plan today, and it opens right away. It names no day, so the time zone changes nothing; it is
+ * taken so that every line of Your plan is asked for the same way. Null for every other view, and then the page says
+ * what it always did above that button.
  */
 export function moveUpHowLine(view: Pick<PlanView, "kind" | "canMoveUp" | "firstPaymentAt">, timeZone?: string): string | null {
   if (view.kind !== "paid" || !view.canMoveUp) return null;
-  const day = planDayText(view.firstPaymentAt, timeZone);
-  return day === null ? null : EARLY_USER_COPY.yourPlan.moveUpOpensNow(HIGHER, day);
+  return planDayText(view.firstPaymentAt, timeZone) === null ? null : EARLY_USER_COPY.yourPlan.moveUpPaysToday(HIGHER);
 }
 
 /**
- * The note on the way back from Stripe's page for a plan bought in the free month, by the plan (`tier`): the plan the
- * free month already gives starts the day its first payment is taken, and the plan above it is open now with its first
- * payment on that day. The day is written for a time zone (the browser's own when none is given). Null when there is
- * no such moment, and then the note is the one every buyer reads.
+ * The note on the way back from Stripe's page for the plan the free month already gives, bought in the free month: it
+ * starts the day its first payment is taken. The day is written for a time zone (the browser's own when none is
+ * given). Null when there is no such moment, and for the plan above it, which is paid for the day it is bought and
+ * never waits (plan 32-10, 32-CONTEXT D-14): then the note is the one every buyer reads.
  */
 export function planStartsNote(tier: PaidTierId, firstPaymentAt: string | null | undefined, timeZone?: string): string | null {
+  if (tier !== FREE_MONTH_TIER) return null;
   const day = planDayText(firstPaymentAt ?? null, timeZone);
-  if (day === null) return null;
-  const name = TIER_NAMES[tier];
-  return tier === FREE_MONTH_TIER ? EARLY_USER_COPY.note.startsOn(name, day) : EARLY_USER_COPY.note.openNow(name, day);
+  return day === null ? null : EARLY_USER_COPY.note.startsOn(TIER_NAMES[tier], day);
 }

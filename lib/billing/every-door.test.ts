@@ -404,7 +404,7 @@ describe("a first purchase (FOUND-02, D-02)", () => {
 });
 
 describe("start paying now, in the free month (D-06, D-24)", () => {
-  it.each(withEachPlan([FREE_MONTH, GIFT_ENDED_FREE_MONTH]))("%s: half price, and the words say nothing is paid today and name the day the free month ends", async (_says, who, plan) => {
+  it.each(withEachPlan([FREE_MONTH, GIFT_ENDED_FREE_MONTH]))("%s: half price, and the words say when it is paid for: nothing today for the plan the free month gives, with the day named, and today for the plan above it", async (_says, who, plan) => {
     const at = door(who);
     const day = freeMonthEndDay(at)!;
     const bought = await buys(at, plan);
@@ -413,14 +413,23 @@ describe("start paying now, in the free month (D-06, D-24)", () => {
       price: halfKey(plan),
       setup: null,
       cents: halfCents(plan),
-      words: earlyAgreementText({ lookupKey: plan.lookupKey, earlyCents: halfCents(plan), usualCents: usualCents(plan), freeMonth: true, termsDay: TERMS_DAY, firstPaymentDay: day }),
+      words: earlyAgreementText({
+        lookupKey: plan.lookupKey,
+        earlyCents: halfCents(plan),
+        usualCents: usualCents(plan),
+        freeMonth: true,
+        termsDay: TERMS_DAY,
+        ...(plan.tier === TOP_TIER ? { paysToday: true } : { firstPaymentDay: day }),
+      }),
       yeses: 1,
       checkouts: 1,
       pages: 0,
     });
     // Ten days in, the free month's end is far enough ahead for the first payment to wait for it (D-24). The lower plan
-    // is the one the free month already gives, so it starts that day; the top plan opens now and is first paid that day.
-    expect(bought.words).toContain(plan.tier === TOP_TIER ? EARLY_COPY.payNothingOpensNow(TIER_NAMES[plan.tier], day) : EARLY_COPY.payNothingToday(day));
+    // is the one the free month already gives, so it starts that day. The top plan is paid for today and opens right
+    // away (32-CONTEXT D-14): its words never say nothing is paid today.
+    expect(bought.words).toContain(plan.tier === TOP_TIER ? EARLY_COPY.payTodayOpens(TIER_NAMES[plan.tier]) : EARLY_COPY.payNothingToday(day));
+    if (plan.tier === TOP_TIER) expect(bought.words).not.toMatch(/nothing today/i);
     expect(bought.words).not.toContain(EARLY_COPY.chargedToday);
   });
 
@@ -430,16 +439,21 @@ describe("start paying now, in the free month (D-06, D-24)", () => {
   const freeMonthEnds = (at: Door) => at.onRecord().early!.freeMonthEnds!;
 
   it.each(withEachPlan([FREE_MONTH, GIFT_ENDED_FREE_MONTH]))(
-    "%s: Stripe is asked for the early user's price, told to take the first payment at the moment the free month ends and nothing before it, and the yes is stored at that price",
+    "%s: Stripe is asked for the early user's price, told to take the lower plan's first payment at the moment the free month ends and nothing before it, and the top plan's today, and the yes is stored at that price",
     async (_says, who, plan) => {
       const at = door(who);
       const ends = freeMonthEnds(at);
       const bought = await buys(at, plan);
       expect(bought).toMatchObject({ answer: { kind: "go" }, price: halfKey(plan), cents: halfCents(plan), yeses: 1, checkouts: 1, pages: 0 });
-      expect(charging(at).billing_cycle_anchor).toBe(Math.ceil(ends.getTime() / 1000));
-      expect(charging(at).proration_behavior).toBe("none");
-      // Never a trial: Stripe refuses one this short, and a trial would say "free trial" on its page.
-      expect(Object.keys(charging(at)).sort()).toEqual(["billing_cycle_anchor", "metadata", "proration_behavior"]);
+      if (plan.tier === TOP_TIER) {
+        // Charged at the purchase (32-CONTEXT D-14): no first payment's moment is sent.
+        expect(Object.keys(charging(at))).toEqual(["metadata"]);
+      } else {
+        expect(charging(at).billing_cycle_anchor).toBe(Math.ceil(ends.getTime() / 1000));
+        expect(charging(at).proration_behavior).toBe("none");
+        // Never a trial: Stripe refuses one this short, and a trial would say "free trial" on its page.
+        expect(Object.keys(charging(at)).sort()).toEqual(["billing_cycle_anchor", "metadata", "proration_behavior"]);
+      }
       // The figure stored with the yes is the price list's own for that plan, and half the usual.
       expect(bought.cents! * 2).toBe(usualCents(plan));
       expect(at.billing.stripe.activePricesAsked).toEqual([halfKey(plan)]);
@@ -468,9 +482,11 @@ describe("start paying now, in the free month (D-06, D-24)", () => {
         const bought = await buys(at, plan);
         expect(bought.answer, `${hoursLeft} hours left`).toMatchObject({ kind: "go" });
         const waits = "billing_cycle_anchor" in charging(at);
-        expect(waits, `${hoursLeft} hours left`).toBe(hoursLeft > 2);
+        // Only the plan the free month gives ever waits, and only with more than two hours left.
+        expect(waits, `${hoursLeft} hours left`).toBe(hoursLeft > 2 && plan.tier !== TOP_TIER);
         expect(bought.words!.includes("You pay nothing today."), `${hoursLeft} hours left`).toBe(waits);
-        expect(bought.words!.includes(EARLY_COPY.chargedToday), `${hoursLeft} hours left`).toBe(!waits);
+        expect(bought.words!.includes(EARLY_COPY.chargedToday), `${hoursLeft} hours left`).toBe(hoursLeft <= 2);
+        expect(bought.words!.includes(EARLY_COPY.payTodayOpens(TIER_NAMES.high)), `${hoursLeft} hours left`).toBe(hoursLeft > 2 && plan.tier === TOP_TIER);
       }
     }
   });
@@ -537,9 +553,10 @@ describe("a plan bought in the free month and not yet charged, at all three door
       expect(bought).toMatchObject({ price: halfKey(plan), cents: halfCents(plan), yeses: 2, checkouts: 2, pages: 0 });
       expect(bought.words!.split("\n")).toContain(TAKES_ITS_PLACE);
       expect(bought.words).toBe(offered(at, plan)!.text);
-      const sent = at.billing.stripe.sessions[1].params.subscription_data;
-      expect(sent.billing_cycle_anchor).toBe(lower.billing_cycle_anchor);
-      expect(sent.proration_behavior).toBe("none");
+      // The top plan is paid for today (32-CONTEXT D-14): its words say so, and no first payment's moment is sent.
+      expect(bought.words!.split("\n")).toContain(EARLY_COPY.payTodayOpens(TIER_NAMES.high));
+      expect(bought.words!.split("\n").indexOf(TAKES_ITS_PLACE)).toBe(bought.words!.split("\n").indexOf(EARLY_COPY.payTodayOpens(TIER_NAMES.high)) + 1);
+      expect(Object.keys(at.billing.stripe.sessions[1].params.subscription_data)).toEqual(["metadata"]);
       expect(lower.status).toBe("active");
       expect(cancels(at)).toBe(0);
     });
@@ -567,10 +584,13 @@ describe("a plan bought in the free month and not yet charged, at all three door
     });
   });
 
-  describe.each(INTERVALS.map((interval) => [interval] as const))("the top plan by the %s, bought and not yet charged", (interval) => {
+  describe.each(INTERVALS.map((interval) => [interval] as const))("the top plan by the %s, bought in the free month and paid for that day", (interval) => {
     it.each(OFFERED_PLANS.map((plan) => [planSays(plan), plan] as const))("the first door, %s: they have a plan already, in words that never say a plan gives way", async (_plan, plan) => {
       const { at, plan: top } = await boughtInTheFreeMonth("high", interval);
-      expect(at.onRecord().early).toMatchObject({ firstPaymentTier: "high" });
+      // It was charged when it was bought, so no first payment is ahead, and no plan is named for one.
+      expect(top.latest_invoice).toMatchObject({ status: "paid" });
+      expect(at.onRecord().early!.firstPaymentAt ?? null).toBeNull();
+      expect(at.onRecord().early!.firstPaymentTier ?? null).toBeNull();
       expect(offered(at, plan)!.text.split("\n")).not.toContain(TAKES_ITS_PLACE);
       expect(await buys(at, plan)).toMatchObject({ answer: { kind: "have-plan", unlocked: true }, ...ONLY_THE_FIRST });
       expect(top.status).toBe("active");

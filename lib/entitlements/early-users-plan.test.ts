@@ -27,7 +27,7 @@ import {
   summariseEarlyCheck,
   writtenLines,
 } from "./early-users-plan";
-import { FIRST_PAYMENT_LEAD_MS, firstPaymentLaterAt } from "@/lib/billing/first-payment";
+import { FIRST_PAYMENT_LEAD_MS, freeMonthEndAhead } from "@/lib/billing/first-payment";
 import { addDays } from "@/lib/launch/calendar-day";
 import { launchDatesOf } from "@/lib/launch/launch-day";
 import { foundingDates, foundingWindow, lastWholeDayText } from "./founding";
@@ -1230,10 +1230,10 @@ describe("--free-month-ends-in: a free month's end brought near, for a sitting o
 
     it("a plan bought then has its first payment at that end: there is time to buy before the last two hours", () => {
       const ends = at(CLOCK, 200 * MINUTE);
-      expect(firstPaymentLaterAt(ends, CLOCK.getTime())).toEqual(ends);
-      expect(firstPaymentLaterAt(ends, CLOCK.getTime() + 80 * MINUTE)).toEqual(ends);
+      expect(freeMonthEndAhead(ends, CLOCK.getTime())).toEqual(ends);
+      expect(freeMonthEndAhead(ends, CLOCK.getTime() + 80 * MINUTE)).toEqual(ends);
       // Inside the last two hours a plan is charged at once.
-      expect(firstPaymentLaterAt(ends, CLOCK.getTime() + 81 * MINUTE)).toBeNull();
+      expect(freeMonthEndAhead(ends, CLOCK.getTime() + 81 * MINUTE)).toBeNull();
     });
 
     it("it marks nobody new who was made after the new moment: that account has no row and is no early user", () => {

@@ -28,15 +28,21 @@
  * `why: "price"` and the moment the 60 days ended, so the window can say that half price has passed, and on which day.
  * Every other mismatch (a word changed, the free month ended, a version nobody knows) is `why: "words"` with no day.
  *
- * **A plan bought in the free month is first paid for the day the free month ends (plan 30-11, D-24).** While an
- * early user's free month is open and its end is at least two hours ahead (`firstPaymentLaterAt` in
- * `first-payment.ts`), the offer carries that moment: the words say that nothing is paid today and name the day, and
+ * **The GOOD plan bought in the free month is first paid for the day the free month ends (plan 30-11, D-24).** While
+ * an early user's free month is open and its end is at least two hours ahead (`firstPaymentLaterAt` in
+ * `first-payment.ts`, which takes the plan), the offer for the plan the free month already gives carries that moment: the words say that nothing is paid today and name the day, and
  * Stripe is told to take the first payment at that moment and to charge nothing for the time before it
  * (`billing_cycle_anchor` in whole seconds, rounded up, with `proration_behavior: "none"`). Never a trial: Stripe's
  * page would then say days free. The decision is made from the account's own record and the server's clock alone. The
  * browser's one part is to name its time zone, which the day in the words is written for; a different zone gives
  * different words and the same moment. In the free month's last two hours, and for everyone not in a free month,
  * nothing of this is sent and the plan is charged at the purchase, as it always was.
+ *
+ * **The EPIC plan is paid for the day it is bought, in the free month too (plan 32-10; 32-CONTEXT D-14).** Its offer
+ * never carries a first payment's moment, so Stripe is sent none and charges that day; the plan opens when that bill
+ * is paid (`plan-state.ts`), and its month or year counts from then. While the free month's end is at least two hours
+ * ahead its words say so: they pay today, and the plan opens right away. Those words' version is not the version of
+ * the words that once said nothing is paid today, so a window left open from before is answered with these, unticked.
  *
  * **The free month's last two hours are charged today.** Two hours is the shortest lead Stripe's sandbox was seen to
  * take for a first payment's moment (2026-12-29); a shorter one is unproven there, so none is sent. The words then say
@@ -51,10 +57,11 @@
  * the plan could be made at: from the press, through the time the server takes to make the page
  * (`CHECKOUT_MAKING_MS`), to the page's own closing (`CHECKOUT_OPEN_MINUTES`). By the year the date always fits.
  *
- * **The top plan in place of a lower plan not yet charged (plan 30-12, D-24).** An early user who bought the lower
- * plan in the free month and was charged nothing may buy the top plan before that first payment. The server's offer
- * for such an account says so (`replacesLowerPlan`): its own record holds the lower plan, that plan's first payment is
- * ahead, and a first payment can still wait. The words then carry one sentence more, so a press without it on a
+ * **The top plan in place of a lower plan not yet charged (plan 30-12; plan 32-10, D-14).** An early user who bought
+ * the lower plan in the free month and was charged nothing may buy the top plan before that first payment, and pays
+ * for the top plan that day. The server's offer for such an account says so (`replacesLowerPlan`): its own record
+ * holds the lower plan, that plan's first payment is ahead, and the free month's end is still at least two hours off
+ * (inside them the lower plan's own payment is minutes away, and the press is told there is already a plan). The words then carry one sentence more, so a press without it on a
  * record that knows the plan is waiting is turned away by the version check, before Stripe is asked. At the list of
  * the customer's plans, a press whose words carried it goes on to the payment page only when Stripe's fresh list
  * holds exactly one live plan, on the lower plan, bought in the free month with its first payment still ahead (the
@@ -62,8 +69,10 @@
  * bill. Every other list with a live plan ends as it always did: there is already a plan. A press whose words
  * carried it when Stripe holds no live plan was shown words that are no longer true: the record is read again and
  * the words without the sentence come back, unticked. **This file makes a payment page and ends nothing.** The
- * lower plan stands until the top plan is bought, so backing out of Stripe's page loses nothing; the read that
- * follows the purchase ends it (`sync.ts`).
+ * lower plan stands until the top plan is PAID FOR, so backing out of Stripe's page, a refused card and a bank's
+ * check left half done each lose nothing; the read that sees the top plan's bill paid ends it (`sync.ts`). A top
+ * plan's first payment left unfinished beside that lower plan is closed the way step 4 closes any unfinished one,
+ * so the shaper can try again, and the lower plan is never touched by it.
  *
  * **An account held for good is never sold a plan (D-21).** The site owner's own account and the accounts marked by
  * hand hold the top tier by a grant with no end date, and are never to be charged. The action hands that fact in from
@@ -97,7 +106,9 @@
  *    that can't be is left) and the plans are asked for again. None live: carry on to a new checkout, as for anyone.
  *    One that is not `incomplete` (it was paid that very second): they have a plan, as above. Still only `incomplete`:
  *    `unfinished`, which starts nothing and asks them to try again in a few minutes. An `incomplete` plan is NEVER
- *    cancelled here and its bill is never voided: it may have been paid that second.
+ *    cancelled here and its bill is never voided: it may have been paid that second. The same is done, for a press
+ *    whose words said the top plan takes the lower one's place, when the unfinished plans stand beside that one lower
+ *    plan not yet charged (plan 32-10): a refused card on the top plan must not lock the shaper out of trying again.
  * 5. No more than `MAX_CONSENTS_AN_HOUR` starts in an hour.
  * 6. Ask Stripe for the offer's price, and refuse unless it is exactly the offer's amount, in dollars, on the right
  *    product, charged as often as the plan says.
@@ -115,8 +126,8 @@ import { FREE_MONTH_TIER, HALF_PRICE_DAYS, foundingDates } from "@/lib/entitleme
 import type { EarlyStanding } from "@/lib/entitlements/reader";
 import { isTermsDay } from "@/lib/legal/documents";
 import { OFFERED_PLANS, agreementText, agreementWords, agreementWordsVersion, offeredPlanOf, type AgreementWords, type OfferedPlan } from "./billing-copy";
-import { earlyAgreementText, earlyAgreementVersion, earlyAgreementWords, replacesLowerPlanOf, type EarlyAgreementInput } from "./early-copy";
-import { anchorFitsFirstPeriod, firstPaymentLaterAt, firstPaymentSeconds } from "./first-payment";
+import { earlyAgreementText, earlyAgreementVersion, earlyAgreementWords, paysTodayOf, replacesLowerPlanOf, type EarlyAgreementInput } from "./early-copy";
+import { anchorFitsFirstPeriod, firstPaymentLaterAt, firstPaymentSeconds, freeMonthEndAhead } from "./first-payment";
 import { foundersCents, foundersOfferAt, offeredLookupKey } from "./founders-guard";
 import { hasNoPaidBill, isLiveStatus, opensBeforeFirstCharge, tierOfProduct, tierOfSubscription, type StripeSubscriptionLike } from "./plan-state";
 import { planDayText } from "./plan-view";
@@ -292,13 +303,14 @@ export interface CheckoutOffer {
   /** The version a press must send to agree to this offer. */
   version: string;
   /**
-   * For a plan bought in the free month: the moment of its first payment, the free month's end. Null for a plan
-   * charged at the purchase. The words say which, so the version does too.
+   * For the GOOD plan bought in the free month: the moment of its first payment, the free month's end. Null for a
+   * plan charged at the purchase, which the EPIC plan always is (D-14). The words say which, so the version does too.
    */
   firstPaymentAt: Date | null;
   /**
    * True when the offer is the top plan in place of the lower plan this account's own record holds, bought in the
-   * free month and not yet charged (plan 30-12). The words say so, and so the version does too.
+   * free month and not yet charged (plan 30-12). The top plan is paid for today; the lower one ends only once that
+   * payment has gone through. The words say so, and so the version does too.
    */
   replacesLowerPlan: boolean;
 }
@@ -319,15 +331,16 @@ export interface OfferMoment {
  * price list's own cents and the early user's words. A normal key carries the tier table's cents and the normal words.
  *
  * `at` is the moment of the offer and where the shaper is. With it, an early user whose free month is open by the
- * calendar, with its end at least the lead away, is offered a first payment at that end (D-24): the words name its day
- * in that zone, and the offer carries the moment. The free month's end is read from `early`, the server's own answer
- * for the account's record, and from nothing else. Otherwise, and whenever `at` is left out, the plan is charged at
- * the purchase: the words carry the charged-today line while the free month is what the account is on, and nothing
- * about a day.
+ * calendar, with its end at least the lead away, is offered, for the plan the free month already gives, a first
+ * payment at that end (D-24): the words name its day in that zone, and the offer carries the moment. For the plan
+ * above it the offer carries no such moment (D-14): it is charged at the purchase, and the words say they pay today
+ * and the plan opens right away. The free month's end is read from `early`, the server's own answer for the account's
+ * record, and from nothing else. Otherwise, and whenever `at` is left out, the plan is charged at the purchase: the
+ * words carry the charged-today line while the free month is what the account is on, and nothing about a day.
  *
  * The offer is the top plan in place of the lower one (plan 30-12) only when all of these hold, each from the server's
  * own answer for the account's record: the plan pressed for is above the one the free month gives, the stored plan is
- * that lower plan with its first payment ahead, and this offer's own first payment waits too.
+ * that lower plan with its first payment ahead, and the free month's end is still at least the lead away.
  *
  * Null when the price list could not stand behind an offer (no key, no figure, or words that can't be said, which
  * includes a Terms' day that is not a day): nothing is then sold at any price.
@@ -351,11 +364,16 @@ export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null 
   if (cents === null) return null;
   // The first payment waits for the free month's end only when the server's own clock and the account's own record
   // say that end is far enough ahead. Its day is written for where the shaper is.
-  const firstPaymentAt = at === null || at === undefined ? null : firstPaymentLaterAt(standing?.freeMonthEnds, at.now.getTime());
+  // Only the plan the free month already gives waits (D-14): the rule takes the plan, and answers null for any other.
+  const firstPaymentAt = at === null || at === undefined ? null : firstPaymentLaterAt(plan.tier, standing?.freeMonthEnds, at.now.getTime());
   const firstPaymentDay = firstPaymentAt === null ? null : planDayText(firstPaymentAt, at?.timeZone);
   if (firstPaymentAt !== null && firstPaymentDay === null) return null;
+  // Is the free month's end still at least the lead away? The same question for either plan.
+  const monthEndAhead = at !== null && at !== undefined && freeMonthEndAhead(standing?.freeMonthEnds, at.now.getTime()) !== null;
+  // The plan above the free month's own is paid for today and opens then, and the words say so.
+  const paysToday = paysTodayOf(plan.tier, monthEndAhead);
   // The top plan in place of the lower plan the record holds, bought in the free month and not yet charged.
-  const replacesLowerPlan = replacesLowerPlanOf(plan.tier, firstPaymentAt !== null, standing !== null && standing.firstPaymentAt instanceof Date ? standing.firstPaymentTier : null);
+  const replacesLowerPlan = replacesLowerPlanOf(plan.tier, monthEndAhead, standing !== null && standing.firstPaymentAt instanceof Date ? standing.firstPaymentTier : null);
   const said: EarlyAgreementInput = {
     lookupKey: plan.lookupKey,
     earlyCents: cents,
@@ -363,6 +381,7 @@ export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null 
     freeMonth: standing !== null && standing.freeUntil !== null,
     termsDay,
     firstPaymentDay,
+    paysToday,
     replacesLowerPlan,
   };
   const words = earlyAgreementWords(said);
@@ -388,7 +407,9 @@ function freeMonthEndDayOf(halfPriceEndedAt: Date | null | undefined, timeZone: 
 
 /**
  * The versions the early user's words for one plan can have, each for the day the Terms are dated now: with the
- * charged-today line, without it, and (with `firstPaymentDay`) the words that name the day a first payment waits for.
+ * charged-today line, without it, (with `firstPaymentDay`) the words that name the day a first payment waits for, and
+ * the words that say the plan is paid for today and opens right away. A set of words that can't be said for the plan
+ * has no version, and is left out.
  */
 function earlyVersionsOf(plan: OfferedPlan, termsDay: string | null, firstPaymentDay: string | null): string[] {
   const cents = foundersCents(plan.tier, plan.interval);
@@ -399,6 +420,7 @@ function earlyVersionsOf(plan: OfferedPlan, termsDay: string | null, firstPaymen
     earlyAgreementVersion({ ...said, freeMonth: false }),
     // Named for a day, the words are the same with and without the free month being what the account is on.
     firstPaymentDay === null ? null : earlyAgreementVersion({ ...said, freeMonth: true, firstPaymentDay }),
+    earlyAgreementVersion({ ...said, freeMonth: true, paysToday: true }),
   ].filter((version): version is string => version !== null);
 }
 
@@ -515,15 +537,23 @@ export async function startCheckoutFor(deps: SyncDeps, input: CheckoutInput): Pr
 
   const customerId = await customerFor(deps, input.clerkUserId);
 
+  // An unfinished first payment is closed first when it is all the customer has, and when it stands beside the one
+  // lower plan not yet charged that this press, by its own words, buys the top plan in the place of.
+  const unfinishedToClose = async (list: readonly StripeSubscriptionLike[]): Promise<boolean> => {
+    if (onlyUnfinishedPlans(list)) return true;
+    if (!offer.replacesLowerPlan || !list.some((each) => each.status === UNFINISHED_STATUS)) return false;
+    return waitingLowerPlanAlone(deps, input.clerkUserId, list.filter((each) => isLiveStatus(each.status) && each.status !== UNFINISHED_STATUS));
+  };
+
   let plans = await deps.stripe.listSubscriptions(customerId);
-  if (onlyUnfinishedPlans(plans)) {
+  if (await unfinishedToClose(plans)) {
     // Expiring its checkout is Stripe's own way to cancel an unfinished plan. The plan itself is never cancelled here.
     for (const open of await deps.stripe.openCheckoutSessions(customerId)) {
       // One that was paid or closed a moment ago can't be closed again, and that is fine.
       await deps.stripe.expireCheckoutSession(open.id).catch(() => undefined);
     }
     plans = await deps.stripe.listSubscriptions(customerId);
-    if (onlyUnfinishedPlans(plans)) {
+    if (await unfinishedToClose(plans)) {
       // Stripe is still closing it. What Stripe says is written, and nothing is started.
       await syncFromStripe(deps, customerId);
       return { kind: "unfinished" };

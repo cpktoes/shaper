@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { FIRST_PAYMENT_LEAD_MS, firstPaymentLaterAt } from "@/lib/billing/first-payment";
+import { FIRST_PAYMENT_LEAD_MS, freeMonthEndAhead } from "@/lib/billing/first-payment";
 import { LIMITS, TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import { FORBIDDEN_PHRASES, SLOTS, WORDS_PAGE_NAME, forbiddenPhrasesIn, phase31Words, planNameRuleBreaks, wordsOf } from "./__fixtures__/words-page";
@@ -131,19 +131,30 @@ describe("the founder's words page", () => {
     expect(found(forbiddenPhrasesIn)).toEqual([]);
   });
 
-  it.each(["T3", "F8"])("says that nothing is charged in the free month and the high plan opens at once: %s (D-08)", (key) => {
-    expect(wordsOf(key)).toMatch(/nothing is charged before (?:your free month|it) ends, unless you buy in its last two hours\./);
-    expect(wordsOf(key)).toMatch(/opens (?:the day you buy it|right away)\./);
-    expect(wordsOf(key)).toMatch(/cancel before your first payment,? (?:and )?you're never charged\./i);
+  it.each(["T3", "F8"])("says that nothing is charged in the free month for the lower plan alone, and that the high plan is paid for when it is bought: %s (D-08; 32-CONTEXT D-14)", (key) => {
+    // The promise names the plan it is made for: the one the free month already gives.
+    expect(wordsOf(key)).toMatch(new RegExp(`[Bb]uy the ${LOW} plan during your free month,? (?:and )?nothing is charged before your free month ends, unless you buy in its last two hours\\.`));
+    expect(wordsOf(key)).toMatch(/cancel before that first payment,? (?:and )?you're never charged\./i);
+    // The plan above it is paid for when it is bought, and opens on that payment. Never before it.
+    expect(wordsOf(key)).toMatch(new RegExp(`[Bb]uy the ${HIGH} plan[^.]*you pay (?:when you buy|that day), and (?:it|the ${HIGH} plan) opens (?:right away|when your payment goes through)\\.`));
+    expect(wordsOf(key)).not.toMatch(/opens the day you buy it|The same goes for moving up/);
+  });
+
+  it("no page promises that a plan left unnamed is charged nothing in the free month: that is the lower plan's alone (32-CONTEXT D-14)", () => {
+    expect(found((words) => words.match(/buy (?:a plan )?during your free month/gi) ?? [])).toEqual([]);
+    expect(found((words) => words.match(/nothing to pay until/gi) ?? [])).toEqual([]);
+    // Moving up in the free month is said as what it costs: the high plan that day, and nothing for the lower one.
+    expect(wordsOf("F6")).toContain(`In your free month, you pay for the ${HIGH} plan the day you move up, and nothing is charged for the ${LOW} plan.`);
+    expect(wordsOf("T3")).toContain(`A ${LOW} plan that was waiting for its first payment ends then, and nothing is charged for it.`);
   });
 
   it("the two hours are the checkout's own: a plan bought with less than that left is charged at once, and the pages never promise otherwise", () => {
     const HOUR = 60 * 60 * 1000;
     expect(FIRST_PAYMENT_LEAD_MS).toBe(2 * HOUR);
     const ends = new Date("2027-02-12T20:00:00Z");
-    expect(firstPaymentLaterAt(ends, ends.getTime() - 2 * HOUR)).toEqual(ends);
-    expect(firstPaymentLaterAt(ends, ends.getTime() - 2 * HOUR + 1)).toBeNull();
-    for (const key of ["T3", "F6", "F8"]) expect(wordsOf(key), key).toContain("in its last two hours.");
+    expect(freeMonthEndAhead(ends, ends.getTime() - 2 * HOUR)).toEqual(ends);
+    expect(freeMonthEndAhead(ends, ends.getTime() - 2 * HOUR + 1)).toBeNull();
+    for (const key of ["T3", "F8"]) expect(wordsOf(key), key).toContain("in its last two hours.");
     expect(wordsOf("T3")).toContain("Then you pay when you buy.");
     // Wherever a page says nothing is charged, or nothing is to pay, until the free month ends, the exception follows.
     expect(found((words) => words.match(/(?:nothing is charged before|nothing to pay until) (?:your free month|it) ends(?!, unless you (?:buy|move up) in its last two hours)/g) ?? [])).toEqual([]);

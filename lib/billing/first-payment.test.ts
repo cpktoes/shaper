@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { foundingDates } from "@/lib/entitlements/founding";
 import { CHECKOUT_MAKING_MS, CHECKOUT_OPEN_MINUTES } from "./checkout";
-import { FIRST_PAYMENT_LEAD_MS, anchorFitsFirstPeriod, firstPaymentLaterAt, firstPaymentSeconds } from "./first-payment";
+import { FIRST_PAYMENT_LEAD_MS, anchorFitsFirstPeriod, freeMonthEndAhead, firstPaymentSeconds } from "./first-payment";
 
 /**
  * When a plan bought in the free month is first paid for (Phase 30, plan 30-11; D-24), as rules with no Stripe and no
@@ -45,21 +45,21 @@ describe("the lead: how far off the free month's end must be for the first payme
     ["at its end", ENDS.getTime(), false],
     ["a day after its end", ENDS.getTime() + DAY, false],
   ])("%s", (_name, nowMs, waits) => {
-    expect(firstPaymentLaterAt(ENDS, nowMs)).toEqual(waits ? ENDS : null);
+    expect(freeMonthEndAhead(ENDS, nowMs)).toEqual(waits ? ENDS : null);
     // The page is handed the same moment as text, and decides alike.
-    expect(firstPaymentLaterAt(ENDS.toISOString(), nowMs)).toEqual(waits ? ENDS : null);
+    expect(freeMonthEndAhead(ENDS.toISOString(), nowMs)).toEqual(waits ? ENDS : null);
   });
 
   it("no free month, or a value that is not a time: the plan is charged at the purchase", () => {
     const now = LAUNCH.getTime();
     for (const ends of [null, undefined, "", "soon", new Date(Number.NaN), 0, {}, ENDS.getTime()]) {
-      expect(firstPaymentLaterAt(ends as never, now), String(ends)).toBeNull();
+      expect(freeMonthEndAhead(ends as never, now), String(ends)).toBeNull();
     }
-    for (const nowMs of [Number.NaN, undefined, null, "now", ENDS]) expect(firstPaymentLaterAt(ENDS, nowMs as never), String(nowMs)).toBeNull();
+    for (const nowMs of [Number.NaN, undefined, null, "now", ENDS]) expect(freeMonthEndAhead(ENDS, nowMs as never), String(nowMs)).toBeNull();
   });
 
   it("the moment it answers is the free month's end itself, and a new Date each time", () => {
-    const first = firstPaymentLaterAt(ENDS, LAUNCH.getTime())!;
+    const first = freeMonthEndAhead(ENDS, LAUNCH.getTime())!;
     expect(first.getTime()).toBe(ENDS.getTime());
     expect(first).not.toBe(ENDS);
   });

@@ -530,7 +530,7 @@ describe("the early user's price of a plan, from the price list (30-REVIEW WR-01
   });
 });
 
-describe("a plan an early user bought in their free month opens before its first payment, and nothing else does (plan 30-11, D-24, T-30-66)", () => {
+describe("the GOOD plan an early user bought in their free month is stored before its first payment, and nothing else is (plan 30-11, D-24, T-30-66; plan 32-10, D-14)", () => {
   /** Launch day: Jan 5, 2027 at 9:00 AM Pacific. The free month ends Feb 5, 2027 at the same hour. */
   const LAUNCH = new Date("2027-01-05T17:00:00.000Z");
   const ENDS = foundingDates(LAUNCH)!.freeUntil;
@@ -543,6 +543,7 @@ describe("a plan an early user bought in their free month opens before its first
   const priceOf = (set: "normal" | "founders", tier: "low" | "high", interval: "month" | "year") => PRICES.find((price) => price.set === set && price.tier === tier && price.interval === interval)!.cents;
   const productOf = (tier: "low" | "high") => (tier === "low" ? LOW_PRODUCT : HIGH_PRODUCT);
   const TIERS = ["low", "high"] as const;
+  const WAITS = ["low"] as const;
   const INTERVALS = ["month", "year"] as const;
 
   /** A plan bought in the free month as Stripe is expected to report it: in force, no bill, the first payment ahead. */
@@ -570,7 +571,8 @@ describe("a plan an early user bought in their free month opens before its first
   });
 
   describe("opens with no paid bill", () => {
-    const CASES = TIERS.flatMap((tier) => INTERVALS.flatMap((interval) => (["active", "trialing"] as const).map((status) => [tier, interval, status] as const)));
+    // Only the plan the free month already gives waits (32-CONTEXT D-14). The EPIC plan is in the table below.
+    const CASES = WAITS.flatMap((tier) => INTERVALS.flatMap((interval) => (["active", "trialing"] as const).map((status) => [tier, interval, status] as const)));
 
     it.each(CASES)("the %s plan by the %s, %s: stored at the early user's price, paid up to the first payment's moment", (tier, interval, status) => {
       const sub = bought(tier, interval, { status });
@@ -604,16 +606,20 @@ describe("a plan an early user bought in their free month opens before its first
 
     it("whatever Stripe reports for the bill before the first payment: none, one not yet due, its id alone", () => {
       for (const latest_invoice of [null, { status: "draft", created: T0 }, { status: "open", created: T0 }, { status: "void", created: T0 }, "in_made_up", { status: "paid", created: T0 }]) {
-        const sub = bought("high", "month", { latest_invoice });
+        const sub = bought("low", "month", { latest_invoice });
         expect(opensBeforeFirstCharge(sub, CONTEXT), JSON.stringify(latest_invoice)).toBe(true);
-        expect(paidFactsFrom(sub, NOTHING_STORED, CONTEXT), JSON.stringify(latest_invoice)).toMatchObject({ tier: "high", periodEnd: ENDS, amountCents: 750 });
+        expect(paidFactsFrom(sub, NOTHING_STORED, CONTEXT), JSON.stringify(latest_invoice)).toMatchObject({ tier: "low", periodEnd: ENDS, amountCents: 300 });
       }
     });
 
-    it("one second before the first payment it still holds, and the top plan goes on a record that held the lower one", () => {
+    it("one second before the first payment it still holds; the top plan with no paid bill never goes on a record that held the lower one", () => {
       const justBefore: FirstChargeContext = { ...CONTEXT, now: new Date(ENDS.getTime() - 1000) };
-      expect(opensBeforeFirstCharge(bought("high", "year"), justBefore)).toBe(true);
-      expect(paidFactsFrom(bought("high", "year"), HOLDS_LOWER, justBefore)).toMatchObject({ tier: "high", interval: "year", amountCents: 6000, periodEnd: ENDS });
+      expect(opensBeforeFirstCharge(bought("low", "year"), justBefore)).toBe(true);
+      expect(paidFactsFrom(bought("low", "year"), NOTHING_STORED, justBefore)).toMatchObject({ tier: "low", interval: "year", amountCents: 2400, periodEnd: ENDS });
+      expect(opensBeforeFirstCharge(bought("high", "year"), justBefore)).toBe(false);
+      expect(paidFactsFrom(bought("high", "year"), HOLDS_LOWER, justBefore)).toMatchObject({ tier: "low", amountCents: 300 });
+      // Paid for, it does: the tier goes up on the paid bill, as for any plan.
+      expect(paidFactsFrom(bought("high", "year", { latest_invoice: paid(T0) }), HOLDS_LOWER, justBefore)).toMatchObject({ tier: "high", interval: "year", amountCents: 6000 });
     });
 
     it("a free month that ends past a second: the moment Stripe was told, rounded up, is still that account's own", () => {
@@ -628,33 +634,35 @@ describe("a plan an early user bought in their free month opens before its first
   describe("does not open, and the record keeps what it held", () => {
     /** Each row is a plan as Stripe might report it and the account as the sync knows it. None may open anything. */
     const ROWS: readonly (readonly [string, StripeSubscriptionLike, FirstChargeContext | null | undefined])[] = [
-      ...["incomplete", "incomplete_expired", "past_due", "unpaid", "paused", "canceled", "", "ACTIVE"].map((status) => [`Stripe's word for it is "${status}"`, bought("high", "month", { status }), CONTEXT] as const),
-      ["no first payment's moment at all", bought("high", "month", { billing_cycle_anchor: undefined }), CONTEXT],
-      ["a first payment's moment of nothing", bought("high", "month", { billing_cycle_anchor: null }), CONTEXT],
-      ["a first payment's moment that is not a whole number of seconds", bought("high", "month", { billing_cycle_anchor: ANCHOR - 0.5 }), CONTEXT],
-      ["a first payment's moment that is a text", bought("high", "month", { billing_cycle_anchor: String(ANCHOR) as never }), CONTEXT],
-      ["a first payment's moment already past", bought("high", "month"), { ...CONTEXT, now: new Date(ENDS.getTime() + 1000) }],
-      ["a first payment's moment that is now", bought("high", "month"), { ...CONTEXT, now: ENDS }],
-      ["a first payment one second after the free month's end", bought("high", "month", { billing_cycle_anchor: ANCHOR + 1 }), CONTEXT],
-      ["a first payment a month after the free month's end", bought("high", "month", { billing_cycle_anchor: ANCHOR + 30 * DAY }), CONTEXT],
-      ["a first payment before the launch moment", bought("high", "month", { billing_cycle_anchor: LAUNCH.getTime() / 1000 - DAY }), { ...CONTEXT, now: new Date(LAUNCH.getTime() - 2 * DAY * 1000) }],
-      ["a first payment at the launch moment itself", bought("high", "month", { billing_cycle_anchor: LAUNCH.getTime() / 1000 }), { ...CONTEXT, now: new Date(LAUNCH.getTime() - DAY * 1000) }],
+      ...["incomplete", "incomplete_expired", "past_due", "unpaid", "paused", "canceled", "", "ACTIVE"].map((status) => [`Stripe's word for it is "${status}"`, bought("low", "month", { status }), CONTEXT] as const),
+      ["no first payment's moment at all", bought("low", "month", { billing_cycle_anchor: undefined }), CONTEXT],
+      ["a first payment's moment of nothing", bought("low", "month", { billing_cycle_anchor: null }), CONTEXT],
+      ["a first payment's moment that is not a whole number of seconds", bought("low", "month", { billing_cycle_anchor: ANCHOR - 0.5 }), CONTEXT],
+      ["a first payment's moment that is a text", bought("low", "month", { billing_cycle_anchor: String(ANCHOR) as never }), CONTEXT],
+      ["a first payment's moment already past", bought("low", "month"), { ...CONTEXT, now: new Date(ENDS.getTime() + 1000) }],
+      ["a first payment's moment that is now", bought("low", "month"), { ...CONTEXT, now: ENDS }],
+      ["a first payment one second after the free month's end", bought("low", "month", { billing_cycle_anchor: ANCHOR + 1 }), CONTEXT],
+      ["a first payment a month after the free month's end", bought("low", "month", { billing_cycle_anchor: ANCHOR + 30 * DAY }), CONTEXT],
+      ["a first payment before the launch moment", bought("low", "month", { billing_cycle_anchor: LAUNCH.getTime() / 1000 - DAY }), { ...CONTEXT, now: new Date(LAUNCH.getTime() - 2 * DAY * 1000) }],
+      ["a first payment at the launch moment itself", bought("low", "month", { billing_cycle_anchor: LAUNCH.getTime() / 1000 }), { ...CONTEXT, now: new Date(LAUNCH.getTime() - DAY * 1000) }],
       ...TIERS.flatMap((tier) => INTERVALS.map((interval) => [`the normal price of the ${tier} plan by the ${interval}`, bought(tier, interval, { amount: priceOf("normal", tier, interval) }), CONTEXT] as const)),
-      ...[1, 299, 301, 0, -300, 300.5, null, undefined, "300", Number.NaN].map((amount) => [`an amount that is neither price (${String(amount)})`, bought("high", "month", { amount }), CONTEXT] as const),
+      ...[1, 299, 301, 0, -300, 300.5, null, undefined, "300", Number.NaN].map((amount) => [`an amount that is neither price (${String(amount)})`, bought("low", "month", { amount }), CONTEXT] as const),
       ["the lower plan's early price on the top plan", bought("high", "month", { amount: priceOf("founders", "low", "month") }), CONTEXT],
-      ["the early price by the month on a plan by the year", bought("high", "year", { amount: priceOf("founders", "high", "month") }), CONTEXT],
+      ["the early price by the month on a plan by the year", bought("low", "year", { amount: priceOf("founders", "low", "month") }), CONTEXT],
+      // The EPIC plan with nothing else wrong: it is paid for the day it is bought, and never waits (32-CONTEXT D-14).
+      ...INTERVALS.flatMap((interval) => (["active", "trialing"] as const).map((status) => [`the top plan by the ${interval}, ${status}, at its own early price`, bought("high", interval, { status }), CONTEXT] as const)),
       ["a plan with no price figure", plan({ product: HIGH_PRODUCT, status: "active", latest_invoice: null, billing_cycle_anchor: ANCHOR }), CONTEXT],
-      ["two items", { ...bought("high", "month"), items: { data: [...bought("high", "month").items.data, ...bought("low", "month").items.data] } }, CONTEXT],
-      ["no item", bought("high", "month", { noItems: true }), CONTEXT],
-      ["a product that is not ours", bought("high", "month", { product: "prod_someone_elses" }), CONTEXT],
-      ["a period that is neither a month nor a year", bought("high", "month", { interval: "week" }), CONTEXT],
-      ["an account with no launch moment", bought("high", "month"), { ...CONTEXT, launchAt: null }],
-      ["an account with no free month's end", bought("high", "month"), { ...CONTEXT, freeMonthEnds: null }],
-      ["a launch moment that is not a time", bought("high", "month"), { ...CONTEXT, launchAt: new Date(Number.NaN) }],
-      ["a free month's end that is a text", bought("high", "month"), { ...CONTEXT, freeMonthEnds: ENDS.toISOString() as never }],
-      ["a read with no time", bought("high", "month"), { ...CONTEXT, now: new Date(Number.NaN) }],
-      ["no context at all", bought("high", "month"), undefined],
-      ["a context of nothing", bought("high", "month"), null],
+      ["two items", { ...bought("low", "month"), items: { data: [...bought("low", "month").items.data, ...bought("high", "month").items.data] } }, CONTEXT],
+      ["no item", bought("low", "month", { noItems: true }), CONTEXT],
+      ["a product that is not ours", bought("low", "month", { product: "prod_someone_elses" }), CONTEXT],
+      ["a period that is neither a month nor a year", bought("low", "month", { interval: "week" }), CONTEXT],
+      ["an account with no launch moment", bought("low", "month"), { ...CONTEXT, launchAt: null }],
+      ["an account with no free month's end", bought("low", "month"), { ...CONTEXT, freeMonthEnds: null }],
+      ["a launch moment that is not a time", bought("low", "month"), { ...CONTEXT, launchAt: new Date(Number.NaN) }],
+      ["a free month's end that is a text", bought("low", "month"), { ...CONTEXT, freeMonthEnds: ENDS.toISOString() as never }],
+      ["a read with no time", bought("low", "month"), { ...CONTEXT, now: new Date(Number.NaN) }],
+      ["no context at all", bought("low", "month"), undefined],
+      ["a context of nothing", bought("low", "month"), null],
     ];
 
     it.each(ROWS)("%s", (_name, sub, context) => {
@@ -668,7 +676,7 @@ describe("a plan an early user bought in their free month opens before its first
     });
 
     it("the table is not empty-handed: the same plan with nothing wrong does open", () => {
-      expect(opensBeforeFirstCharge(bought("high", "month"), CONTEXT)).toBe(true);
+      expect(opensBeforeFirstCharge(bought("low", "month"), CONTEXT)).toBe(true);
       expect(ROWS.length).toBeGreaterThan(40);
     });
 
@@ -755,9 +763,9 @@ describe("a plan an early user bought in their free month opens before its first
     });
 
     it.each([
-      ["Stripe says it ends with the period, and reports a period that ends later", bought("high", "month", { cancel_at_period_end: true, periodEnd: ANCHOR + 30 * DAY })],
-      ["Stripe says it ends with the period, and reports a period that ends at the first payment", bought("high", "month", { cancel_at_period_end: true })],
-      ["Stripe names the moment it ends: the first payment's own", bought("high", "month", { cancel_at: ANCHOR })],
+      ["Stripe says it ends with the period, and reports a period that ends later", bought("low", "month", { cancel_at_period_end: true, periodEnd: ANCHOR + 30 * DAY })],
+      ["Stripe says it ends with the period, and reports a period that ends at the first payment", bought("low", "month", { cancel_at_period_end: true })],
+      ["Stripe names the moment it ends: the first payment's own", bought("low", "month", { cancel_at: ANCHOR })],
       ["the lower plan, ending with the period", bought("low", "year", { cancel_at_period_end: true, periodEnd: T0 + 365 * DAY })],
     ])("%s: the stored end is the first payment's moment, and the reader holds the plan until that moment exactly and not a second more", (_name, sub) => {
       expect(opensBeforeFirstCharge(sub, CONTEXT)).toBe(true);
@@ -772,7 +780,7 @@ describe("a plan an early user bought in their free month opens before its first
 
     it("a moment Stripe names that is sooner than the first payment is kept: the plan stops then", () => {
       const sooner = T0 + 5 * DAY;
-      const facts = paidFactsFrom(bought("high", "month", { cancel_at: sooner }), NOTHING_STORED, CONTEXT);
+      const facts = paidFactsFrom(bought("low", "month", { cancel_at: sooner }), NOTHING_STORED, CONTEXT);
       expect(facts.cancelAt).toEqual(at(sooner));
       expect(paidStanding(record(facts), at(sooner))).toBeNull();
     });

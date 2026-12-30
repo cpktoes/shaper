@@ -123,9 +123,15 @@ async function settled(locator: Locator): Promise<void> {
 /** The time zone this browser is set to: what the page sends the server, and what the app writes its days in. */
 const zoneOf = (page: Page) => page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
 
-/** What an early user's words for a first plan are made from, with both prices read from the two price lists. */
-function earlySaid(tier: PaidTierId, interval: PlanInterval, freeMonth: boolean, firstPaymentDay: string | null = null): EarlyAgreementInput {
-  return { lookupKey: offeredLookupKey(tier, interval), earlyCents: foundersCents(tier, interval)!, usualCents: TIER_PRICE_CENTS[tier][interval], freeMonth, termsDay: TERMS_DAY, firstPaymentDay };
+/**
+ * What an early user's words for a first plan are made from, with both prices read from the two price lists.
+ * `freeMonthEndDay` is the day the free month ends, handed in while that end is more than two hours off. The lower plan
+ * then waits for it and its words name the day; the higher plan is paid for today and its words say so and name no day
+ * (plan 32-10, 32-CONTEXT D-14).
+ */
+function earlySaid(tier: PaidTierId, interval: PlanInterval, freeMonth: boolean, freeMonthEndDay: string | null = null): EarlyAgreementInput {
+  const when = freeMonthEndDay === null ? {} : tier === LOW ? { firstPaymentDay: freeMonthEndDay } : { paysToday: true };
+  return { lookupKey: offeredLookupKey(tier, interval), earlyCents: foundersCents(tier, interval)!, usualCents: TIER_PRICE_CENTS[tier][interval], freeMonth, termsDay: TERMS_DAY, ...when };
 }
 
 /** The day a choice's pretend shaper's free month ends, in this browser's own time zone, as the app writes a day. */
@@ -366,7 +372,7 @@ test.describe("every early user's window, and everybody else's (plan 30-06)", ()
     await quietPage(page);
   });
 
-  test("w1. in the free month: the button on each plan's card, by the month and by the year, opens the early user's words: nothing is paid today, the lower plan starts the day the free month ends and is asked to, and the top plan opens now with its first payment that day", async ({
+  test("w1. in the free month: the button on each plan's card, by the month and by the year, opens the early user's words: for the lower plan nothing is paid today, it starts the day the free month ends and is asked to; for the top plan they pay today and it opens right away", async ({
     page,
   }) => {
     await asEarlyUser(page, "early-free");
@@ -389,14 +395,17 @@ test.describe("every early user's window, and everybody else's (plan 30-06)", ()
           expect(words.tick).toBe(EARLY_COPY.startOnDay(day));
           await expect(agreement(page).locator("label")).toHaveText(EARLY_COPY.startOnDay(day));
         } else {
-          // The plan above it: it opens now, its first payment is that day, and it is asked to start now.
-          expect(words.lines).toContain(EARLY_COPY.payNothingOpensNow(TIER_NAMES[tier], day));
-          await expect(lines).toContainText(EARLY_COPY.payNothingOpensNow(TIER_NAMES[tier], day));
+          // The plan above it: they pay today, it opens right away, and it is asked to start now. It never says nothing
+          // is paid today, and names no day for a payment to come (32-CONTEXT D-14).
+          expect(words.lines).toContain(EARLY_COPY.payTodayOpens(TIER_NAMES[tier]));
+          await expect(lines).toContainText(EARLY_COPY.payTodayOpens(TIER_NAMES[tier]));
           await expect(lines).not.toContainText(EARLY_COPY.payNothingToday(day));
+          await expect(lines).not.toContainText(/nothing today/i);
+          await expect(lines).not.toContainText(day);
           expect(words.tick).toBe(FIRST_PLAN_TICK);
           await expect(agreement(page).locator("label")).toHaveText(FIRST_PLAN_TICK);
         }
-        // Never that they pay today: that is said only in the free month's last two hours.
+        // Never that the free month ends today: that is said only in the free month's last two hours.
         expect(words.lines).not.toContain(EARLY_COPY.chargedToday);
         await expect(lines).not.toContainText(EARLY_COPY.chargedToday);
         // Nothing takes any plan's place here: this shaper has bought none.
@@ -424,7 +433,7 @@ test.describe("every early user's window, and everybody else's (plan 30-06)", ()
         expect(words.lines).toContain(EARLY_COPY.chargedToday);
         await expect(lines).toContainText(EARLY_COPY.chargedToday);
         await expect(lines).not.toContainText(EARLY_COPY.payNothingToday(day));
-        await expect(lines).not.toContainText(EARLY_COPY.payNothingOpensNow(TIER_NAMES[tier], day));
+        await expect(lines).not.toContainText(EARLY_COPY.payTodayOpens(TIER_NAMES[tier]));
         // Today's words beside the box, for both plans: the plan is asked to start now.
         expect(words.tick).toBe(FIRST_PLAN_TICK);
         await expect(agreement(page).locator("label")).toHaveText(FIRST_PLAN_TICK);
@@ -433,7 +442,7 @@ test.describe("every early user's window, and everybody else's (plan 30-06)", ()
     }
   });
 
-  test("w1c. with the lower plan bought in the free month and not yet charged, the higher plan's button opens that plan's own window, by the month and by the year: it opens now, the first payment is the day the free month ends, and it takes the lower plan's place with nothing charged for it", async ({
+  test("w1c. with the lower plan bought in the free month and not yet charged, the higher plan's button opens that plan's own window, by the month and by the year: they pay today, it opens right away, and it takes the lower plan's place with nothing charged for it", async ({
     page,
   }) => {
     const choice = "early-waiting-good" as const;
@@ -446,15 +455,18 @@ test.describe("every early user's window, and everybody else's (plan 30-06)", ()
       // Not a move up through Stripe's page: a first purchase of the higher plan, in the lower one's place.
       await openFirstPlan(page, HIGH, interval);
       await expectWindow(page, words);
-      const opensNow = EARLY_COPY.payNothingOpensNow(TIER_NAMES[HIGH], day);
+      const opensNow = EARLY_COPY.payTodayOpens(TIER_NAMES[HIGH]);
       const inPlaceOf = EARLY_COPY.takesPlaceOf(TIER_NAMES[LOW]);
-      // That it takes the lower plan's place stands straight after the line that it opens now.
+      // That it takes the lower plan's place stands straight after the line that they pay today and it opens right away.
       expect(words.lines.indexOf(inPlaceOf)).toBe(words.lines.indexOf(opensNow) + 1);
       expect(words.lines.indexOf(opensNow)).toBeGreaterThan(0);
       const lines = agreement(page).locator("[data-agreement-lines]");
       await expect(lines).toContainText(opensNow);
       await expect(lines).toContainText(inPlaceOf);
       await expect(lines).not.toContainText(EARLY_COPY.chargedToday);
+      // Never that nothing is paid today, and no day of a payment to come: this plan is paid for on Stripe's page.
+      await expect(lines).not.toContainText(/nothing today/i);
+      await expect(lines).not.toContainText(day);
       expect(words.lines[0], interval).toContain(priceText(foundersCents(HIGH, interval)!));
       expect(words.tick).toBe(FIRST_PLAN_TICK);
       // Its version is its own: not the window's of a shaper who has bought nothing.
@@ -478,21 +490,22 @@ test.describe("every early user's window, and everybody else's (plan 30-06)", ()
     expect(presses[0]).not.toContain("founders");
   });
 
-  test("w1d. with the higher plan bought in the free month and not yet charged, the lower plan's button sells nothing: Your plan opens on the higher plan, and the line under the button says a higher plan is held", async ({
+  test("w1d. with the higher plan bought in the free month and paid for that day, the lower plan's button sells nothing: Your plan opens on the higher plan, and the line under the button says a higher plan is held", async ({
     page,
   }) => {
-    await asEarlyUser(page, "early-waiting-epic");
+    await asEarlyUser(page, "early-paid-epic");
     await openPricing(page);
     await expect(card(page, HIGH).locator("[data-pricing-your-plan]")).toBeVisible();
     await planButton(page, LOW).click();
     await expect(card(page, LOW).locator("[data-pricing-line]")).toHaveText(PRICING_COPY.onHigherPlan, SERVER);
     await expect(agreement(page)).toHaveCount(0);
-    // Where the server finds the plan they bought, Your plan opens on it, with the day of its first payment.
+    // Where the server finds the plan they bought, Your plan opens on it. It was paid for, so no first payment is named.
     const planWindow = page.locator("[data-your-plan-dialog]");
     await expect(planWindow).toBeVisible(SERVER);
     await expect(planWindow.locator("[data-your-plan]")).toHaveAttribute("data-your-plan", "paid", SERVER);
     await expect(planWindow.locator("[data-your-plan-name]")).toHaveText(BILLING_COPY.yourPlan.planName(TIER_NAMES[HIGH]));
-    await expect(planWindow).toContainText(EARLY_USER_COPY.yourPlan.firstPayment(await freeMonthEndDay(page, "early-waiting-epic")));
+    await expect(planWindow).not.toContainText(EARLY_USER_COPY.yourPlan.firstPayment(await freeMonthEndDay(page, "early-paid-epic")));
+    await expect(planWindow).toContainText(EARLY_USER_COPY.yourPlan.halfPrice);
     await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE);
   });
 
@@ -540,13 +553,12 @@ test.describe("every early user's window, and everybody else's (plan 30-06)", ()
     expect((JSON.parse(presses[1]) as unknown[]).slice(0, 3)).toEqual([lookupKey, true, earlyAgreementVersion(earlySaid(LOW, "month", true))]);
   });
 
-  test("w1f. the longest sentence of the free month, that the higher plan opens now and when its first payment is, fits a window 360 dots wide: nothing is cut off, nothing scrolls sideways, and the box and both buttons are in reach", async ({
+  test("w1f. the free month's sentences for the higher plan, that they pay today and it opens right away, fit a window 360 dots wide: nothing is cut off, nothing scrolls sideways, and the box and both buttons are in reach", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await asEarlyUser(page, "early-free");
     await openPricing(page);
-    const day = await freeMonthEndDay(page, "early-free");
     for (const interval of PERIODS) {
       await openFirstPlan(page, HIGH, interval);
       const window = agreement(page);
@@ -556,7 +568,7 @@ test.describe("every early user's window, and everybody else's (plan 30-06)", ()
       expect(await window.evaluate((el) => el.scrollWidth - el.clientWidth), interval).toBeLessThanOrEqual(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), interval).toBeLessThanOrEqual(0);
       // The sentence itself: whole, inside the window from side to side, wrapped and never cut.
-      const sentence = window.locator("[data-agreement-lines] p", { hasText: EARLY_COPY.payNothingOpensNow(TIER_NAMES[HIGH], day) });
+      const sentence = window.locator("[data-agreement-lines] p", { hasText: EARLY_COPY.payTodayOpens(TIER_NAMES[HIGH]) });
       await expect(sentence).toHaveCount(1);
       const line = await box(sentence);
       expect(line.x, interval).toBeGreaterThanOrEqual(frame.x);

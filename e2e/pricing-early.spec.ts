@@ -240,10 +240,10 @@ test.describe("the pricing page for an early user (plan 30-07)", () => {
     await expect(choose(page, HIGH)).toHaveText(PRICING_COPY.choose(TIER_NAMES[HIGH]));
   });
 
-  test("pe3c. early-waiting-epic, the higher plan bought in the free month and not yet charged: Your plan on its card at the price they will pay, no line that anything is free, no button that buys, and no sentence above the cards", async ({
+  test("pe3c. early-paid-epic, the higher plan bought in the free month and paid for that day: Your plan on its card at the price they will pay, no line that anything is free, no button that buys, and no sentence above the cards", async ({
     page,
   }) => {
-    await asEarlyUser(page, "early-waiting-epic");
+    await asEarlyUser(page, "early-paid-epic");
     await openPricing(page);
     await expect(page.locator("[data-pricing-your-plan]")).toHaveCount(1);
     await expect(yourPlanMark(page, HIGH)).toBeVisible();

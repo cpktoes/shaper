@@ -68,7 +68,7 @@ const STATES: readonly { name: string; play: (page: Page) => Promise<void> }[] =
       ["after-60-days", "early-after-60"],
       // Plan 30-13 (D-24): a plan bought in the free month, and the free month's last two hours.
       ["bought-lower-plan-not-yet-charged", "early-waiting-good"],
-      ["bought-higher-plan-not-yet-charged", "early-waiting-epic"],
+      ["bought-higher-plan-paid-that-day", "early-paid-epic"],
       ["cancelled-before-first-payment", "early-waiting-cancelled"],
       [LAST_HOURS, "early-last-hours"],
     ] as const satisfies readonly (readonly [string, EarlyChoice])[]
@@ -185,7 +185,7 @@ test.describe("pictures of every early user's screen of Phase 30 (plan 30-07)", 
       const all = screens(page);
       for (const [name, choice] of [
         ["note-lower-plan-starts-on-the-day", "early-waiting-good"],
-        ["note-higher-plan-open-now", "early-waiting-epic"],
+        ["note-higher-plan-paid-that-day", "early-paid-epic"],
         ["note-still-checking", "early-last-week"],
       ] as const satisfies readonly (readonly [string, EarlyChoice])[]) {
         await asEarlyUser(page, choice);

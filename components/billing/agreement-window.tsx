@@ -113,8 +113,8 @@ import {
   offeredPlanOf,
   type AgreementWords,
 } from "@/lib/billing/billing-copy";
-import { EARLY_COPY, earlyAgreementVersion, earlyAgreementWords, replacesLowerPlanOf, type EarlyAgreementInput } from "@/lib/billing/early-copy";
-import { firstPaymentLaterAt } from "@/lib/billing/first-payment";
+import { EARLY_COPY, earlyAgreementVersion, earlyAgreementWords, paysTodayOf, replacesLowerPlanOf, type EarlyAgreementInput } from "@/lib/billing/early-copy";
+import { firstPaymentLaterAt, freeMonthEndAhead } from "@/lib/billing/first-payment";
 import { PLAN_RETURN_PATH_KEY } from "@/lib/billing/plan-return-rules";
 import { planDayText } from "@/lib/billing/plan-view";
 import { HOME_PATH } from "@/lib/billing/return-path";
@@ -284,33 +284,30 @@ function noRequest(): AgreementRequest | null {
 /**
  * What the early user's words for one plan are made from, or null when this shaper is shown the normal words: nobody's
  * view, a view with no prices (half price can no longer be started), or a plan that is not on offer.
- * `firstPaymentDay` is the day a plan bought now is first paid for, already written out, or null for a plan charged at
- * the purchase.
+ *
+ * When the first payment is turns on the plan, by the rules the server uses at the press, asked here with this
+ * browser's clock (`nowMs`) and the free month's end from the server's view. The plan the free month already gives
+ * waits for the free month's end while that is at least two hours off: its day is written for a time zone (this
+ * browser's own when none is named). The plan above it never waits (the founder's ruling of 2026-12-30): it is paid
+ * for today and opens right away, and while the free month's end is that far off the words say so.
  */
-function earlyWordsFor(lookupKey: string, early: EarlyUserView | null, termsDay: string, firstPaymentDay: string | null): EarlyAgreementInput | null {
+function earlyWordsFor(lookupKey: string, early: EarlyUserView | null, termsDay: string, nowMs: number, timeZone: string | null): EarlyAgreementInput | null {
   const plan = offeredPlanOf(lookupKey);
   if (plan === null || early === null || early.cents === null) return null;
+  const later = firstPaymentLaterAt(plan.tier, early.freeMonthEnds, nowMs);
+  const monthEndAhead = freeMonthEndAhead(early.freeMonthEnds, nowMs) !== null;
   return {
     lookupKey: plan.lookupKey,
     earlyCents: early.cents[plan.tier][plan.interval],
     usualCents: plan.cents,
     freeMonth: early.freeUntil !== null,
     termsDay,
-    firstPaymentDay,
+    firstPaymentDay: later === null ? null : planDayText(later, timeZone ?? undefined),
+    paysToday: paysTodayOf(plan.tier, monthEndAhead),
     // The top plan, for a shaper whose lower plan was bought in the free month and not yet charged: the window says
     // it takes that plan's place. The server decides the same from its own record, and its words are the ones kept.
-    replacesLowerPlan: replacesLowerPlanOf(plan.tier, firstPaymentDay !== null, early.firstPaymentAt == null ? null : early.firstPaymentTier),
+    replacesLowerPlan: replacesLowerPlanOf(plan.tier, monthEndAhead, early.firstPaymentAt == null ? null : early.firstPaymentTier),
   };
-}
-
-/**
- * The day a plan bought at `nowMs` is first paid for, written for a time zone (this browser's own when none is
- * named), or null when it is charged at the purchase: nobody's view, no free month open, or its end less than two
- * hours off. The free month's end is the server's, from the view; the rule is the one the server uses at the press.
- */
-function firstPaymentDayFor(early: EarlyUserView | null, nowMs: number, timeZone: string | null): string | null {
-  const later = firstPaymentLaterAt(early?.freeMonthEnds, nowMs);
-  return later === null ? null : planDayText(later, timeZone ?? undefined);
 }
 
 export function AgreementWindow({
@@ -427,7 +424,7 @@ function BuyContent({ serial, lookupKey, early, termsDay }: { serial: number; lo
   // This browser's clock and time zone, read once as the window opens: a window is drawn for one opening, and the
   // server decides again at the press.
   const [opened] = useState(() => ({ ms: Date.now(), timeZone: browserTimeZone() }));
-  const said = termsDay === null ? null : earlyWordsFor(lookupKey, early, termsDay, firstPaymentDayFor(early, opened.ms, opened.timeZone));
+  const said = termsDay === null ? null : earlyWordsFor(lookupKey, early, termsDay, opened.ms, opened.timeZone);
   const earlyWords = said === null ? null : earlyAgreementWords(said);
   const earlyVersion = said === null ? null : earlyAgreementVersion(said);
   const mine = earlyWords !== null && earlyVersion !== null ? { words: earlyWords, version: earlyVersion } : null;

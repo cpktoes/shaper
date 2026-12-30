@@ -53,7 +53,7 @@ import { paidStanding, type EarlyStanding } from "@/lib/entitlements/reader";
 import { GRANT_TIERS, TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId, type TierId } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import type { PlanInterval } from "./billing-copy";
-import { firstPaymentLaterAt } from "./first-payment";
+import { freeMonthEndAhead } from "./first-payment";
 
 /** Every view the page can draw. See the header. */
 export const PLAN_VIEW_KINDS = ["not-open", "unreadable", "none", "paid", "ending", "card-failed", "stopped", "granted", "free-month"] as const;
@@ -214,7 +214,7 @@ export function planViewOf(row: PlanFacts | null, grant: GrantFacts | null, now:
       // The lower paid plan, paid up, by the month or the year: the one plan that can move up. One that was bought in
       // the free month and not yet charged moves up by buying the higher plan in its place, which only a first
       // payment that can still wait allows: the rule the checkout uses, with the free month's end from the reader.
-      const waits = firstPaymentAt === null || firstPaymentLaterAt(early?.freeMonthEnds, now.getTime()) !== null;
+      const waits = firstPaymentAt === null || freeMonthEndAhead(early?.freeMonthEnds, now.getTime()) !== null;
       const canMoveUp = tier === "low" && status === "active" && interval !== null && waits;
       return { ...plan, kind: "paid", day: renews === null ? null : new Date(renews).toISOString(), canMoveUp, firstPaymentAt };
     }

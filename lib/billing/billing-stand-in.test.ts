@@ -32,7 +32,7 @@ import {
 import { checkoutOfferFor, startCheckoutFor } from "./checkout";
 import { EARLY_COPY } from "./early-copy";
 import { cancelledNotChargedLine, firstPaymentLine, moveUpHowLine } from "./early-user-copy";
-import { FIRST_PAYMENT_LEAD_MS, firstPaymentLaterAt } from "./first-payment";
+import { FIRST_PAYMENT_LEAD_MS, freeMonthEndAhead } from "./first-payment";
 import { planViewOf } from "./plan-view";
 import { PLAN_MARK, PLAN_MARK_CHANGED, PLAN_MARK_WELCOME, RETURN_PATHS } from "./return-path";
 import { PRICES } from "./stripe-catalog";
@@ -145,7 +145,7 @@ describe("the choices", () => {
       "early-good-month",
       "early-good-late",
       "early-waiting-good",
-      "early-waiting-epic",
+      "early-paid-epic",
       "early-waiting-cancelled",
       "early-last-hours",
     ]);
@@ -183,8 +183,8 @@ describe("each choice is a set of paid facts, and the reader's own rule turns it
     // pay for it, and one who bought it in the free month and is not yet charged (plan 30-11).
     for (const choice of ["early-free", "early-last-week", "early-after-free", "early-after-60", "early-last-hours"] as const) expect(readerSays(choice, now), choice).toBeNull();
     // Plan 30-13: the top plan by the year bought in the free month, and the lower one cancelled before its first payment.
-    expect(readerSays("early-waiting-epic", now)).toMatchObject({ tier: "high", fixBy: null });
-    expect(billingStandInFacts("early-waiting-epic", now)).toMatchObject({ paidInterval: "year", paidStatus: "active", paidCancelAt: null });
+    expect(readerSays("early-paid-epic", now)).toMatchObject({ tier: "high", fixBy: null });
+    expect(billingStandInFacts("early-paid-epic", now)).toMatchObject({ paidInterval: "year", paidStatus: "active", paidCancelAt: null });
     expect(readerSays("early-waiting-cancelled", now)).toMatchObject({ tier: "low", fixBy: null });
     expect(billingStandInFacts("early-waiting-cancelled", now)).toMatchObject({ paidInterval: "month", paidStatus: "active" });
     for (const choice of ["early-good-month", "early-good-late", "early-waiting-good"] as const) {
@@ -440,26 +440,29 @@ describe("the ten early users: when each one's launch moment was (Phase 30, plan
     }
   });
 
-  it("early-waiting-epic bought the top plan by the year in the free month: it is open today, not yet charged, and first paid for the moment the free month ends", () => {
+  it("early-paid-epic bought the top plan by the year in the free month and paid for it that day: it is open, its year counts from today, and no first payment is ahead (plan 32-10, 32-CONTEXT D-14)", () => {
     for (const now of EVERY_DAY) {
-      const launch = billingStandInLaunch("early-waiting-epic", now);
+      const launch = billingStandInLaunch("early-paid-epic", now);
       // The same launch moment as the early user in the free month's last week: the start of a day.
       expect(launch, now.toISOString()).toEqual(billingStandInLaunch("early-last-week", now));
       const ends = foundingDates(launch)!.freeUntil;
-      const facts = billingStandInFacts("early-waiting-epic", now);
-      expect(facts, now.toISOString()).toEqual({ paidTier: "high", paidInterval: "year", paidStatus: "active", paidPeriodEnd: ends, paidCancelAt: null, pastDueSince: null, paidAmountCents: TIER_PRICE_CENTS.high.year / 2 });
+      const facts = billingStandInFacts("early-paid-epic", now);
+      const paidTo = new Date(Math.floor(now.getTime() / DAY) * DAY + 365 * DAY);
+      expect(facts, now.toISOString()).toEqual({ paidTier: "high", paidInterval: "year", paidStatus: "active", paidPeriodEnd: paidTo, paidCancelAt: null, pastDueSince: null, paidAmountCents: TIER_PRICE_CENTS.high.year / 2 });
+      expect(paidTo.getTime(), now.toISOString()).toBeGreaterThan(ends.getTime());
 
       // What the account opens: the top plan, today, by the reader's rule for a paid plan.
-      expect(opens("early-waiting-epic", now), now.toISOString()).toBe("high");
-      // Where the early user stands: on a plan of their own, the month still open, the first payment its end, for the top plan.
-      const standing = stands("early-waiting-epic", now)!;
+      expect(opens("early-paid-epic", now), now.toISOString()).toBe("high");
+      // Where the early user stands: on a plan of their own, the month still open, and no first payment ahead.
+      const standing = stands("early-paid-epic", now)!;
       expect(standing.freeUntil, now.toISOString()).toBeNull();
-      expect(standing, now.toISOString()).toMatchObject({ freeMonthEnds: ends, firstPaymentAt: ends, firstPaymentTier: "high" });
+      expect(standing, now.toISOString()).toMatchObject({ freeMonthEnds: ends, firstPaymentAt: null });
+      expect(standing.firstPaymentTier ?? null, now.toISOString()).toBeNull();
       expect(standing.halfPriceUntil, now.toISOString()).not.toBeNull();
-      // Your plan: the top plan by the year, the day of its first payment in place of a renewal's, and nothing above it to move to.
-      const view = viewOf("early-waiting-epic", now);
-      expect(view, now.toISOString()).toMatchObject({ kind: "paid", tier: "high", interval: "year", canMoveUp: false, firstPaymentAt: ends.toISOString() });
-      expect(firstPaymentLine(view, "UTC"), now.toISOString()).not.toBeNull();
+      // Your plan: the top plan by the year, renewing a year on like any paid plan, and nothing above it to move to.
+      const view = viewOf("early-paid-epic", now);
+      expect(view, now.toISOString()).toMatchObject({ kind: "paid", tier: "high", interval: "year", canMoveUp: false, firstPaymentAt: null, day: paidTo.toISOString() });
+      expect(firstPaymentLine(view, "UTC"), now.toISOString()).toBeNull();
       expect(moveUpHowLine(view, "UTC"), now.toISOString()).toBeNull();
     }
   });
@@ -545,7 +548,7 @@ describe("the ten early users: when each one's launch moment was (Phase 30, plan
           expect(standing.firstPaymentAt ?? null, at).toBeNull();
           expect(standing.halfPriceUntil, at).not.toBeNull();
           // Under two hours: by the one rule for it, a plan bought now is not first paid for later.
-          expect(firstPaymentLaterAt(standing.freeMonthEnds, now.getTime()), at).toBeNull();
+          expect(freeMonthEndAhead(standing.freeMonthEnds, now.getTime()), at).toBeNull();
           // What the account opens: the plan the free month gives.
           if (into === INSIDE[1]) expect(opens("early-last-hours", now), at).toBe("low");
         }
@@ -610,7 +613,8 @@ describe("a press under the stand-in by an early user is checked as a real one i
         // words name the day of the first payment; after it there is none to name.
         const offer = checkoutOfferFor(plan, early, TERMS_DAY, { now: NOW, timeZone: ZONE })!;
         expect(offer.version, `${choice} ${plan.lookupKey}`).not.toBe(NORMAL_VERSION);
-        expect(offer.firstPaymentAt, `${choice} ${plan.lookupKey}`).toEqual(choice === "early-after-free" ? null : early!.freeMonthEnds);
+        // Only the lower plan's first payment waits for the free month's end; the top plan is paid for that day.
+        expect(offer.firstPaymentAt, `${choice} ${plan.lookupKey}`).toEqual(choice === "early-after-free" || plan.tier === "high" ? null : early!.freeMonthEnds);
 
         const yes = { lookupKey: plan.lookupKey, agreed: true, wordsVersion: offer.version };
         expect(billingStandInCheckout({ ...yes, choice, offerVersion: offer.version })).toBe("go");

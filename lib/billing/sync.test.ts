@@ -945,7 +945,7 @@ describe("an early user's half-price plan on the roads that need no new code (Ph
   });
 });
 
-describe("a plan bought in the free month is stored before its first payment, by the account's own launch moment (plan 30-11, D-24)", () => {
+describe("the GOOD plan bought in the free month is stored before its first payment, by the account's own launch moment (plan 30-11, D-24; plan 32-10, D-14)", () => {
   /** Launch day: Jan 5, 2027 at 9:00 AM Pacific. The pretend clock starts five days later, at noon UTC on Jan 10. */
   const LAUNCH = new Date("2027-01-05T17:00:00.000Z");
   const ENDS = foundingDates(LAUNCH)!.freeUntil;
@@ -973,7 +973,25 @@ describe("a plan bought in the free month is stored before its first payment, by
   /** What the account may open at a moment, by the reader, from its stored record. */
   const opens = (fake: FakeBilling, now: Date) => entitlementsFor({ record: fake.store.recordOf(USER), mode: "on", signedIn: true, view: null, now }).tier;
 
-  it.each(PLANS)("the %s plan by the %s: stored at %i cents and paid up to the free month's end, and the account opens it", async (tier, interval, cents) => {
+  // The EPIC plan is paid for the day it is bought (32-CONTEXT D-14): one with no paid bill is no plan, whatever
+  // moment its first payment is set for. The account opens what its free month gives, and nothing more.
+  it.each(PLANS.filter(([tier]) => tier === "high"))("the %s plan by the %s with a first payment ahead and no paid bill stores no plan, and a paid bill stores it at %i cents", async (tier, interval, cents) => {
+    const { fake, customerId, row } = earlyAccount();
+    const plan = waitingPlan(fake, customerId, tier, interval);
+    const outcome = await syncFromStripe(fake.deps, customerId);
+    expect(outcome.kind === "synced" && outcome.standing).toBeNull();
+    expect(row()).toMatchObject({ stripeSubscriptionId: plan.id, paidTier: null, paidAmountCents: null, paidStatus: "active" });
+    expect(opens(fake, fake.clock.peek())).toBe("low");
+    expect(fake.notes).toEqual([]);
+
+    plan.latest_invoice = paidInvoice(seconds(FAKE_START));
+    fake.clock.advance(60_000);
+    await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ paidTier: tier, paidInterval: interval, paidAmountCents: cents });
+    expect(opens(fake, fake.clock.peek())).toBe("high");
+  });
+
+  it.each(PLANS.filter(([tier]) => tier === "low"))("the %s plan by the %s: stored at %i cents and paid up to the free month's end, and the account opens it", async (tier, interval, cents) => {
     const { fake, customerId, row } = earlyAccount();
     const plan = waitingPlan(fake, customerId, tier, interval);
     const outcome = await syncFromStripe(fake.deps, customerId);
@@ -998,11 +1016,11 @@ describe("a plan bought in the free month is stored before its first payment, by
     ["an account whose launch moment is after this first payment's moment", new Date("2027-03-01T17:00:00.000Z")],
   ])("%s: the same plan at Stripe stores no plan and opens nothing it did not have", async (_name, launch) => {
     const { fake, customerId, row } = earlyAccount(launch);
-    waitingPlan(fake, customerId, "high", "month");
+    waitingPlan(fake, customerId, "low", "month");
     const outcome = await syncFromStripe(fake.deps, customerId);
     expect(outcome.kind === "synced" && outcome.standing).toBeNull();
     expect(row()).toMatchObject({ paidTier: null, paidAmountCents: null, paidStatus: "active" });
-    expect(opens(fake, fake.clock.peek())).not.toBe("high");
+    expect(opens(fake, fake.clock.peek())).toBe("free");
   });
 
   it("a plan at the usual price with a first payment ahead stores no plan: only the early user's price opens before it is paid", async () => {
@@ -1019,20 +1037,20 @@ describe("a plan bought in the free month is stored before its first payment, by
   it("one second before the first payment's moment the read still stores it; at that moment a plan never stored is not", async () => {
     const first = earlyAccount();
     first.fake.clock.set(new Date(ENDS.getTime() - 1000));
-    waitingPlan(first.fake, first.customerId, "high", "month");
+    waitingPlan(first.fake, first.customerId, "low", "month");
     await syncFromStripe(first.fake.deps, first.customerId);
-    expect(first.row().paidTier).toBe("high");
+    expect(first.row().paidTier).toBe("low");
 
     const second = earlyAccount();
     second.fake.clock.set(ENDS);
-    waitingPlan(second.fake, second.customerId, "high", "month");
+    waitingPlan(second.fake, second.customerId, "low", "month");
     await syncFromStripe(second.fake.deps, second.customerId);
     expect(second.row().paidTier).toBeNull();
   });
 
   describe("after the first payment's moment", () => {
     /** The plan stored before its first payment, then the clock moved a minute past that moment. */
-    async function storedThenDue(tier: "low" | "high" = "high") {
+    async function storedThenDue(tier: "low" | "low" = "low") {
       const account = earlyAccount();
       const plan = waitingPlan(account.fake, account.customerId, tier, "month");
       await syncFromStripe(account.fake.deps, account.customerId);
@@ -1047,17 +1065,17 @@ describe("a plan bought in the free month is stored before its first payment, by
       plan.items.data[0].current_period_start = ANCHOR;
       plan.items.data[0].current_period_end = ANCHOR + 30 * 24 * 60 * 60;
       await syncFromStripe(fake.deps, customerId);
-      expect(row()).toMatchObject({ paidTier: "high", paidStatus: "active", paidAmountCents: 750 });
+      expect(row()).toMatchObject({ paidTier: "low", paidStatus: "active", paidAmountCents: 300 });
       expect(row().paidPeriodEnd).toEqual(new Date(ENDS.getTime() + 30 * DAY));
-      expect(opens(fake, fake.clock.peek())).toBe("high");
+      expect(opens(fake, fake.clock.peek())).toBe("low");
       expect(fake.notes).toEqual([]);
     });
 
     it("with nothing new read from Stripe the stored plan is still held just after that moment, by the reader's own days of slack", async () => {
       const { fake } = await storedThenDue();
-      expect(opens(fake, fake.clock.peek())).toBe("high");
-      expect(opens(fake, new Date(ENDS.getTime() + 3 * DAY - 1000))).toBe("high");
-      expect(opens(fake, new Date(ENDS.getTime() + 3 * DAY))).not.toBe("high");
+      expect(opens(fake, fake.clock.peek())).toBe("low");
+      expect(opens(fake, new Date(ENDS.getTime() + 3 * DAY - 1000))).toBe("low");
+      expect(opens(fake, new Date(ENDS.getTime() + 3 * DAY))).not.toBe("low");
     });
 
     it("a plan never stored gets nothing until the bill is paid, and a paid bill stores it as ever", async () => {
@@ -1079,10 +1097,10 @@ describe("a plan bought in the free month is stored before its first payment, by
       const { fake, customerId, row, plan } = await storedThenDue();
       fake.stripe.billFirstPayment(plan.id, { paid: false });
       await syncFromStripe(fake.deps, customerId);
-      expect(row()).toMatchObject({ paidTier: "high", paidStatus: "past_due", paidAmountCents: 750 });
+      expect(row()).toMatchObject({ paidTier: "low", paidStatus: "past_due", paidAmountCents: 300 });
       expect(row().pastDueSince).toEqual(ENDS);
-      expect(opens(fake, new Date(ENDS.getTime() + 14 * DAY - 1000))).toBe("high");
-      expect(opens(fake, new Date(ENDS.getTime() + 14 * DAY))).not.toBe("high");
+      expect(opens(fake, new Date(ENDS.getTime() + 14 * DAY - 1000))).toBe("low");
+      expect(opens(fake, new Date(ENDS.getTime() + 14 * DAY))).not.toBe("low");
 
       // A later read never moves the first failure's time.
       fake.clock.set(new Date(ENDS.getTime() + 5 * DAY));
@@ -1094,25 +1112,25 @@ describe("a plan bought in the free month is stored before its first payment, by
       plan.latest_invoice = paidInvoice(ANCHOR + 5 * 24 * 60 * 60);
       fake.clock.set(new Date(ENDS.getTime() + 5 * DAY + 60_000));
       await syncFromStripe(fake.deps, customerId);
-      expect(row()).toMatchObject({ paidTier: "high", paidStatus: "active", pastDueSince: null });
+      expect(row()).toMatchObject({ paidTier: "low", paidStatus: "active", pastDueSince: null });
     });
   });
 
   it("cancelled before the first payment: the stored end is that moment, and the account holds the plan until it exactly and not a second more", async () => {
     const { fake, customerId, row } = earlyAccount();
-    const plan = waitingPlan(fake, customerId, "high", "month");
+    const plan = waitingPlan(fake, customerId, "low", "month");
     await syncFromStripe(fake.deps, customerId);
     plan.cancel_at_period_end = true;
     // Whatever period Stripe reports for it before the first payment.
     plan.items.data[0].current_period_end = ANCHOR + 30 * 24 * 60 * 60;
     fake.clock.advance(60_000);
     await syncFromStripe(fake.deps, customerId);
-    expect(row()).toMatchObject({ paidTier: "high", paidStatus: "active" });
+    expect(row()).toMatchObject({ paidTier: "low", paidStatus: "active" });
     expect(row().paidCancelAt).toEqual(ENDS);
     expect(row().paidPeriodEnd).toEqual(ENDS);
-    expect(opens(fake, new Date(ENDS.getTime() - 1000))).toBe("high");
-    expect(opens(fake, ENDS)).not.toBe("high");
-    expect(opens(fake, new Date(ENDS.getTime() + 1000))).not.toBe("high");
+    expect(opens(fake, new Date(ENDS.getTime() - 1000))).toBe("low");
+    expect(opens(fake, ENDS)).not.toBe("low");
+    expect(opens(fake, new Date(ENDS.getTime() + 1000))).not.toBe("low");
   });
 });
 
@@ -1180,7 +1198,7 @@ describe("a plan paid for before the launch moment is never read as one bought i
   });
 });
 
-describe("the lower plan gives way to the top one, when both wait for their first payment (plan 30-12, D-24)", () => {
+describe("the lower plan, not yet charged, gives way to a top plan that is paid for (plan 30-12; plan 32-10, 32-CONTEXT D-14)", () => {
   /** Launch day: Jan 5, 2027 at 9:00 AM Pacific. The pretend clock starts five days later, at noon UTC on Jan 10. */
   const LAUNCH = new Date("2027-01-05T17:00:00.000Z");
   const ENDS = foundingDates(LAUNCH)!.freeUntil;
@@ -1198,6 +1216,10 @@ describe("the lower plan gives way to the top one, when both wait for their firs
     plan.items.data[0].current_period_end = ANCHOR;
     return plan;
   }
+  /** The top plan as it is sold: charged the day it is bought, in force, with its bill paid and a period from that day. */
+  function paidTop(fake: FakeBilling, customerId: string, interval: "month" | "year" = "month", overrides: Partial<Omit<FakeSubscription, "items" | "customer">> = {}): FakeSubscription {
+    return fake.stripe.addSubscription(customerId, { lookupKey: lookupKeyFor("founders", "high", interval), ...overrides });
+  }
   const cancels = (fake: FakeBilling) => fake.calls.filter((call) => call === "stripe.cancelSubscriptionNow").length;
 
   it("the pretend dependencies carry the request that ends a plan, as the server's own do", () => {
@@ -1212,7 +1234,7 @@ describe("the lower plan gives way to the top one, when both wait for their firs
   ] as const)("the lower plan by the %s beside the top plan by the %s: the lower one is ended before anything is written, and one plan is stored", async (lowerBy, topBy) => {
     const { fake, customerId, row } = earlyAccount();
     const lower = waitingPlan(fake, customerId, "low", lowerBy);
-    const top = waitingPlan(fake, customerId, "high", topBy);
+    const top = paidTop(fake, customerId, topBy);
     const outcome = await syncFromStripe(fake.deps, customerId);
 
     expect(lower.status).toBe("canceled");
@@ -1231,7 +1253,7 @@ describe("the lower plan gives way to the top one, when both wait for their firs
   it("the lower plan was cancelled for its first payment's day and is still live: it gives way all the same", async () => {
     const { fake, customerId, row } = earlyAccount();
     const lower = waitingPlan(fake, customerId, "low", "month", { cancel_at: ANCHOR });
-    const top = waitingPlan(fake, customerId, "high");
+    const top = paidTop(fake, customerId);
     await syncFromStripe(fake.deps, customerId);
     expect(lower.status).toBe("canceled");
     expect(row()).toMatchObject({ stripeSubscriptionId: top.id, paidTier: "high", paidPlanCount: 1, paidCancelAt: null });
@@ -1240,7 +1262,7 @@ describe("the lower plan gives way to the top one, when both wait for their firs
   it("where both are live, the top plan governs", async () => {
     const { fake, customerId, row } = earlyAccount();
     waitingPlan(fake, customerId, "low");
-    const top = waitingPlan(fake, customerId, "high");
+    const top = paidTop(fake, customerId);
     // No request that ends a plan was handed to this read.
     const outcome = await syncFromStripe({ ...fake.deps, ending: undefined }, customerId);
     expect(outcome).toMatchObject({ kind: "synced", liveCount: 2 });
@@ -1251,26 +1273,32 @@ describe("the lower plan gives way to the top one, when both wait for their firs
   describe("no other plan is ever ended by a read", () => {
     type Account = ReturnType<typeof earlyAccount>;
     const SHAPES: [string, (account: Account) => void][] = [
-      ["the lower plan has a paid bill", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low", "month", { latest_invoice: paidInvoice(seconds(FAKE_START)) }), void waitingPlan(fake, customerId, "high"))],
-      ["the lower plan's bill is named only by its id", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low", "month", { latest_invoice: "in_fake_unread" }), void waitingPlan(fake, customerId, "high"))],
+      ["the lower plan has a paid bill", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low", "month", { latest_invoice: paidInvoice(seconds(FAKE_START)) }), void paidTop(fake, customerId))],
+      ["the lower plan's bill is named only by its id", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low", "month", { latest_invoice: "in_fake_unread" }), void paidTop(fake, customerId))],
       [
         "the lower plan is at the usual price",
         ({ fake, customerId }) => {
           const lower = fake.stripe.addSubscription(customerId, { lookupKey: "low_month", billing_cycle_anchor: ANCHOR, latest_invoice: null });
           lower.items.data[0].current_period_end = ANCHOR;
-          waitingPlan(fake, customerId, "high");
+          paidTop(fake, customerId);
         },
       ],
-      ["the lower plan's first payment was set for after the free month", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low", "month", { billing_cycle_anchor: ANCHOR + 3600 }), void waitingPlan(fake, customerId, "high"))],
-      ["the lower plan was paid for the day it was bought", ({ fake, customerId }) => (fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" }), void waitingPlan(fake, customerId, "high"))],
-      ["the top plan was paid for the day it was bought", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void fake.stripe.addSubscription(customerId, { lookupKey: "founders_high_month" }))],
+      ["the lower plan's first payment was set for after the free month", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low", "month", { billing_cycle_anchor: ANCHOR + 3600 }), void paidTop(fake, customerId))],
+      ["the lower plan was paid for the day it was bought", ({ fake, customerId }) => (fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" }), void paidTop(fake, customerId))],
+      // The top plan must be PAID before the lower one is ended (32-CONTEXT D-14). Each of these is a top plan nobody is known to have paid for.
+      ["the top plan waits for a first payment with no bill, as it was once sold", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void waitingPlan(fake, customerId, "high", "month", {}))],
+      ["the top plan's bill is open", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void paidTop(fake, customerId, "month", { latest_invoice: { status: "open", created: seconds(FAKE_START) } }))],
+      ["the top plan's bill is named only by its id", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void paidTop(fake, customerId, "year", { latest_invoice: "in_fake_unread" }))],
+      ["the top plan has no bill at all", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void paidTop(fake, customerId, "month", { latest_invoice: null }))],
+      ["the top plan is unpaid, in Stripe's own word", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void paidTop(fake, customerId, "month", { status: "unpaid", latest_invoice: { status: "open", created: seconds(FAKE_START) } }))],
+      ["the paid plan beside it is not one of ours above it: a second lower plan, paid", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_year" }))],
       ["the top plan's first payment was never finished", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void waitingPlan(fake, customerId, "high", "month", { status: "incomplete", latest_invoice: { status: "open", created: seconds(FAKE_START) } }))],
       ["the top plan's card has failed", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void waitingPlan(fake, customerId, "high", "month", { status: "past_due", latest_invoice: { status: "open", created: seconds(FAKE_START) } }))],
-      ["two top plans", ({ fake, customerId }) => (waitingPlan(fake, customerId, "high"), void waitingPlan(fake, customerId, "high", "year"))],
+      ["two top plans", ({ fake, customerId }) => (paidTop(fake, customerId), void paidTop(fake, customerId, "year"))],
       ["two lower plans", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void waitingPlan(fake, customerId, "low", "year"))],
-      ["three plans", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), waitingPlan(fake, customerId, "low", "year"), void waitingPlan(fake, customerId, "high"))],
+      ["three plans", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), waitingPlan(fake, customerId, "low", "year"), void paidTop(fake, customerId))],
       ["the lower plan alone", ({ fake, customerId }) => void waitingPlan(fake, customerId, "low")],
-      ["the top plan alone", ({ fake, customerId }) => void waitingPlan(fake, customerId, "high")],
+      ["the top plan alone", ({ fake, customerId }) => void paidTop(fake, customerId)],
     ];
 
     it.each(SHAPES)("%s", async (_name, arrange) => {
@@ -1286,7 +1314,7 @@ describe("the lower plan gives way to the top one, when both wait for their firs
     it("an account that is not an early user's: the same two plans, and neither is ended", async () => {
       const { fake, customerId } = earlyAccount(null);
       waitingPlan(fake, customerId, "low");
-      waitingPlan(fake, customerId, "high");
+      paidTop(fake, customerId);
       await syncFromStripe(fake.deps, customerId);
       expect(cancels(fake)).toBe(0);
     });
@@ -1294,7 +1322,7 @@ describe("the lower plan gives way to the top one, when both wait for their firs
     it("the first payment's moment has come: neither is ended, a second before it the lower one still is", async () => {
       const late = earlyAccount();
       waitingPlan(late.fake, late.customerId, "low");
-      waitingPlan(late.fake, late.customerId, "high");
+      paidTop(late.fake, late.customerId);
       late.fake.clock.set(ENDS);
       await syncFromStripe(late.fake.deps, late.customerId);
       expect(cancels(late.fake)).toBe(0);
@@ -1302,7 +1330,7 @@ describe("the lower plan gives way to the top one, when both wait for their firs
 
       const justBefore = earlyAccount();
       const lower = waitingPlan(justBefore.fake, justBefore.customerId, "low");
-      waitingPlan(justBefore.fake, justBefore.customerId, "high");
+      paidTop(justBefore.fake, justBefore.customerId);
       justBefore.fake.clock.set(new Date(ENDS.getTime() - 1000));
       await syncFromStripe(justBefore.fake.deps, justBefore.customerId);
       expect(lower.status).toBe("canceled");
@@ -1320,7 +1348,7 @@ describe("the lower plan gives way to the top one, when both wait for their firs
       const account = earlyAccount();
       const lower = waitingPlan(account.fake, account.customerId, "low");
       await syncFromStripe(account.fake.deps, account.customerId);
-      const top = waitingPlan(account.fake, account.customerId, "high");
+      const top = paidTop(account.fake, account.customerId);
       return { ...account, lower, top };
     }
 
@@ -1452,7 +1480,7 @@ describe("the lower plan gives way to the top one, when both wait for their firs
       // Two plans once the first payment's moment has come: no read ends either, and nothing was attempted.
       const late = earlyAccount();
       waitingPlan(late.fake, late.customerId, "low");
-      waitingPlan(late.fake, late.customerId, "high");
+      paidTop(late.fake, late.customerId);
       late.fake.clock.set(ENDS);
       const afterTheDay = await syncFromStripe(late.fake.deps, late.customerId);
       expect(afterTheDay).toMatchObject({ kind: "synced", liveCount: 2 });
@@ -1463,7 +1491,7 @@ describe("the lower plan gives way to the top one, when both wait for their firs
 
       const unarmed = earlyAccount();
       waitingPlan(unarmed.fake, unarmed.customerId, "low");
-      waitingPlan(unarmed.fake, unarmed.customerId, "high");
+      paidTop(unarmed.fake, unarmed.customerId);
       const noWayToEnd = await syncFromStripe({ ...unarmed.fake.deps, ending: undefined }, unarmed.customerId);
       expect(noWayToEnd).not.toHaveProperty("lowerPlanNotEnded");
       expect(twoPlansNotes(unarmed.fake).map((note) => note.change)).toEqual([{ kind: "two-plans", tier: "high", interval: "month" }]);

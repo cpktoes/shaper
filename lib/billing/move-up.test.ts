@@ -1451,6 +1451,7 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
     // Plan 30-11 added `early-waiting-good` on purpose: a plan bought in the free month and not yet charged (D-24).
     // Plan 30-13 added three more on purpose: the top plan bought in the free month, the lower one cancelled before
     // its first payment, and an early user with no plan in the free month's last two hours.
+    // Plan 32-10 renamed `early-waiting-epic` to `early-paid-epic` on purpose: the top plan never waits (D-14).
     expect(Object.keys(BILLING_STAND_IN_CHOICES).sort()).toEqual([
       "cancelling",
       "card-failed",
@@ -1461,8 +1462,8 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
       "early-good-month",
       "early-last-hours",
       "early-last-week",
+      "early-paid-epic",
       "early-waiting-cancelled",
-      "early-waiting-epic",
       "early-waiting-good",
       "epic-month",
       "good-month",
@@ -1482,13 +1483,13 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
     }
   });
 
-  it("early-waiting-epic already holds the top plan: it never moves up, and is sent to Your plan (plan 30-13)", () => {
-    expect(standingFor("early-waiting-epic")).toMatchObject({ firstPaymentTier: "high" });
-    expect(offerFor("early-waiting-epic")).toEqual({ kind: "your-plan", standing: "not-good" });
+  it("early-paid-epic already holds the top plan: it never moves up, and is sent to Your plan (plan 30-13)", () => {
+    expect(standingFor("early-paid-epic")?.firstPaymentAt ?? null).toBeNull();
+    expect(offerFor("early-paid-epic")).toEqual({ kind: "your-plan", standing: "not-good" });
   });
 
   // Plan 30-12's rule, which this stand-in is the first to show: a lower plan nobody was charged for is never moved,
-  // cancelled or not. The top plan is bought in its place, first paid for on the same day.
+  // cancelled or not. The top plan is bought in its place, and paid for the day it is bought (plan 32-10).
   it("early-waiting-cancelled, the lower plan cancelled before its first payment: the top plan is bought in its place, exactly as when it was not cancelled (plan 30-13)", () => {
     expect(standingFor("early-waiting-cancelled")).toMatchObject({ firstPaymentTier: "low" });
     expect(offerFor("early-waiting-cancelled")).toEqual({ kind: "buy", beforeFirstCharge: true });
