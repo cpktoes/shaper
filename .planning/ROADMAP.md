@@ -629,7 +629,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 **Wave 2** *(blocked on Wave 1; shares no file with 30-11 to 30-13)*
 
-- [ ] 31-02-PLAN.md — The new terms and privacy page ready to go live in one command, with a guard against an unfilled day
+- [x] 31-02-PLAN.md — The new terms and privacy page ready to go live in one command, with a guard against an unfilled day
 - [ ] 31-03-PLAN.md — The one launch-day setting, every date worked out from it, and the FAQ page
 
 **Wave 3** *(blocked on Wave 2; 31-05 and 31-06 also wait for Phase 30's plans 30-11 to 30-13; two builders at a time)*
