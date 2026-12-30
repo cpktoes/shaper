@@ -415,3 +415,24 @@ line about the new terms).
 _Reviewed: 2026-12-30T16:57:09Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: deep_
+
+---
+
+## Fixes
+
+Made on 2026-12-30, each as the fix brief decided it.
+
+| Finding | What was done | Commit |
+|---|---|---|
+| CR-01 | Words, not code. The terms' trial paragraph and two FAQ answers say that a plan bought in the free month's last two hours is paid for that day. A test holds "two hours" to `FIRST_PAYMENT_LEAD_MS`. The email, the strip's window and the pricing page say nothing false there, so they are as they were. | `0a8563ee` |
+| WR-01 | The command takes a notice day that is today or tomorrow in California, after the older terms' day, and a new-terms day at most 60 days on. Once the live terms carry a new-terms day, an earlier one needs `--the-email-has-not-gone`. One addition: the notice day the live new terms already carry is still taken, or the go-live page's own late-email step could not run. | `63bdd21f` |
+| WR-02 | (a) No email is made for a launch day after the 27th. (b) `scripts/mark-early-users.ts` takes `--promised-launch-day`, and stops before writing if the free month's last day or the half-price day would differ from that day's, in California or in Hawaii. Without it nothing changes. (c) The production lines on the go-live pages carry it, and say what to do if it refuses. | `bb10ef90`, `701adbfa` |
+| WR-03 | Every page must give the first one's total, and two readings must hold the same accounts. | `a8ac0632` |
+| WR-04 | The new privacy page is dated the day after it goes live, and one short sentence names the policy that applies until then. Written in `31-CONTEXT.md` as D-05a, a default the founder may overturn. | `e27657b5` |
+| IN-01 | No email is made for a day that has passed in California. A refusal says when the folder still holds an earlier run's email. The launch day is still typed: the sheet has the founder read it off the pricing page. | `2d5c7362` |
+| IN-02 | One fixed line in the server's log when the setting is there and is not a day. The go-live look asks for a date and not "soon". | `1b12ccc7` |
+| IN-03 | "shows when they start". | `e1573595` |
+| IN-04 | The put-away mark holds the notice's kind and its day, so the "soon" strip shows once. The go-live page says the email is what gives the 14 days. | `ebee8bb8` |
+| IN-05 | ls3's name says which half it runs. The Preview look says to press where a button will be. | `5962b5fa` |
+| IN-06 | A sentence without the launch day in it is drawn as it stands. | `ebee8bb8` |
+| Seen on a phone | The What Changes window stood 27 dots too tall on an upright iPhone, 390 by 664. Its parts stand closer together on a narrow screen, and it now fits whole. Test ls8b holds it. | `5962b5fa` |
