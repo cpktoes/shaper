@@ -85,7 +85,7 @@ AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
   pay for a plan early." The card is taken at the purchase and nothing is charged that day; nobody loses a free day. A GOOD plan
   bought early changes nothing until that day: the account is on free GOOD already. **EPIC opens right away** (the founder, 2026-12-29: "epic right
   away", told that someone could take the EPIC files and cancel without paying), and is still first charged on the day the free month ends.
-  Defaults he was not asked about: a plan cancelled before that day keeps what it opened until that day and is never charged; a first charge that
+  Two defaults put to him and confirmed the same evening ("both defaults are good"): a plan cancelled before that day keeps what it opened until that day and is never charged; a first charge that
   fails is treated like any failed card (D-04, the 14 days).
   Tried in Stripe's sandbox the same evening with Managed Payments on: `billing_cycle_anchor` at the free month's end with
   `proration_behavior: "none"` is accepted by the month and by the year, and even two hours ahead, and Stripe's page reads "$0.00 due today, Then
