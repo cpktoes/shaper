@@ -761,7 +761,7 @@ describe("anything a browser can send (D-03, T-30-25, T-30-27)", () => {
 });
 
 describe("the Terms of Service are named by their date at every door, and with no date nothing is sold (Phase 30, D-17, D-18)", () => {
-  const TERMS_LINE = `Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`;
+  const TERMS_LINE = `Our Terms of Service, dated ${TERMS_DAY}, apply.`;
   /** Each account that can move up from the lower plan, with the price list its plan is on. */
   const MOVERS = INTERVALS.flatMap((interval) => ([[STRANGER, "normal"], [INSIDE, "founders"], [LATE, "founders"]] as const).map(([who, set]) => [who.says, interval, who, set] as const));
 

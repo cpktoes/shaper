@@ -644,7 +644,9 @@ test.describe("an early user moves up to the higher plan (plan 30-04)", () => {
     await expectWords(page, words);
     const lines = words.lines.join(" ");
     expect(lines).toContain(priceText(halfCents));
-    expect(lines).toContain(EARLY_COPY.moveUpHalf(priceText(usualCents)));
+    // The line straight after the renewal line says the price is half the usual one, and how long that lasts.
+    expect(words.lines).toContain(EARLY_COPY.halfTheUsual(priceText(usualCents)));
+    await expect(agreement(page).locator("[data-agreement-lines]")).toContainText(EARLY_COPY.halfTheUsual(priceText(usualCents)));
     await expect(agreement(page)).toContainText(input.renewsOn);
     // Never the normal move-up words, which would name the usual price while the card names half of it.
     expect(version).not.toBe(moveUpWordsVersion("month", input.renewsOn, TERMS_DAY));
@@ -692,10 +694,10 @@ test.describe("an early user moves up to the higher plan (plan 30-04)", () => {
       if (isServerCall(request) && (request.postData() ?? "").includes(version)) presses.push(request.postData() ?? "");
     });
 
-    // The window: the usual price, and before it the sentence that says the half price's last day has passed.
+    // The window: the usual price, and before it the sentence that names the last day for half price.
     await openMoveUp(page);
     await expectWords(page, words);
-    const late = EARLY_COPY.moveUpLate(TIER_NAMES[HIGH], input.halfPriceLastDay!);
+    const late = EARLY_COPY.halfPriceEnded(input.halfPriceLastDay!);
     expect(words.lines).toContain(late);
     await expect(agreement(page).locator("[data-agreement-lines]")).toContainText(late);
     expect(words.lines.join(" ")).toContain(priceText(usualCents));

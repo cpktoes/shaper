@@ -134,14 +134,13 @@ export function phase29Words(): WordsEntry[] {
     const which = `${TIER_NAMES[plan.tier]} ${PERIOD[plan.interval]}`;
     add(`${which}: the title`, choosing, words.title);
     add(`${which}: the price`, choosing, words.lines[0]);
-    add(`${which}: that it renews`, choosing, words.lines[1]);
+    add(`${which}: that it renews, and where to cancel`, choosing, words.lines[1]);
   }
-  // The rest is the same in all four windows, which a test below holds.
+  // The rest is the same in all four windows, which a test below holds. Each window has three sentences since the
+  // founder cut them to about half their words (Phase 30, plan 30-10, D-23): the price, renewing and cancelling, the refund.
   const every = agreementWords(OFFERED_PLANS[0].lookupKey, TERMS_DAY)!;
   const all = "the same in all four windows";
-  add("Cancelling", choosing, every.lines[2], all);
-  add("The refund", choosing, every.lines[3], all);
-  add("When it starts", choosing, every.lines[4], all);
+  add("The refund", choosing, every.lines[2], all);
   add("The Terms of Service, by their date", choosing, termsLineText(every.terms), `${all}; ${TERMS_NOTE}`);
   add("Beside the box to tick", choosing, every.tick, all);
   add("The button on to Stripe's page, dimmed until the box is ticked", choosing, every.go, all);
@@ -153,15 +152,10 @@ export function phase29Words(): WordsEntry[] {
   const month = moveUpWords("month", DAY, TERMS_DAY);
   const year = moveUpWords("year", DAY, TERMS_DAY);
   add("The title", both, month.title);
-  add("What is paid today, by the month", moving("month"), month.lines[0]);
-  add("What is paid today, by the year", moving("year"), year.lines[0]);
-  add("Where the exact amount is", both, month.lines[1]);
-  add("The renewal day", both, month.lines[2]);
-  add("The price from that day, by the month", moving("month"), month.lines[3]);
-  add("The price from that day, by the year", moving("year"), year.lines[3]);
-  add("When it starts, and if the payment fails", both, month.lines[4]);
-  add("Cancelling", both, month.lines[5], "the first window's own sentence");
-  add("The refund", both, month.lines[6], "the first window's own sentence, and your ruling: one rule, from the first payment");
+  add("What is paid today, and where the exact amount is", both, month.lines[0]);
+  add("The renewal day, the price from that day, renewing and where to cancel, by the month", moving("month"), month.lines[1]);
+  add("The renewal day, the price from that day, renewing and where to cancel, by the year", moving("year"), year.lines[1]);
+  add("The refund", both, month.lines[2], "the first window's own sentence, and your ruling: one rule, from the first payment");
   add("The Terms of Service, by their date", both, termsLineText(month.terms), TERMS_NOTE);
   add("Beside the box to tick", both, month.tick);
   add("The button on to Stripe's page, dimmed until the box is ticked", both, month.go);
@@ -471,6 +465,11 @@ describe("the list leaves nothing out", () => {
     const texts = [...OFFERED_PLANS.map((plan) => agreementText(plan.lookupKey, TERMS_DAY)!), moveUpText("month", DAY, TERMS_DAY), moveUpText("year", DAY, TERMS_DAY)];
     expect(texts).toHaveLength(6);
     for (const text of texts) for (const line of text.split("\n")) expect(said).toContain(line);
+    // Three sentences to a window, and the move up's first is the same by the month and by the year (plan 30-10, D-23).
+    for (const plan of OFFERED_PLANS) expect(agreementWords(plan.lookupKey, TERMS_DAY)!.lines).toHaveLength(3);
+    expect(moveUpWords("month", DAY, TERMS_DAY).lines).toHaveLength(3);
+    expect(moveUpWords("year", DAY, TERMS_DAY).lines[0]).toBe(moveUpWords("month", DAY, TERMS_DAY).lines[0]);
+    expect(moveUpWords("year", DAY, TERMS_DAY).lines[2]).toBe(moveUpWords("month", DAY, TERMS_DAY).lines[2]);
     for (const plan of OFFERED_PLANS) {
       const words = agreementWords(plan.lookupKey, TERMS_DAY)!;
       const first = agreementWords(OFFERED_PLANS[0].lookupKey, TERMS_DAY)!;
@@ -481,7 +480,7 @@ describe("the list leaves nothing out", () => {
   });
 
   it("each window shows the line that names the Terms of Service by their date, and the words beside the box that say the plan renews (Phase 30, D-17, D-18)", () => {
-    const line = `Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`;
+    const line = `Our Terms of Service, dated ${TERMS_DAY}, apply.`;
     const first = WORDS.filter((entry) => entry.screen === "The window before Stripe's page, for a first plan");
     const move = WORDS.filter((entry) => entry.screen === "The window before Stripe's page, for moving up");
     for (const [table, tick] of [

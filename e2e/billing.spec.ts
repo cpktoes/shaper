@@ -573,7 +573,8 @@ test.describe("buying a plan (plan 29-11)", () => {
   });
 
   // Quick 261229-bwb: the longer words made this window scroll on a phone held sideways, and it opened at its box to tick,
-  // with the plan's name and price above the top edge.
+  // with the plan's name and price above the top edge. Plan 30-10 (D-23) cut the words to about half, and the window
+  // still scrolls here, by 31 dots where it was far more (measured on 2026-12-29), so the check below still proves it.
   test("b8. on a phone held sideways, where the window is taller than the screen, it opens at its first line, and the box and both buttons are a scroll away", async ({ page }) => {
     await asShaper(page, "free");
     await billingStandIn(page, "none");

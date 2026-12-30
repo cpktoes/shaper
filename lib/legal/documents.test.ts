@@ -136,7 +136,7 @@ describe("the real Terms page, and the window that names it by its date (D-17)",
   });
 
   it("the first-plan window's terms line names the Terms by that very day, in every plan's window and in the stored text", () => {
-    const line = `Our Terms of Service, dated ${day}, apply to your plan.`;
+    const line = `Our Terms of Service, dated ${day}, apply.`;
     for (const plan of OFFERED_PLANS) {
       const words = agreementWords(plan.lookupKey, day);
       expect(words, plan.lookupKey).not.toBeNull();

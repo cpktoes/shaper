@@ -16,13 +16,21 @@
  *   words it never showed.
  *
  * **Moving up has its own words (plan 29-06).** `moveUpWords` is what a shaper on the lower paid plan reads before
- * Stripe's page: that today they pay the difference for the rest of their paid time, that Stripe's page shows the exact
- * amount, the day and the price the plan renews at, and the same renewal, cancel and refund words. They carry the plan's
- * own renewal day, so their version is worked out from that very text (`moveUpWordsVersion`) and the first purchase's
- * version is not touched by them.
+ * Stripe's page: that today they pay the difference and that Stripe's page shows the exact amount, the day and the
+ * price the plan renews at, and the same renewal, cancel and refund words. They carry the plan's own renewal day, so
+ * their version is worked out from that very text (`moveUpWordsVersion`) and the first purchase's version is not
+ * touched by them.
+ *
+ * **Both windows say it in about half the words they had (Phase 30, D-23).** The founder, on seeing them: "i feel like
+ * those are really long. Can we shorten to about 1/2 that?" What stays is what is charged, how often, that it renews
+ * until cancelled, where to cancel, the refund and which Terms apply. What went is in the Terms of Service: the notice
+ * of a change of price, keeping a cancelled plan to the end of the time paid for, a restarted plan's price and a move
+ * up that does not go through. Each sentence that is left is built by a function with a name (`priceWords`,
+ * `renewsWords`, `moveUpRenewalWords`), so the early user's words are put together from the same parts and never by
+ * looking through a sentence for a price (`lib/billing/early-copy.ts`).
  *
  * **Both windows name the Terms of Service by their date (Phase 30, D-17).** One more line, for every buyer: "Our
- * Terms of Service, dated [day], apply to your plan." The day is the one on the Terms page's own Effective date line,
+ * Terms of Service, dated [day], apply." The day is the one on the Terms page's own Effective date line,
  * read from that page on the server (`lib/legal/read-document.ts`) and handed in here; it is typed nowhere else. The
  * line is part of the words that are stored with a yes and part of their version, so a yes always names the terms it
  * was given under, and changing the Terms' date changes every version, on purpose. It is held in three pieces
@@ -31,9 +39,9 @@
  *
  * **The words beside the box say that the plan renews (Phase 30, D-18),** in both windows.
  *
- * Three rules on what the words may say. Nothing promises that a price will stay the same, and both windows say how
- * long before a renewal a shaper is told of a change (`PRICE_NOTICE_DAYS`, the terms' own number of days). Nothing
- * suggests a board is ever taken away, because none is (Phase 28). And "plan" follows a plan's name.
+ * Four rules on what the words may say. Nothing promises that a price will stay the same. Nothing suggests a board is
+ * ever taken away, because none is (Phase 28). No sentence about a refund can be read as more money back than was paid
+ * (the founder, 2026-12-29). And "plan" follows a plan's name.
  *
  * **Every sentence about a plan ending says every board is kept** (D-05, D-06): `KEPT_BOARDS_WORDS`, typed once.
  *
@@ -90,9 +98,6 @@ export function offeredPlanOf(lookupKey: unknown): OfferedPlan | null {
 /** How many days after the first payment a shaper can ask for all their money back. */
 export const REFUND_DAYS = 14;
 
-/** How many days before a renewal a shaper is told that the price will change. The terms (section 8) promise the same. */
-export const PRICE_NOTICE_DAYS = 30;
-
 /**
  * The line that names the Terms of Service by their date, in the three pieces the window draws: what comes before the
  * link, the link's own words, and what comes after. Read end to end they are one sentence (`termsLineText`).
@@ -123,14 +128,21 @@ const EVERY: Record<PlanInterval, string> = { month: "every month", year: "every
 const A: Record<PlanInterval, string> = { month: "a month", year: "a year" };
 
 /**
- * Words a first purchase and a move up both carry, typed once so they can never drift apart: that the plan renews and
- * how a change of price is told, how to cancel, and the refund. The renewal words follow "It" in one window and "it" in
- * the other.
+ * A price and how often it is paid, as every window says it: "[price] a month, plus tax where it applies." `cents` is
+ * the price in US cents. The early user's words say their own price with this very sentence.
  */
-const renewsWords = (interval: PlanInterval): string =>
-  `renews ${EVERY[interval]} until you cancel. If the price is going to change, we tell you at least ${PRICE_NOTICE_DAYS} days before you renew.`;
-const CANCEL_WORDS = "You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for.";
-const REFUND_WORDS = `Email ${CONTACT_ADDRESS} within ${REFUND_DAYS} days of your first payment and you get a full refund, or more where the law gives you more.`;
+export function priceWords(cents: number, interval: PlanInterval): string {
+  return `${priceText(cents)} ${A[interval]}, plus tax where it applies.`;
+}
+
+/**
+ * Words a first purchase and a move up both carry, typed once so they can never drift apart: that the plan renews
+ * until it is cancelled and where to cancel it, and the refund.
+ */
+export function renewsWords(interval: PlanInterval): string {
+  return `Renews ${EVERY[interval]} until you cancel. Cancel any time in Your plan.`;
+}
+const REFUND_WORDS = `Full refund within ${REFUND_DAYS} days of your first payment. Email ${CONTACT_ADDRESS}.`;
 
 /** Where the terms line's link leads: the Terms of Service's own page. The window draws its link to here. */
 export const TERMS_LINE_ROUTE: string = TERMS_ROUTE;
@@ -140,7 +152,7 @@ export const TERMS_LINE_ROUTE: string = TERMS_ROUTE;
  * it. The link's words are the Terms' own name, as the sign-up line already spells it.
  */
 export function termsLineOf(termsDay: string): TermsLine {
-  return { before: "Our ", link: SIGN_UP_CONSENT.terms, after: `, dated ${termsDay}, apply to your plan.` };
+  return { before: "Our ", link: SIGN_UP_CONSENT.terms, after: `, dated ${termsDay}, apply.` };
 }
 
 /** The terms line as the one sentence it reads as: what is stored with a yes. */
@@ -159,20 +171,16 @@ const startTitle = (plan: OfferedPlan): string => `Start your ${TIER_NAMES[plan.
  * The agreement window's words for the plan under a lookup key, or null when they can't be said: no such plan is on
  * offer, or `termsDay` is not a day as the Terms page writes one. `termsDay` is the server's own read of that page
  * (`readTermsDay`), handed to the window by the root layout.
+ *
+ * Three lines, in this order: the price (`priceWords`), that it renews and where to cancel (`renewsWords`), and the
+ * refund. The plan's name is in the title above them.
  */
 export function agreementWords(lookupKey: unknown, termsDay: string | null | undefined): AgreementWords | null {
   const plan = offeredPlanOf(lookupKey);
   if (plan === null || !isTermsDay(termsDay)) return null;
-  const name = TIER_NAMES[plan.tier];
   return {
     title: startTitle(plan),
-    lines: [
-      `The ${name} plan is ${priceText(plan.cents)} ${A[plan.interval]}, plus tax where it applies.`,
-      `It ${renewsWords(plan.interval)}`,
-      CANCEL_WORDS,
-      REFUND_WORDS,
-      "Your plan starts straight away.",
-    ],
+    lines: [priceWords(plan.cents, plan.interval), renewsWords(plan.interval), REFUND_WORDS],
     terms: termsLineOf(termsDay),
     tick: "I agree that my plan renews until I cancel, and I ask for it to start now.",
     go: GO_WORDS,
@@ -238,10 +246,20 @@ export function agreementWordsVersion(termsDay: string | null | undefined): stri
   return agreementVersionOf(OFFERED_PLANS.map((plan) => agreementText(plan.lookupKey, termsDay) ?? ""));
 }
 
-/** The plan a move up leaves, the plan it reaches, and the stretch of paid time the difference is for. */
-const MOVE_FROM = TIER_NAMES.low;
+/** The plan a move up reaches. */
 const MOVE_TO = TIER_NAMES.high;
-const REST_OF: Record<PlanInterval, string> = { month: "the rest of the month you have paid for", year: "the rest of the year you have paid for" };
+
+/** A move up's first line: what is paid today. No amount is in it, because Stripe works the difference out. */
+const MOVE_UP_TODAY_WORDS = "You pay the difference today, plus tax where it applies. Stripe's next page shows the exact amount.";
+
+/**
+ * A move up's second line: what the plan costs from its renewal day on, that it renews and where to cancel.
+ * `renewsOn` is that day, already written out; `cents` is the price from that day, in US cents. The early user's
+ * words say their own price with this very line.
+ */
+export function moveUpRenewalWords(interval: PlanInterval, renewsOn: string, cents: number): string {
+  return `From ${renewsOn} it is ${priceWords(cents, interval)} ${renewsWords(interval)}`;
+}
 
 /**
  * The agreement window's words for moving up from the lower paid plan to the higher one (plan 29-06; D-01, D-04).
@@ -251,20 +269,13 @@ const REST_OF: Record<PlanInterval, string> = { month: "the rest of the month yo
  *
  * No amount is in them. Stripe works out the difference and its own page shows it before the shaper confirms, so the
  * words say that and name only the price the plan renews at, from the tier table.
+ *
+ * Three lines, in this order: what is paid today, the renewal day with its price (`moveUpRenewalWords`), and the refund.
  */
 export function moveUpWords(interval: PlanInterval, renewsOn: string, termsDay: string): AgreementWords {
-  const price = priceText(TIER_PRICE_CENTS.high[interval]);
   return {
     title: `Move up to the ${MOVE_TO} plan`,
-    lines: [
-      `Today you pay the difference for ${REST_OF[interval]}, plus tax where it applies.`,
-      "Stripe's next page shows the exact amount before you confirm.",
-      `Your renewal day stays ${renewsOn}.`,
-      `From that day the ${MOVE_TO} plan is ${price} ${A[interval]}, plus tax where it applies, and it ${renewsWords(interval)}`,
-      `Your ${MOVE_TO} plan starts as soon as the payment goes through. If it does not go through, you stay on the ${MOVE_FROM} plan.`,
-      CANCEL_WORDS,
-      REFUND_WORDS,
-    ],
+    lines: [MOVE_UP_TODAY_WORDS, moveUpRenewalWords(interval, renewsOn, TIER_PRICE_CENTS.high[interval]), REFUND_WORDS],
     terms: termsLineOf(termsDay),
     tick: `I agree that my ${MOVE_TO} plan renews until I cancel, and I ask for it to start now.`,
     go: GO_WORDS,

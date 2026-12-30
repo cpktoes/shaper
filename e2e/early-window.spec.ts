@@ -368,7 +368,9 @@ test.describe("every early user's window, and everybody else's (plan 30-06)", ()
     await openMoveUp(page);
     await expectWindow(page, words);
     expect(words.lines.join(" ")).toContain(priceText(input.cents));
-    expect(words.lines.join(" ")).toContain(EARLY_COPY.moveUpHalf(priceText(input.usualCents)));
+    // The line straight after the renewal line says the price is half the usual one, and how long that lasts.
+    expect(words.lines).toContain(EARLY_COPY.halfTheUsual(priceText(input.usualCents)));
+    await expect(agreement(page).locator("[data-agreement-lines]")).toContainText(EARLY_COPY.halfTheUsual(priceText(input.usualCents)));
     await expect(agreement(page)).toContainText(input.renewsOn);
     // The words beside the box name the higher plan, and say it renews.
     expect(words.tick).toContain(TIER_NAMES[HIGH]);
@@ -387,7 +389,7 @@ test.describe("every early user's window, and everybody else's (plan 30-06)", ()
     const words = earlyMoveUpWords(input)!;
     await openMoveUp(page);
     await expectWindow(page, words);
-    const why = EARLY_COPY.moveUpLate(TIER_NAMES[HIGH], lastDay);
+    const why = EARLY_COPY.halfPriceEnded(lastDay);
     expect(words.lines).toContain(why);
     await expect(agreement(page).locator("[data-agreement-lines]")).toContainText(why);
     expect(words.lines.join(" ")).toContain(priceText(input.usualCents));
@@ -464,7 +466,7 @@ test.describe("every early user's window, and everybody else's (plan 30-06)", ()
     await noLiveReload(page);
     await builtOnce(page, TERMS_ROUTE, PRICING_ROUTE);
 
-    // An early user's first plan, in the free month: the longest window of all.
+    // An early user's first plan, in the free month.
     await asEarlyUser(page, "early-free");
     await openPricing(page);
     await openFirstPlan(page, HIGH, "year");
@@ -506,26 +508,38 @@ test.describe("every early user's window, and everybody else's (plan 30-06)", ()
     await pressTermsLink(page);
   });
 
-  // The same check as b8 in billing.spec.ts and m12 in move-up.spec.ts (quick 261229-bwb), for the longest window.
-  test("w8. on a phone held sideways an early user's first plan, the longest window of all, opens at its first line, with the Terms line, the box and both buttons a scroll away", async ({ page }) => {
-    await asEarlyUser(page, "early-free");
-    await page.setViewportSize(SIDEWAYS);
-    await openPricing(page);
-    await openFirstPlan(page, HIGH, "year");
-    const window = agreement(page);
-    // The words are taller than the window here: were they not, this would prove nothing.
-    expect(await window.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
-    await page.waitForTimeout(400);
-    expect(await window.evaluate((el) => el.scrollTop)).toBe(0);
-    await expect(window.locator("[data-agreement-title]")).toBeInViewport({ ratio: 0.99 });
-    await expect(window.locator("[data-agreement-lines] p").first()).toBeInViewport({ ratio: 0.99 });
+  // The same check as b8 in billing.spec.ts and m12 in move-up.spec.ts (quick 261229-bwb), for the longest windows.
+  // Changed in the open by plan 30-10 (D-23): with the words cut to about half, an early user's first plan in the free
+  // month is no longer the longest window; an early user's move up at half price is (measured on 2026-12-29 at this
+  // size: 406 dots of words in a window 289 dots tall, against 366). Both are held here, and both still scroll.
+  test("w8. on a phone held sideways an early user's first plan in the free month and an early user's move up at half price, the longest window of all, each open at their first line, with the Terms line, the box and both buttons a scroll away", async ({
+    page,
+  }) => {
+    const windows = [
+      { as: "early-free", open: () => openFirstPlan(page, HIGH, "year") },
+      { as: "early-good-month", open: () => openMoveUp(page) },
+    ] as const;
+    for (const each of windows) {
+      await asEarlyUser(page, each.as);
+      await page.setViewportSize(SIDEWAYS);
+      await openPricing(page);
+      await each.open();
+      const window = agreement(page);
+      // The words are taller than the window here: were they not, this would prove nothing.
+      expect(await window.evaluate((el) => el.scrollHeight - el.clientHeight), each.as).toBeGreaterThan(0);
+      await page.waitForTimeout(400);
+      expect(await window.evaluate((el) => el.scrollTop), each.as).toBe(0);
+      await expect(window.locator("[data-agreement-title]")).toBeInViewport({ ratio: 0.99 });
+      await expect(window.locator("[data-agreement-lines] p").first()).toBeInViewport({ ratio: 0.99 });
 
-    for (const below of [termsLink(page), tick(page), cancel(page), go(page)]) {
-      await below.scrollIntoViewIfNeeded();
-      await expect(below).toBeInViewport({ ratio: 0.99 });
+      for (const below of [termsLink(page), tick(page), cancel(page), go(page)]) {
+        await below.scrollIntoViewIfNeeded();
+        await expect(below).toBeInViewport({ ratio: 0.99 });
+      }
+      await tick(page).check();
+      await expect(go(page)).toBeEnabled();
+      await putAway(page);
     }
-    await tick(page).check();
-    await expect(go(page)).toBeEnabled();
   });
 });
 
@@ -638,6 +652,13 @@ test.describe("a picture of each window (plan 30-06)", () => {
           expect(frame.x + frame.width, pictured.name).toBeLessThanOrEqual(screen.width);
           expect(await agreement(page).evaluate((el) => el.scrollWidth - el.clientWidth), pictured.name).toBeLessThanOrEqual(0);
           await expect(termsLine(page)).toHaveText(TERMS_LINE);
+          // Plan 30-10 (D-23), the founder's "about half": a phone held upright shows the whole window at once, with
+          // the box and both buttons in sight and nothing to scroll. Measured on 2026-12-29 on the iPhone's project
+          // (664 dots tall): the tallest window, an early user's move up at half price, stands 446 dots tall.
+          if (held === "upright") {
+            expect(await agreement(page).evaluate((el) => el.scrollHeight - el.clientHeight), pictured.name).toBeLessThanOrEqual(0);
+            for (const part of [tick(page), cancel(page), go(page)]) await expect(part, pictured.name).toBeInViewport({ ratio: 0.99 });
+          }
           if (pictured.show === undefined) {
             await expect(agreement(page).locator("[data-agreement-title]")).toBeInViewport({ ratio: 0.99 });
             await expect(agreement(page).locator("[data-agreement-lines] p").first()).toBeInViewport({ ratio: 0.99 });
