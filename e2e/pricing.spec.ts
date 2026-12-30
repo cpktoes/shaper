@@ -8,6 +8,7 @@ import type { UnitsSystem } from "../lib/geometry/units";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { monthOfYearText, priceText } from "../lib/pricing/price-text";
+import { FAQ_LINKS } from "../lib/faq/faq-links";
 import { PRICING_COPY } from "../lib/pricing/pricing-copy";
 import { PRICING_GROUPS, buildPricingModel } from "../lib/pricing/pricing-model";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
@@ -472,7 +473,7 @@ test.describe("the pricing page (plan 27-03)", () => {
     }
   });
 
-  test("p10. the footer reads Pricing, Terms, Privacy once charging has started, on the home page and on a design screen, and Pricing opens the page", async ({
+  test("p10. the footer reads Pricing, FAQ, Terms, Privacy once charging has started, on the home page and on a design screen, and Pricing opens the page", async ({
     page,
   }) => {
     await asVisitor(page);
@@ -480,7 +481,7 @@ test.describe("the pricing page (plan 27-03)", () => {
       await page.goto(route);
       const footer = page.locator("[data-site-footer]");
       await expect(footer).toHaveCount(1, SERVER);
-      await expect(footer.getByRole("link")).toHaveText([PRICING_COPY.footerLink, "Terms", "Privacy"]);
+      await expect(footer.getByRole("link")).toHaveText([PRICING_COPY.footerLink, FAQ_LINKS.footerLink, "Terms", "Privacy"]);
       const link = footer.locator("[data-footer-pricing]");
       await expect(link).toHaveAttribute("href", PRICING_ROUTE);
       // The only way in from this page besides a lock: no menu and no other spot links to it.
@@ -493,7 +494,7 @@ test.describe("the pricing page (plan 27-03)", () => {
       await expect(page.locator("[data-pricing-page]")).toBeVisible(SERVER);
     }
     // The page's own footer carries it too.
-    await expect(page.locator("[data-site-footer]").getByRole("link")).toHaveText([PRICING_COPY.footerLink, "Terms", "Privacy"]);
+    await expect(page.locator("[data-site-footer]").getByRole("link")).toHaveText([PRICING_COPY.footerLink, FAQ_LINKS.footerLink, "Terms", "Privacy"]);
   });
 
   test("p11. nothing picked (the switch off, as the live site), and at interim: no Pricing link anywhere", async ({ page }) => {

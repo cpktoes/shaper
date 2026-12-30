@@ -636,7 +636,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 - [x] 31-04-PLAN.md — The thank-you email, the list of addresses and the founder's sheet for sending it
 - [x] 31-05-PLAN.md — The pricing page opens to be read before launch, and the server's refusal to sell is pinned
-- [ ] 31-06-PLAN.md — The foot of every page links to Pricing and the FAQ, and Your plan links to the FAQ
+- [x] 31-06-PLAN.md — The foot of every page links to Pricing and the FAQ, and Your plan links to the FAQ
 
 **Wave 4** *(blocked on Wave 3)*
 
