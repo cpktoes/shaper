@@ -9,13 +9,13 @@ Nothing here touches the live site, sends an email or costs money. If something 
 
 ## Part one: read
 
-Each line opens a file. Paste it in Terminal. The first one takes you to the folder. Keep that window open for step 16.
+Each line opens a file. Paste it in Terminal. The first one takes you to the folder.
 
 ```bash
 cd ~/Code/shaper/.claude/worktrees/photo-trace-int/.planning/phases/31-terms-privacy-a-billing-faq-and-telling-the-shapers
 ```
 
-- [ ] **1. The words, once more.** Read `31-WORDS.md` for any last change.
+- [ ] **1. The words, once more.** Read `31-WORDS.md` for any last change. Skip part 6, the email: it isn't sent.
 
   ```bash
   open -e 31-WORDS.md
@@ -31,13 +31,15 @@ cd ~/Code/shaper/.claude/worktrees/photo-trace-int/.planning/phases/31-terms-pri
 
   You should see your own drafts. The days are still in square brackets, like [NOTICE DAY]. They are filled in on go-live day. The privacy page has one new short sentence at the top: it applies from the day after it goes up, and it names the policy that applies until then.
 
-- [ ] **3. The thank-you email.**
+- [ ] **3. The words that are new since then.** All four parts of `32-WORDS.md`: the line about the new terms, the window that asks everyone to choose a plan, the email question, and the four lines that changed on the privacy page.
 
   ```bash
-  open 31-EMAIL-SAMPLE.html
+  open -e ../32-test-money-run-through-and-go-live/32-WORDS.md
   ```
 
-  It opens in your browser. Then send the file to your phone with AirDrop and read it there. Its days are made up. The last line's unsubscribe address looks like code here. Resend fills it in for each reader.
+  Change any quoted line right there, save it, and say `words changed`. The window and the email question aren't in the app yet. This is the time to change their words.
+
+  (The email's sample was here. The launch email is not sent.)
 
 ## Part two: look
 
@@ -89,28 +91,40 @@ Say `start the app`, and an agent starts it. Then open `localhost:3000` in Chrom
   document.cookie = "shaper-launch-day-stand-in=; path=/; max-age=0"
   ```
 
-- [ ] **16. The send sheet, read through once.** Don't do any of it.
+- [ ] **16. The line about the new terms.** It is how shapers get their 14 days' notice. Paste this and reload the home page.
 
-  ```bash
-  open -e 31-SEND-SHEET.md
+  ```js
+  document.cookie = "shaper-terms-notice-stand-in=2027-01-01_2027-01-17; path=/"
   ```
 
-  Say if a step is unclear. Its step 1 has a question for you. It is on the list below too.
+  At the top, one thin line reads "Joined before Jan 1, 2027? New terms apply from Jan 17, 2027, or when you buy a plan. Read the Terms".
+
+  - Open a board. The same line is above the drawing.
+  - Pull the window in to a phone's width. It takes two lines and no more.
+  - Press its cross and reload. It's gone. Open `localhost:3000` in a new tab. It's back, because the cross only lasts for one visit.
+
+  On the live site it takes its days from the Terms page and goes by itself on January 17. To take it away here, paste this and reload.
+
+  ```js
+  document.cookie = "shaper-terms-notice-stand-in=; path=/; max-age=0"
+  ```
+
+  (The email's send sheet was here. The launch email is not sent.)
 
 - [ ] **17.** Say `walked 31`, with a line for anything that looked wrong.
 
 ## What only you can decide
 
-Go-live can't start without the two still open.
+Nothing here is open any more.
 
 - [x] **Launch day.** Monday, January 4, 2027 (your word, 2026-12-30).
 
-- [ ] **The day you will send the email.** At least a day after the new pages go live, and before January 4. Saturday, January 2 is planned, and Sunday, January 3 is the last day that works:
+- [x] ~~The day you will send the email.~~ The launch email is not sent (your word, 2026-12-30).
 
-- [ ] **Resend's rule on who may be written to.** It asks that people opted in. Nobody was asked. Ask Resend's support first, or go on:
+- [x] ~~Resend's rule on who may be written to.~~ The launch email is not sent. Resend answered: signing up isn't a yes to an email like that one.
 
 - [x] **Any line of the words page you want changed:** none ("all seemed good to me", 2026-12-30).
 
-What happens on go-live day is on its own page: `2026-12-30-what-the-words-phase-leaves-for-go-live.md`, in `.planning/todos/pending`.
+What happens on go-live day is on its own page: `32-GO-LIVE.md`, in the next phase's folder.
 
 For the agent, at `start the app`: in `~/Code/shaper/.claude/worktrees/photo-trace-int`, run `npm run dev` on port 3000, after Phase 30's app has been stopped.
