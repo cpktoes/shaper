@@ -132,6 +132,24 @@ describe("open access (D-01)", () => {
     expect(proxySource).not.toContain("createRouteMatcher");
   });
 
+  it("the FAQ page is a public route (Phase 31)", () => {
+    const faqPagePath = join(APP_DIR, "faq", "page.tsx");
+    expect(existsSync(faqPagePath)).toBe(true);
+
+    const stripped = stripComments(readFileSync(faqPagePath, "utf8"));
+    expect(stripped).not.toMatch(/\bredirect\s*\(/);
+    expect(stripped).not.toMatch(/\.protect\s*\(/);
+    expect(stripped).not.toMatch(/RedirectToSignIn/);
+    // Not found is expected here, as on the Pricing page: the page is there once plans are on or a launch day is set.
+    // It asks only that, never who is looking.
+    expect(stripped).toMatch(/if \(!open\) notFound\(\)/);
+    expect(stripped.match(/\bnotFound\s*\(/g)).toHaveLength(1);
+    expect(stripped).not.toMatch(/\b(?:signedIn|userId)\b/);
+
+    const proxySource = stripComments(readFileSync(PROXY_PATH, "utf8"));
+    expect(proxySource).not.toContain("createRouteMatcher");
+  });
+
   it("the Shop page is a public route (Phase 21)", () => {
     const shopPagePath = join(APP_DIR, "shop", "page.tsx");
     expect(existsSync(shopPagePath)).toBe(true);
