@@ -1416,7 +1416,7 @@ describe("a plan bought in the free month: when Stripe is told to take the first
   describe("the top plan in place of a lower plan not yet charged: what the server offers (plan 30-12)", () => {
     const W6 = EARLY_COPY.takesPlaceOf(TIER_NAMES.low);
     /** The record of an early user who bought a plan in the free month: in force, paid up to the month's end. */
-    const holding = (paidTier: string | null, over: Partial<AccountRecord> = {}): Partial<AccountRecord> => ({ paidTier, paidStatus: "active", paidPeriodEnd: ENDS, ...over });
+    const holding = (paidTier: "low" | "high", over: Partial<AccountRecord> = {}): Partial<AccountRecord> => ({ paidTier, paidStatus: "active", paidPeriodEnd: ENDS, paidAmountCents: foundersCents(paidTier, "month"), ...over });
     const offerHolding = (plan: OfferedPlan, now: Date, record: Partial<AccountRecord>) => checkoutOfferFor(plan, standing(now, LAUNCH, record), TERMS_DAY, { now, timeZone: ZONE })!;
 
     it.each(["month", "year"] as const)("the top plan by the %s, for a record that holds the lower plan with its first payment ahead: the offer says it takes that plan's place, straight after saying it opens now", (interval) => {

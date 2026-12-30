@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { FREE_MONTH_STRIP_DAYS, foundingDates, launchForFreeMonthEnd } from "@/lib/entitlements/founding";
@@ -446,7 +447,7 @@ describe("the ten early users: when each one's launch moment was (Phase 30, plan
       expect(launch, now.toISOString()).toEqual(billingStandInLaunch("early-last-week", now));
       const ends = foundingDates(launch)!.freeUntil;
       const facts = billingStandInFacts("early-waiting-epic", now);
-      expect(facts, now.toISOString()).toEqual({ paidTier: "high", paidInterval: "year", paidStatus: "active", paidPeriodEnd: ends, paidCancelAt: null, pastDueSince: null });
+      expect(facts, now.toISOString()).toEqual({ paidTier: "high", paidInterval: "year", paidStatus: "active", paidPeriodEnd: ends, paidCancelAt: null, pastDueSince: null, paidAmountCents: TIER_PRICE_CENTS.high.year / 2 });
 
       // What the account opens: the top plan, today, by the reader's rule for a paid plan.
       expect(opens("early-waiting-epic", now), now.toISOString()).toBe("high");
@@ -470,7 +471,7 @@ describe("the ten early users: when each one's launch moment was (Phase 30, plan
       const ends = foundingDates(launch)!.freeUntil;
       const facts = billingStandInFacts("early-waiting-cancelled", now);
       // Stripe's word is still `active`, with a cancel time: the moment the first payment would have been taken.
-      expect(facts, now.toISOString()).toEqual({ paidTier: "low", paidInterval: "month", paidStatus: "active", paidPeriodEnd: ends, paidCancelAt: ends, pastDueSince: null });
+      expect(facts, now.toISOString()).toEqual({ paidTier: "low", paidInterval: "month", paidStatus: "active", paidPeriodEnd: ends, paidCancelAt: ends, pastDueSince: null, paidAmountCents: TIER_PRICE_CENTS.low.month / 2 });
 
       // What the account opens: the lower plan, until that moment and not a day longer.
       expect(opens("early-waiting-cancelled", now), now.toISOString()).toBe("low");

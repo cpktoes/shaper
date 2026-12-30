@@ -65,7 +65,7 @@
 
 import { launchForFreeMonthEnd } from "@/lib/entitlements/founding";
 import { earlyStanding, paidStanding, type PaidStanding } from "@/lib/entitlements/reader";
-import type { PaidTierId } from "@/lib/entitlements/tier-table";
+import { TIER_PRICE_CENTS, type PaidTierId } from "@/lib/entitlements/tier-table";
 import { offeredPlanOf, type PlanInterval } from "./billing-copy";
 import { PLAN_MARK_CHANGED, PLAN_MARK_WELCOME, safeReturnPath, withPlanMark, type ReturnPath } from "./return-path";
 
@@ -149,6 +149,8 @@ export interface BillingStandInFacts {
   paidPeriodEnd: Date | null;
   paidCancelAt: Date | null;
   pastDueSince: Date | null;
+  /** What the plan charges, in cents. Given only for a plan bought in the free month: that is known by its half price. */
+  paidAmountCents?: number | null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -194,7 +196,13 @@ export function billingStandInFacts(choice: BillingStandInChoice, now: Date): Bi
     const launch = billingStandInLaunch(choice, now);
     const ends = earlyStanding({ grantTier: null, grantEndsAt: null, foundingLaunchAt: launch }, now)?.freeMonthEnds ?? null;
     // Cancelled before that first payment: Stripe stops the plan at the moment the payment would have been taken.
-    return { ...facts, paidStatus: "active", paidPeriodEnd: ends, paidCancelAt: plan.state === "waiting-cancelled" ? ends : null };
+    return {
+      ...facts,
+      paidStatus: "active",
+      paidPeriodEnd: ends,
+      paidCancelAt: plan.state === "waiting-cancelled" ? ends : null,
+      paidAmountCents: TIER_PRICE_CENTS[plan.tier][plan.interval] / 2,
+    };
   }
   if (plan.state === "cancelling") {
     const stops = daysFromToday(CANCELLING_DAYS_LEFT);

@@ -62,7 +62,7 @@ function launched(daysAgo: number, over: Partial<AccountRecord> = {}): AccountRe
 const cents = (tier: "low" | "high", interval: "month" | "year") => PRICES.find((price) => price.set === "founders" && price.tier === tier && price.interval === interval)!.cents;
 const ALL_FOUR = { low: { month: cents("low", "month"), year: cents("low", "year") }, high: { month: cents("high", "month"), year: cents("high", "year") } };
 
-const PAID_UP = { paidTier: "low", paidStatus: "active", paidPeriodEnd: daysFromNow(20), paidCancelAt: null, pastDueSince: null } as const;
+const PAID_UP = { paidTier: "low", paidStatus: "active", paidPeriodEnd: daysFromNow(20), paidCancelAt: null, pastDueSince: null, paidAmountCents: TIER_PRICE_CENTS.low.month / 2 } as const;
 
 function settings(values: { live?: string; nodeEnv?: string; vercelEnv?: string; suite?: boolean }) {
   vi.stubEnv("NODE_ENV", values.nodeEnv ?? "development");
@@ -251,7 +251,7 @@ describe("the view a standing is worth", () => {
     // Nothing paid for: the month's end, and no first payment.
     expect(earlyUserViewOf(at(10))).toMatchObject({ freeUntil: ends.toISOString(), freeMonthEnds: ends.toISOString(), firstPaymentAt: null });
     // Bought in the free month, paid up to its end: not "on the free month", and the first payment is the month's end.
-    const bought = at(10, { paidTier: "low", paidStatus: "active", paidPeriodEnd: ends });
+    const bought = at(10, { paidTier: "low", paidStatus: "active", paidPeriodEnd: ends, paidAmountCents: TIER_PRICE_CENTS.low.month / 2 });
     expect(earlyUserViewOf(bought)).toMatchObject({ freeUntil: null, freeMonthEnds: ends.toISOString(), firstPaymentAt: ends.toISOString() });
     // Past the free month: neither.
     expect(earlyUserViewOf(at(40))).toMatchObject({ freeUntil: null, freeMonthEnds: null, firstPaymentAt: null });
@@ -260,7 +260,7 @@ describe("the view a standing is worth", () => {
   it("which plan a first payment is for rides along only beside that payment: the page words the top plan as taking the lower one's place by it (plan 30-12)", () => {
     const ends = foundingDates(daysFromNow(-10))!.freeUntil;
     for (const paidTier of ["low", "high"] as const) {
-      const bought = earlyUserViewOf(at(10, { paidTier, paidStatus: "active", paidPeriodEnd: ends }))!;
+      const bought = earlyUserViewOf(at(10, { paidTier, paidStatus: "active", paidPeriodEnd: ends, paidAmountCents: TIER_PRICE_CENTS[paidTier].month / 2 }))!;
       expect(bought.firstPaymentTier).toBe(paidTier);
       expect(Object.keys(bought).sort()).toEqual(["cents", "firstPaymentAt", "firstPaymentTier", "freeMonthEnds", "freeUntil", "halfPriceUntil"]);
     }
