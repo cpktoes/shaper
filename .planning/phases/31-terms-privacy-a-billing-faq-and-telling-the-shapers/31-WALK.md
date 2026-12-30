@@ -1,0 +1,116 @@
+# Phase 31: what to look at
+
+This is your list for one look, about fifteen minutes. It holds only what needs your own eyes. Tests have done the rest.
+
+- **Part one is reading,** about six minutes. Any time will do, even the wait between Phase 30's two sittings.
+- **Part two is on the screen,** about nine minutes. Do it after you have said `walked two` in Phase 30, or on another day. The sittings use the same app and the same accounts.
+
+Nothing here touches the live site, sends an email or costs money. If something looks wrong, write a line under it and move on.
+
+## Part one: read
+
+Each line opens a file. Paste it in Terminal. The first one takes you to the folder. Keep that window open for step 16.
+
+```bash
+cd ~/Code/shaper/.claude/worktrees/photo-trace-int/.planning/phases/31-terms-privacy-a-billing-faq-and-telling-the-shapers
+```
+
+- [ ] **1. The words, once more.** Read `31-WORDS.md` for any last change.
+
+  ```bash
+  open -e 31-WORDS.md
+  ```
+
+  Change any quoted line right there, save it, and say `words changed`. An agent makes the screens follow.
+
+- [ ] **2. The new terms and the new privacy page, as text.**
+
+  ```bash
+  open -e ../../../content/legal/drafts/terms.md ../../../content/legal/drafts/privacy.md
+  ```
+
+  You should see your own drafts. The days are still in square brackets, like [NOTICE DAY]. They are filled in on go-live day.
+
+- [ ] **3. The thank-you email.**
+
+  ```bash
+  open 31-EMAIL-SAMPLE.html
+  ```
+
+  It opens in your browser. Then send the file to your phone with AirDrop and read it there. Its days are made up. The last line's unsubscribe address looks like code here. Resend fills it in for each reader.
+
+## Part two: look
+
+Say `start the app`, and an agent starts it. Then open `localhost:3000` in Chrome on this Mac.
+
+- [ ] **4. Set the stage.** Sign in as yourself. Open App Default Settings. Under **SEE THE APP AS**, press **As the live site will be until charging starts**.
+
+  If you can't see that part of the settings, stop and ask an agent. Nothing below works without it.
+
+- [ ] **5. Play a launch day.** Press Option, Command and J. A panel opens. Click in it, paste this line, press Return, and reload the page.
+
+  ```js
+  document.cookie = "shaper-launch-day-stand-in=2027-01-12; path=/"
+  ```
+
+  Chrome may ask you to type `allow pasting` first. The line changes this browser only. If today is past January 12, 2027, put in a day two weeks ahead.
+
+- [ ] **6. The note.** On the home page, a thin strip reads "Paid plans start on Jan 12, 2027. You keep every board." Press **What Changes**.
+
+  You should see a small window with five short lines and three links. The line about the new terms isn't there yet. It comes by itself on go-live day.
+
+- [ ] **7. The pricing page.** In the window, press **Compare the Plans**.
+
+  You should see the day above the plans, what early users get, and "Starts Jan 12, 2027" where each buying button will be. Nothing there can be bought.
+
+- [ ] **8. The questions and answers.** Under the plans, press **Plan questions and answers**. Read it as a shaper would.
+
+- [ ] **9. The foot of a page.** Go to the home page and scroll to the end. It reads Pricing, FAQ, Terms, Privacy.
+
+- [ ] **10. A design page.** Open a board. The strip is above the drawing. Does it take too much room?
+
+- [ ] **11. A phone's width.** Pull the side of the Chrome window in as far as it goes. Look at the strip, its window and the pricing page again.
+
+- [ ] **12. Put it away.** Press the cross on the strip and reload. It's gone, and it stays gone.
+
+- [ ] **13. If launch day slips.** Paste this and reload.
+
+  ```js
+  document.cookie = "shaper-launch-day-stand-in=2026-12-01; path=/"
+  ```
+
+  The strip is back, because the day moved. Now the strip, its window and the pricing page all say "soon" and name no launch day.
+
+- [ ] **14. What a visitor reads.** Sign out, and paste the line from step 5 again. The home page says "Plans start on Jan 12, 2027. Designing stays free. From that day, printing needs a free account."
+
+- [ ] **15. Put it all back.** Paste this and reload. Then sign in and press **My own account** in App Default Settings.
+
+  ```js
+  document.cookie = "shaper-launch-day-stand-in=; path=/; max-age=0"
+  ```
+
+- [ ] **16. The send sheet, read through once.** Don't do any of it.
+
+  ```bash
+  open -e 31-SEND-SHEET.md
+  ```
+
+  Say if a step is unclear. Its step 1 has a question for you. It is on the list below too.
+
+- [ ] **17.** Say `walked 31`, with a line for anything that looked wrong.
+
+## What only you can decide
+
+Go-live can't start without the first three.
+
+- [ ] **Launch day.** January 12, 2027 is suggested. It should be about a week after the new pages go live, and on the 1st to the 27th of a month:
+
+- [ ] **The day you will send the email.** At least a day after the new pages go live. The new terms start 14 days after it, or later:
+
+- [ ] **Resend's rule on who may be written to.** It asks that people opted in. Nobody was asked. Ask Resend's support first, or go on:
+
+- [ ] **Any line of the words page you want changed:**
+
+What happens on go-live day is on its own page: `2026-12-30-what-the-words-phase-leaves-for-go-live.md`, in `.planning/todos/pending`.
+
+For the agent, at `start the app`: in `/Users/kontoes/Code/shaper/.claude/worktrees/photo-trace-int`, run `npm run dev` on port 3000, after Phase 30's app has been stopped.
