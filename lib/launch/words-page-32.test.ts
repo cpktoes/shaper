@@ -15,6 +15,9 @@ const LINES: Record<string, string> = {
   N3: TERMS_NOTICE_COPY.close,
 };
 
+/** The privacy page's changed lines. `lib/legal/drafts.test.ts` holds the draft to them. */
+const PRIVACY_LINES = ["V1", "V2", "V3", "V4"];
+
 describe("the reader of the page", () => {
   it("hands back each entry's quoted lines by key, and nothing that stands outside one", () => {
     const page = "# A page\n> Not this.\n### A1 · One.\n> First.\n\nA note.\n### B2 · Two.\n> Two.\n> Three.\n## A part\n> Nor this.\n";
@@ -37,7 +40,7 @@ describe("every line is the words page's own", () => {
   });
 
   it("the page holds no line the code does not write", () => {
-    expect([...phase32Words().keys()]).toEqual(Object.keys(LINES));
+    expect([...phase32Words().keys()]).toEqual([...Object.keys(LINES), ...PRIVACY_LINES]);
   });
 });
 

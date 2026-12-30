@@ -3,11 +3,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { REFUND_DAYS } from "@/lib/billing/billing-copy";
+import { CONTACT_ADDRESS } from "@/lib/contact/message";
 import { FREE_MONTHS, HALF_PRICE_DAYS } from "@/lib/entitlements/founding";
 import { CARD_GRACE_DAYS } from "@/lib/entitlements/reader";
 import { FEATURES, LIMITS, TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { addDays } from "@/lib/launch/calendar-day";
 import { SLOTS, forbiddenPhrasesIn, planNameRuleBreaks, wordsOf } from "@/lib/launch/__fixtures__/words-page";
+import { wordsOf32 } from "@/lib/launch/__fixtures__/words-page-32";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
 import { PRO_FILE_CAP_PER_HOUR } from "@/lib/pro-files/protocol";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
@@ -171,12 +173,17 @@ describe("each draft is the founder's own file with the words page's lines in it
     expect(firstLineThatDiffers(drafts.terms, expected), "the first line that differs").toBeNull();
   });
 
-  it("the privacy page: the dated line, one sentence of Your plan and what Resend sees", () => {
+  it("the privacy page: the dated line, one sentence of Your plan, what Resend sees, and Phase 32's four lines on what a shaper tells us", () => {
     const sentence = "We also keep any plan we've given you for nothing, and when it ends.";
     let expected = withLine(foundersFile("privacy-draft.md"), "Effective date:", () => wordsOf("P1"));
     expect(countOf(expected, sentence)).toBe(1);
     expected = expected.replace(sentence, () => wordsOf("P2"));
     expected = withLine(expected, "| Resend |", (row) => `${row.split(" | ").slice(0, -1).join(" | ")} | ${wordsOf("P3")} |`);
+    // Phase 32 (D-10, D-12): V1 to V4 of that phase's words page. News and offers go only to a shaper who said yes.
+    expected = withLine(expected, "**What you agreed to.**", (line) => `${wordsOf32("V1")}\n\n${line}`);
+    expected = withLine(expected, "- To send you news and offers", () => wordsOf32("V2"));
+    expected = withLine(expected, "| Neon |", (row) => `${row.split(" | ").slice(0, -1).join(" | ")} | ${wordsOf32("V3")} |`);
+    expected = withLine(expected, "- **Email:**", () => wordsOf32("V4"));
     expect(firstLineThatDiffers(drafts.privacy, expected), "the first line that differs").toBeNull();
   });
 
@@ -319,6 +326,7 @@ describe("the privacy page's facts are the app's", () => {
       "Files we make for you",
       "Payment information",
       "Your plan",
+      "What you told us",
       "What you agreed to",
       "Cookies",
       "What we don't collect",
@@ -351,7 +359,7 @@ describe("the privacy page's facts are the app's", () => {
 
   it("the database's row holds what the paying phase added: the plan, and what was agreed", () => {
     const row = lineOpening(privacy, "| Neon |");
-    for (const kept of ["Your designs", "your brand", "account ID", "the record of files made for you", "your plan", "what you agreed to when you bought it"]) expect(row).toContain(kept);
+    for (const kept of ["Your designs", "your brand", "account ID", "the record of files made for you", "your plan", "what you agreed to when you bought it", "what you told us"]) expect(row).toContain(kept);
   });
 
   it("Resend sees an email address when we email a notice, news or an offer, as sections 3 and 6 allow (D-05)", () => {
@@ -360,8 +368,18 @@ describe("the privacy page's facts are the app's", () => {
     expect(lineOpening(privacy, "- **Email:**")).toContain("unsubscribe from news and offers with the link in any of them");
   });
 
-  it("the promise of no marketing email without opting in is gone (D-05)", () => {
-    expect(linesOf(privacy).filter((line) => /marketing|opt(?:s|ed)?[ -]in/i.test(line)).length).toBe(0);
+  it("news and offers go only to a shaper who said yes, and the answer can be taken back in the app or by email (Phase 32, D-12)", () => {
+    const why = lineOpening(privacy, "- To send you news and offers");
+    expect(why).toContain("only if you said yes when we asked");
+    expect(why).toContain(`in App Default Settings or by emailing ${CONTACT_ADDRESS}.`);
+    expect(lineOpening(privacy, "- **Email:**")).toContain("or change your answer in App Default Settings");
+    expect(privacy).not.toContain("where the law requires it");
+  });
+
+  it("the page says what is kept of a shaper's answers, and that it goes with the account (Phase 32, D-11, D-12)", () => {
+    const told = lineOpening(privacy, "**What you told us.**");
+    for (const kept of ["the plan you chose and the day", "your answer about email, the day you gave it", "the words you were shown"]) expect(told).toContain(kept);
+    expect(told.endsWith("All of it is deleted with your account.")).toBe(true);
   });
 });
 
