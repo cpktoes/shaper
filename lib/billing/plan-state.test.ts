@@ -9,6 +9,7 @@ import {
   NO_PAID_FACTS,
   governingSubscription,
   hasLivePlan,
+  hasNoPaidBill,
   isLiveStatus,
   countedPlans,
   liveCount,
@@ -736,15 +737,44 @@ describe("a plan an early user bought in their free month opens before its first
     });
   });
 
-  describe("the rule has one caller", () => {
+  describe("the latest bill of a plan: paid, or not", () => {
+    it("no bill at all, and a bill that is not paid, are not paid", () => {
+      expect(hasNoPaidBill(bought())).toBe(true);
+      for (const status of ["open", "draft", "void", "uncollectible", null]) expect(hasNoPaidBill(bought("low", "month", { latest_invoice: { status, created: T0 } })), String(status)).toBe(true);
+    });
+
+    it("a paid bill is paid, and a bill named only by its id is taken for paid: nothing is ended on a guess", () => {
+      expect(hasNoPaidBill(bought("low", "month", { latest_invoice: paid(T0) }))).toBe(false);
+      expect(hasNoPaidBill(bought("low", "month", { latest_invoice: "in_made_up" }))).toBe(false);
+    });
+  });
+
+  describe("the rule reads a plan cut down to what it needs", () => {
+    it("a plan as moving up reads one, carrying its first payment's moment and its price's figure, is judged the same", () => {
+      const whole = bought("low", "year");
+      const cut = { status: whole.status, billing_cycle_anchor: whole.billing_cycle_anchor, items: { data: whole.items.data.map((item) => ({ price: item.price })) } };
+      expect(opensBeforeFirstCharge(cut, CONTEXT)).toBe(true);
+      expect(opensBeforeFirstCharge({ ...cut, billing_cycle_anchor: undefined }, CONTEXT)).toBe(false);
+      expect(opensBeforeFirstCharge({ ...cut, items: { data: cut.items.data.map((item) => ({ price: { ...item.price, unit_amount: undefined } })) } }, CONTEXT)).toBe(false);
+    });
+  });
+
+  describe("the rule has four callers, each in its own file", () => {
     const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
     const RULE = "opensBeforeFirstCharge";
     const HOME = "lib/billing/plan-state.ts";
     /**
-     * Files besides the rule's own that may name it. None today. Plan 30-12 (an unpaid lower plan that buys the top
-     * one) adds its own file here, with the reason, if it has to ask the same question.
+     * The files besides the rule's own that name it, and the one function in each that calls it (plan 30-12): the
+     * three doors that must each know a plan bought in the free month and not yet charged when they see one.
      */
-    const ALSO_NAMED_IN: readonly string[] = [];
+    const ALSO_NAMED_IN: Readonly<Record<string, string>> = {
+      // The checkout's look at the one live plan: is it the lower plan, waiting, that the top plan may take the place of?
+      "lib/billing/checkout.ts": "async function waitingLowerPlanAlone(",
+      // The read's ending of the plan that gives way, once the top plan is bought.
+      "lib/billing/sync.ts": "function planThatGivesWay(",
+      // The move up's standing: a plan not yet charged never moves up through Stripe's page.
+      "lib/billing/move-up.ts": "export function moveUpStanding(",
+    };
 
     /** A file's code with its comments taken out, so a sentence about the rule is never taken for a call. */
     const codeOf = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
@@ -757,20 +787,30 @@ describe("a plan an early user bought in their free month opens before its first
       });
     }
 
-    /** What is wrong with where the rule is named: a file that may not name it, or its own file calling it more than once. */
+    /**
+     * What is wrong with where the rule is named: a file that may not name it, or a file naming it more often than its
+     * one call needs. Its own file names it twice (where it is written, and the one call); each other file names it
+     * twice too (where it is brought in, and the one call).
+     */
     function complaints(files: ReadonlyMap<string, string>): string[] {
       const found: string[] = [];
       for (const [file, source] of files) {
         const named = codeOf(source).match(new RegExp(`\\b${RULE}\\b`, "g"))?.length ?? 0;
         if (named === 0) continue;
-        if (file === HOME) {
-          // Its own file names it twice: where it is written, and the one call.
+        if (file === HOME || file in ALSO_NAMED_IN) {
           if (named !== 2) found.push(`${file} names ${RULE} ${named} times`);
-        } else if (!ALSO_NAMED_IN.includes(file)) {
+        } else {
           found.push(`${file} names ${RULE}`);
         }
       }
       return found;
+    }
+
+    /** One function of a file, from the line it starts on to the closing brace at the start of a line. */
+    function bodyOf(code: string, start: string): string {
+      const from = code.indexOf(start);
+      if (from < 0) throw new Error(`no ${start} in the file`);
+      return code.slice(from, code.indexOf("\n}\n", from));
     }
 
     const FILES = new Map(["lib", "app", "components"].flatMap((dir) => sourceFiles(dir)).map((file) => [file.split(sep).join("/"), readFileSync(join(REPO_ROOT, file), "utf8")] as const));
@@ -783,21 +823,26 @@ describe("a plan an early user bought in their free month opens before its first
       expect(relative(REPO_ROOT, join(REPO_ROOT, HOME)).split(sep).join("/")).toBe(HOME);
     });
 
-    it("it is called from paidFactsFrom and from nowhere else under lib/, app/ and components/", () => {
+    it("it is called from paidFactsFrom, the checkout's look at the one live plan, the read's ending of the plan that gives way and the move up's standing, and from nowhere else under lib/, app/ and components/", () => {
       expect(complaints(FILES)).toEqual([]);
       const home = codeOf(FILES.get(HOME)!);
       expect(home).toContain(`export function ${RULE}(`);
-      const caller = home.slice(home.indexOf("export function paidFactsFrom("));
-      expect(caller.match(new RegExp(`\\b${RULE}\\(`, "g"))).toHaveLength(1);
+      expect(bodyOf(home, "export function paidFactsFrom(").match(new RegExp(`\\b${RULE}\\(`, "g"))).toHaveLength(1);
+      expect(Object.keys(ALSO_NAMED_IN).sort()).toEqual(["lib/billing/checkout.ts", "lib/billing/move-up.ts", "lib/billing/sync.ts"]);
+      for (const [file, caller] of Object.entries(ALSO_NAMED_IN)) {
+        expect(bodyOf(codeOf(FILES.get(file)!), caller).match(new RegExp(`\\b${RULE}\\(`, "g")), file).toHaveLength(1);
+      }
     });
 
-    it("a second caller is caught, by its file: another file, and a second call in the rule's own", () => {
-      const elsewhere = new Map(FILES).set("lib/billing/move-up.ts", `${FILES.get("lib/billing/move-up.ts") ?? ""}\nconst open = ${RULE}(plan, context);\n`);
-      expect(complaints(elsewhere)).toEqual([`lib/billing/move-up.ts names ${RULE}`]);
+    it("a fifth caller is caught, by its file: another file, and a second call in a file that has its one", () => {
+      const elsewhere = new Map(FILES).set("lib/billing/portal.ts", `${FILES.get("lib/billing/portal.ts") ?? ""}\nconst open = ${RULE}(plan, context);\n`);
+      expect(complaints(elsewhere)).toEqual([`lib/billing/portal.ts names ${RULE}`]);
       const twice = new Map(FILES).set(HOME, `${FILES.get(HOME)}\nexport const alsoOpen = (plan: never) => ${RULE}(plan, null);\n`);
       expect(complaints(twice)).toEqual([`${HOME} names ${RULE} 3 times`]);
+      const again = new Map(FILES).set("lib/billing/sync.ts", `${FILES.get("lib/billing/sync.ts")}\nconst alsoOpen = ${RULE}(null, null);\n`);
+      expect(complaints(again)).toEqual([`lib/billing/sync.ts names ${RULE} 3 times`]);
       // A sentence about the rule in a comment is not a call.
-      const said = new Map(FILES).set("lib/billing/sync.ts", `${FILES.get("lib/billing/sync.ts")}\n// ${RULE} decides this, in plan-state.ts.\n/** See ${RULE}. */\n`);
+      const said = new Map(FILES).set("lib/billing/portal.ts", `${FILES.get("lib/billing/portal.ts")}\n// ${RULE} decides this, in plan-state.ts.\n/** See ${RULE}. */\n`);
       expect(complaints(said)).toEqual([]);
     });
   });

@@ -1138,6 +1138,34 @@ describe("a plan bought in the free month: the two moments an early standing car
     });
   });
 
+  describe("which stored plan that first payment is for (plan 30-12)", () => {
+    const tierOf = (account: AccountRecord, now: Date = TEN_DAYS_IN) => earlyStanding(account, now)?.firstPaymentTier ?? null;
+
+    it.each(["low", "high"] as const)("the %s plan, bought in the free month and not yet charged: that plan, cancelled or not", (paidTier) => {
+      expect(tierOf(bought({ paidTier }))).toBe(paidTier);
+      expect(tierOf(bought({ paidTier, paidStatus: "trialing" }))).toBe(paidTier);
+      expect(tierOf(bought({ paidTier, paidCancelAt: ENDS }))).toBe(paidTier);
+      expect(tierOf(bought({ paidTier }), new Date(ENDS.getTime() - SECOND_MS))).toBe(paidTier);
+    });
+
+    it.each([
+      ["no plan at all", record(), TEN_DAYS_IN],
+      ["a plan that was charged: paid up to a month after the free month's end", bought({ paidTier: "low", paidPeriodEnd: new Date(ENDS.getTime() + 30 * DAY_MS) }), TEN_DAYS_IN],
+      ["a plan whose card failed", bought({ paidTier: "low", paidStatus: "past_due" }), TEN_DAYS_IN],
+      ["a plan that ended", bought({ paidTier: "low", paidStatus: "canceled" }), TEN_DAYS_IN],
+      ["read at the free month's end", bought({ paidTier: "low" }), ENDS],
+      ["a stored tier that is neither plan", bought({ paidTier: "pro" }), TEN_DAYS_IN],
+      ["no stored tier", bought({ paidTier: null }), TEN_DAYS_IN],
+    ] as const)("%s: none", (_name, account, now) => {
+      expect(tierOf(account, now)).toBeNull();
+    });
+
+    it("it is named only beside a first payment's moment: a standing with no such moment does not carry the name at all", () => {
+      expect(Object.keys(earlyStanding(record(), TEN_DAYS_IN)!)).not.toContain("firstPaymentTier");
+      expect(Object.keys(earlyStanding(bought({ paidTier: "low" }), TEN_DAYS_IN)!)).toContain("firstPaymentTier");
+    });
+  });
+
   describe("neither moment decides what an account may open", () => {
     const READER = readFileSync(fileURLToPath(new URL("./reader.ts", import.meta.url)), "utf8");
     /** One function of the reader, from its first line to the closing brace at the start of a line. */
@@ -1149,12 +1177,13 @@ describe("a plan bought in the free month: the two moments an early standing car
 
     it.each(["paidStanding", "entitlementsFor"])("%s names neither", (name) => {
       expect(bodyOf(name).length).toBeGreaterThan(200);
-      expect(bodyOf(name)).not.toMatch(/firstPaymentAt|freeMonthEnds|firstPaymentAhead/);
+      expect(bodyOf(name)).not.toMatch(/firstPaymentAt|freeMonthEnds|firstPaymentAhead|firstPaymentTier/);
     });
 
     it("and the search can find them: the function that works them out names both", () => {
       expect(bodyOf("earlyStanding")).toMatch(/firstPaymentAt/);
       expect(bodyOf("earlyStanding")).toMatch(/freeMonthEnds/);
+      expect(bodyOf("earlyStanding")).toMatch(/firstPaymentTier/);
     });
 
     it.each(["low", "high"] as const)("a %s plan bought in the free month is what the account opens: before the first payment, and for the reader's days of slack after it", (paidTier) => {

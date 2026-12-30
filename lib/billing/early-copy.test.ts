@@ -603,6 +603,55 @@ describe("when the first payment is, by plan: a plan bought in the free month (p
   });
 });
 
+describe("the top plan takes the lower plan's place, when the lower one was bought in the free month and not yet charged (plan 30-12, D-24)", () => {
+  const { low: LOWER, high: TOP } = TIER_NAMES;
+  const FIRST_DAY = "Feb 5, 2027";
+  const LOWER_PLANS = OFFERED_PLANS.filter((plan) => plan.tier === "low");
+  const TOP_PLANS = OFFERED_PLANS.filter((plan) => plan.tier === "high");
+  /** The sentence as the founder's page writes it. */
+  const W6 = `This takes the place of your ${LOWER} plan. Nothing was charged for it.`;
+  const waiting = (plan: OfferedPlan, over: Partial<EarlyAgreementInput> = {}) => input(plan, false, { firstPaymentDay: FIRST_DAY, ...over });
+
+  it("the sentence is built from the lower plan's name, from the tier table", () => {
+    expect(EARLY_COPY.takesPlaceOf(LOWER)).toBe(W6);
+  });
+
+  it.each(TOP_PLANS.map((plan) => [plan.lookupKey, plan] as const))("W6, %s: it goes straight after the line that says the plan opens now, and nothing else moves", (_key, plan) => {
+    const without = earlyAgreementWords(waiting(plan))!;
+    const words = earlyAgreementWords(waiting(plan, { replacesLowerPlan: true }))!;
+    expect(words.lines[1]).toBe(EARLY_COPY.payNothingOpensNow(TOP, FIRST_DAY));
+    expect(words.lines[2]).toBe(W6);
+    expect([...words.lines.slice(0, 2), ...words.lines.slice(3)]).toEqual(without.lines);
+    expect({ ...words, lines: [] }).toEqual({ ...without, lines: [] });
+    // The stored text carries it, and the version is its own.
+    expect(earlyAgreementText(waiting(plan, { replacesLowerPlan: true }))!.split("\n")).toContain(W6);
+    expect(earlyAgreementVersion(waiting(plan, { replacesLowerPlan: true }))).not.toBe(earlyAgreementVersion(waiting(plan)));
+  });
+
+  it.each(LOWER_PLANS.map((plan) => [plan.lookupKey, plan] as const))("%s can't be said to take the lower plan's place: no words are built", (_key, plan) => {
+    expect(earlyAgreementWords(waiting(plan, { replacesLowerPlan: true }))).toBeNull();
+    expect(earlyAgreementText(waiting(plan, { replacesLowerPlan: true }))).toBeNull();
+    expect(earlyAgreementVersion(waiting(plan, { replacesLowerPlan: true }))).toBeNull();
+  });
+
+  it.each(TOP_PLANS.map((plan) => [plan.lookupKey, plan] as const))("%s with no day for a first payment: it is charged today, so nothing was held back to say this of, and no words are built", (_key, plan) => {
+    for (const freeMonth of [true, false]) {
+      expect(earlyAgreementWords(input(plan, freeMonth, { replacesLowerPlan: true }))).toBeNull();
+      expect(earlyAgreementWords(input(plan, freeMonth, { replacesLowerPlan: true, firstPaymentDay: null }))).toBeNull();
+    }
+  });
+
+  it("only exactly true says it: left out, false or anything else, the words are the ones without it", () => {
+    for (const plan of OFFERED_PLANS) {
+      const without = earlyAgreementWords(waiting(plan));
+      expect(earlyAgreementWords(waiting(plan, { replacesLowerPlan: false }))).toEqual(without);
+      expect(earlyAgreementWords(waiting(plan, { replacesLowerPlan: undefined }))).toEqual(without);
+      expect(earlyAgreementWords(waiting(plan, { replacesLowerPlan: "yes" as unknown as boolean }))).toEqual(without);
+      expect(without!.lines).not.toContain(W6);
+    }
+  });
+});
+
 describe("the file a browser loads", () => {
   /** The file's code with its comments taken out, so a sentence in a comment can never trip a rule. */
   const code = readFileSync(join(REPO_ROOT, "lib/billing/early-copy.ts"), "utf8")
