@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PricingView } from "@/components/pricing/pricing-view";
 import { SiteFooter } from "@/components/site-footer";
-import { resolveEarlyUser } from "@/lib/early-user-server";
+import { resolveEarlyUser, resolvePaidPrice } from "@/lib/early-user-server";
 import { resolveEntitlements } from "@/lib/entitlements-server";
 import { NOT_FOUND_COPY } from "@/lib/error-pages/copy";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
@@ -31,9 +31,11 @@ const COLUMN = "mx-auto max-w-[1080px] px-8 max-shell:px-4 [@media(max-height:50
  * not be read just now: a wrong mark would be worse than no mark.
  *
  * An early user (Phase 30: a shaper who had an account before launch day) is also handed their own view: the free
- * month's end while they are on it, and, while half price can still be started, what the paid plans cost them. The
- * server works that out from the account's own record (`lib/early-user-server.ts`), and it is null for everyone else,
- * for whom the page is exactly what it was.
+ * month's end while they are on it, and, while half price can still be started, what the paid plans cost them. A
+ * shaper who pays for a plan sees on its card what it really charges them. The server works both out from the account's
+ * own record (`lib/early-user-server.ts`), and the pricing model turns them into one rule: every price here is what the
+ * server would charge this shaper today. For everyone else both are null and the page is exactly what it was. When what
+ * a shaper pays can't be told just now, the page shows the usual prices and promises no half price.
  */
 export async function generateMetadata(): Promise<Metadata> {
   const { entitlements } = await resolveEntitlements();
@@ -43,7 +45,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function PricingPage() {
   const { entitlements, signedIn, unreadable } = await resolveEntitlements();
   if (!entitlements.live) notFound();
-  const early = await resolveEarlyUser();
+  const [early, paid] = await Promise.all([resolveEarlyUser(), resolvePaidPrice()]);
+  const model = buildPricingModel(undefined, undefined, paid === "unknown" ? undefined : { early, paid });
 
   return (
     <main data-pricing-page className="min-h-0 flex-1 overflow-y-auto bg-surf-ground">
@@ -52,7 +55,7 @@ export default async function PricingPage() {
           {PRICING_COPY.headline}
         </h1>
         <p className="mt-2 max-w-[56ch] text-base text-surf-ink-muted">{PRICING_COPY.lead}</p>
-        <PricingView model={buildPricingModel()} currentTier={signedIn && !unreadable ? entitlements.tier : null} early={early} />
+        <PricingView model={model} currentTier={signedIn && !unreadable ? entitlements.tier : null} />
       </div>
       <div className={`${COLUMN} pb-8 max-shell:pb-6`}>
         <SiteFooter className="mt-0" />

@@ -15,41 +15,62 @@
  * the Your plan page in the app's own window. The line, its word and its window are the account folder's own
  * (`components/account/your-plan-page.tsx`): this file only decides who sees it.
  *
- * An early user's own view (Phase 30) arrives from the server too and is handed on to the two paid cards as it is: the
- * free month's end, and what the paid plans cost that one account. This file reads none of it.
+ * An early user (Phase 30, plan 30-07) reads one sentence above the cards: what is free, and by which day a plan can be
+ * started, or moved up to, at half price. Which sentence, and whether there is one, is the model's. Its days are written in
+ * the shaper's own time zone, which only their browser knows, so its room is there from the first draw and its words are
+ * shown once the page is awake: nothing on the page moves, and no other place's day is ever read.
  */
 
 import { useState } from "react";
 import { ManageYourPlan } from "@/components/account/your-plan-page";
-import { PricingCard } from "@/components/pricing/pricing-card";
+import { PricingCard, useAwake } from "@/components/pricing/pricing-card";
 import { PricingTable } from "@/components/pricing/pricing-table";
 import { useUnits } from "@/components/units-provider";
-import type { EarlyUserView } from "@/lib/entitlements/founding";
+import { lastWholeDayText } from "@/lib/entitlements/founding";
 import type { TierId } from "@/lib/entitlements/tier-table";
 import { formatMark } from "@/lib/geometry/measure-display";
 import { LONG_SHEET_ROLL_WIDTH_MM } from "@/lib/geometry/template";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
-import type { PricingInterval, PricingModel } from "@/lib/pricing/pricing-model";
+import type { PricingEarly, PricingInterval, PricingModel } from "@/lib/pricing/pricing-model";
 import { cn } from "@/lib/utils";
 
 const INTERVALS: readonly PricingInterval[] = ["month", "year"];
 const THREE_ACROSS = "grid grid-cols-3 max-shell:grid-cols-1";
 
+/** The sentence above the cards, with its days as they fall in a time zone: the browser's own when none is given. */
+function earlyWords({ line, freeUntil, halfPriceUntil }: PricingEarly, names: { low: string; high: string }, timeZone?: string): string | null {
+  const by = lastWholeDayText(halfPriceUntil, timeZone);
+  if (line === null || by === null) return null;
+  if (line === "start") return PRICING_COPY.early.aboveStart(by);
+  if (line === "move-up") return PRICING_COPY.early.aboveMoveUp(names.high, by);
+  const through = lastWholeDayText(freeUntil, timeZone);
+  return through === null ? null : PRICING_COPY.early.aboveFreeMonth(names.low, through, by);
+}
+
+/** An early user's sentence above the cards. Unseen, and unheard, until the browser can write its days. */
+function EarlyLine({ early, names }: { early: PricingEarly; names: { low: string; high: string } }) {
+  const awake = useAwake();
+  const words = awake ? earlyWords(early, names) : earlyWords(early, names, "UTC");
+  if (words === null) return null;
+  return (
+    <p data-pricing-early className={cn("mb-[22px] max-w-[72ch] text-base leading-normal font-semibold text-surf-ink", !awake && "invisible")}>
+      {words}
+    </p>
+  );
+}
+
 export function PricingView({
   model,
   currentTier,
-  early,
 }: {
   model: PricingModel;
   /** The signed-in shaper's plan, or null for a visitor and for a shaper whose plan could not be read. */
   currentTier: TierId | null;
-  /** What this shaper is owed as an early user, worked out by the server, or null for everyone else. */
-  early: EarlyUserView | null;
 }) {
   const { system } = useUnits();
   const [billing, setBilling] = useState<PricingInterval>("month");
   const roll = formatMark(LONG_SHEET_ROLL_WIDTH_MM, system);
-  const freeName = model.cards[0].name;
+  const [{ name: freeName }, { name: low }, { name: high }] = model.cards;
   const promises = [
     { ...PRICING_COPY.promises.cancel, key: "cancel" },
     { ...PRICING_COPY.promises.boards, key: "boards" },
@@ -85,9 +106,10 @@ export function PricingView({
         })}
       </div>
 
+      {model.early && <EarlyLine early={model.early} names={{ low, high }} />}
       <ul data-pricing-cards className={cn(THREE_ACROSS, "gap-4")}>
         {model.cards.map((card) => (
-          <PricingCard key={card.tier} card={card} interval={billing} roll={roll} current={card.tier === currentTier} early={early} />
+          <PricingCard key={card.tier} card={card} interval={billing} roll={roll} current={card.tier === currentTier} freeUntil={model.early?.freeUntil ?? null} />
         ))}
       </ul>
       <p data-pricing-tax className="mt-3 text-[13px] text-surf-ink-muted">

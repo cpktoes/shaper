@@ -26,6 +26,12 @@
  * **What it costs.** The answer is remembered for the request, as the plan reader's is, so the root layout and the
  * pricing page asking in the same request ask once. Nothing is asked of Stripe and nothing is written.
  *
+ * **What a paying shaper's own plan charges (plan 30-07).** `resolvePaidPrice` answers the plan, the period and the
+ * cents, and whether that is the early user's price, so the pricing page can show a shaper their own price and can
+ * promise half price on the higher plan only to somebody a move up would really sell it to. It takes nothing: it asks
+ * the session who is looking. Only for a shaper with a paid plan in force does it make one small read, of their own
+ * row. A row that can't be read is answered `unknown`, and the page then promises no half price at all.
+ *
  * **The browser suite.** With no session, only the suite's own stand-in is ever answered
  * (`lib/billing-stand-in-server.ts`: never in a production build), through `standInEarlyStanding`. That builds a
  * pretend record from the launch moment and the paid facts the stand-in's cookie names and asks the reader's own rule,
@@ -49,15 +55,18 @@
  * that). A page's server file, the root layout and the billing actions are its callers.
  */
 
+import { auth } from "@clerk/nextjs/server";
 import { cache } from "react";
 import { billingStandInForRequest } from "@/lib/billing-stand-in-server";
 import { billingStandInFacts, billingStandInLaunch, type BillingStandInChoice } from "@/lib/billing/billing-stand-in";
 import { foundersCents, foundersOfferAt } from "@/lib/billing/founders-guard";
 import type { GrantFacts, PlanFacts } from "@/lib/billing/plan-view";
+import { readPaidPlanFacts } from "@/lib/db/queries";
 import { resolveEntitlements } from "@/lib/entitlements-server";
 import type { EarlyUserView } from "@/lib/entitlements/founding";
-import { earlyStanding, heldForGood, type AccountRecord, type EarlyStanding } from "@/lib/entitlements/reader";
-import { TIER_IDS, type TierId } from "@/lib/entitlements/tier-table";
+import { earlyStanding, heldForGood, paidStanding, type AccountRecord, type EarlyStanding } from "@/lib/entitlements/reader";
+import { TIER_IDS, TIER_PRICE_CENTS, type TierId } from "@/lib/entitlements/tier-table";
+import type { PaidPrice } from "@/lib/pricing/pricing-model";
 
 /** The top tier: the one a pretend shaper must be held on to stand for an account held for good. */
 const TOP_TIER: TierId = TIER_IDS[TIER_IDS.length - 1];
@@ -174,3 +183,51 @@ export async function resolveEarlyUserNow(): Promise<EarlyUserView | null> {
 
 /** What the caller is owed as an early user. Worked out once per request, however many places ask. */
 export const resolveEarlyUser = cache(resolveEarlyUserNow);
+
+/** What a shaper's own plan charges: null for nobody and nothing paid for, `unknown` when it could not be told just now. */
+export type PaidPriceAnswer = PaidPrice | null | "unknown";
+
+/**
+ * One stored plan's price at `now`. Null when no paid plan is in force, by the reader's own rule (`paidStanding`).
+ * `earlyUser` says whether the account is an early user's at all: half price on any other account is only its price.
+ * A row from before the amount was stored has none, and reads as the plan's usual price.
+ */
+function paidPriceOf(row: PlanFacts, earlyUser: boolean, now: Date): PaidPriceAnswer {
+  const standing = paidStanding({ grantTier: null, grantEndsAt: null, ...row }, now);
+  if (standing === null) return null;
+  const { tier } = standing;
+  const interval = row.paidInterval;
+  if (interval !== "month" && interval !== "year") return "unknown";
+  const cents = row.paidAmountCents ?? TIER_PRICE_CENTS[tier][interval];
+  return { tier, interval, cents, early: earlyUser && cents === foundersCents(tier, interval) };
+}
+
+/** Works out this request's answer. `resolvePaidPrice` below is the same thing remembered for the request. */
+export async function resolvePaidPriceNow(): Promise<PaidPriceAnswer> {
+  const { unreadable, entitlements, early, heldForGood: held } = await resolveEntitlements();
+  if (!entitlements.live || unreadable) return null;
+  const now = new Date();
+
+  const { userId } = await auth();
+  if (userId === null) {
+    const choice = await billingStandInForRequest();
+    if (choice === null || standInHeldForGood(choice, entitlements.tier, now)) return null;
+    const facts = standInPlanFacts(choice, entitlements.tier, now);
+    return paidPriceOf(facts.row, facts.early !== null, now);
+  }
+
+  // Nothing is paid for: held for good, on the free plan, or in the free month. No row is read for any of them.
+  if (held === true || entitlements.tier === "free" || (early ?? null)?.freeUntil) return null;
+  let row: PlanFacts | null;
+  try {
+    row = await readPaidPlanFacts(userId);
+  } catch {
+    // The error itself can carry the account's id, so it is not written down.
+    console.error("The pricing page could not read what a shaper's own plan charges.");
+    return "unknown";
+  }
+  return row === null ? null : paidPriceOf(row, (early ?? null) !== null, now);
+}
+
+/** What the caller's own paid plan charges. Worked out once per request, however many places ask. */
+export const resolvePaidPrice = cache(resolvePaidPriceNow);

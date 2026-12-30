@@ -306,3 +306,35 @@ export async function readAccountEntitlement(clerkId: string): Promise<{
     foundingLaunchAt: row.foundingLaunchAt,
   };
 }
+
+/**
+ * What an account's own paid plan is and what it really charges (Phase 30, plan 30-07): its tier text, whether it bills
+ * by the month or the year, Stripe's word for its state, its dates, and the amount in cents. `null` when the account has
+ * no row. One `select` of seven columns, scoped to the account, nothing written. Asked only by the pricing page, and only
+ * for a shaper whose plan is paid for, so the card of their own plan can show the price they pay
+ * (`resolvePaidPrice` in `lib/early-user-server.ts`). A database error is left to propagate.
+ */
+export async function readPaidPlanFacts(clerkId: string): Promise<{
+  paidTier: string | null;
+  paidInterval: string | null;
+  paidStatus: string | null;
+  paidPeriodEnd: Date | null;
+  paidCancelAt: Date | null;
+  pastDueSince: Date | null;
+  paidAmountCents: number | null;
+} | null> {
+  const [row] = await db
+    .select({
+      paidTier: accountEntitlements.paidTier,
+      paidInterval: accountEntitlements.paidInterval,
+      paidStatus: accountEntitlements.paidStatus,
+      paidPeriodEnd: accountEntitlements.paidPeriodEnd,
+      paidCancelAt: accountEntitlements.paidCancelAt,
+      pastDueSince: accountEntitlements.pastDueSince,
+      paidAmountCents: accountEntitlements.paidAmountCents,
+    })
+    .from(accountEntitlements)
+    .where(eq(accountEntitlements.clerkUserId, clerkId))
+    .limit(1);
+  return row ?? null;
+}
