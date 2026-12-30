@@ -36,6 +36,8 @@ const WRITTEN_DAY = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*
 const asWritten = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** The marks of everything that chooses a plan, starts paying or opens a shaper's own plan. */
 const BUYING = "[data-pricing-choose], [data-pricing-start-paying], [data-agreement], [data-manage-your-plan]";
+/** Everything a mouse, a finger or a keyboard can press. */
+const PRESSABLE = "a, button, input, select, textarea, summary, label, [role='button'], [role='link'], [role='checkbox'], [role='switch'], [tabindex]:not([tabindex='-1']), [contenteditable]";
 /** The three lines this plan adds. */
 const ADDED = "[data-pricing-notice], [data-pricing-offer], [data-pricing-starts]";
 
@@ -393,7 +395,80 @@ test.describe("the pricing page to be read before plans start (plan 31-05)", () 
     }
   });
 
-  test("vo9. the pictures: the page to be read with the day ahead and with the day past, on a computer and a phone", async ({ page }, testInfo) => {
+  /**
+   * Presses everything on the page to be read that could be pressed, and a few things that could not. Nothing opens a
+   * window, nothing chooses a plan, and the one press that leads anywhere is Start Designing, to the home page.
+   */
+  async function expectNoPressBuys(page: Page, who: string) {
+    const pricing = await openPricing(page);
+    await expectLines(page, LAUNCH_DAY_AHEAD);
+    await expectNothingToBuy(page);
+    const stayedPut = async (after: string) => {
+      await expect(page.getByRole("dialog"), `${who}: ${after}`).toHaveCount(0);
+      await expect(page.locator(BUYING), `${who}: ${after}`).toHaveCount(0);
+      await expect(pricing.locator("[data-pricing-line]"), `${who}: ${after}`).toHaveCount(0);
+      await expect(page, `${who}: ${after}`).toHaveURL((url) => url.pathname === PRICING_ROUTE);
+    };
+
+    // Everything in the cards' area that a mouse, a finger or a keyboard can press: one link, the free plan's way in.
+    const pressable = pricing.locator("[data-pricing-cards]").locator(PRESSABLE);
+    await expect(pressable, who).toHaveCount(1);
+    expect(await pressable.evaluateAll((found) => found.map((el) => [el.tagName, el.getAttribute("href"), el.hasAttribute("data-pricing-start")]))).toEqual([["A", "/", true]]);
+
+    // A press where a button will be, and on each paid card's name, price and the card itself, does nothing at all.
+    for (const tier of PAID) {
+      for (const part of ["[data-pricing-starts]", "[data-pricing-name]", "[data-pricing-price]"]) {
+        await card(page, tier).locator(part).click();
+        await stayedPut(`a press on the ${tier} card's ${part}`);
+      }
+      await card(page, tier).locator("[data-pricing-starts]").dblclick();
+      await stayedPut(`two presses on the ${tier} card's start line`);
+    }
+    // Nor do the two lines above the cards.
+    for (const line of ["[data-pricing-notice]", "[data-pricing-offer]"]) {
+      await pricing.locator(line).click();
+      await stayedPut(`a press on ${line}`);
+    }
+    // By the keyboard: Enter and Space on the start line's own place reach nothing either.
+    await card(page, "low").locator("[data-pricing-starts]").click();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    await stayedPut("Enter and Space after a press on the start line");
+
+    // The one thing that can be pressed leads to the home page, and opens no window on the way.
+    await pressable.scrollIntoViewIfNeeded();
+    await expect(async () => {
+      if (new URL(page.url()).pathname !== "/") await pressable.click({ timeout: 5_000 });
+      await expect(page).toHaveURL((url) => url.pathname === "/", { timeout: 15_000 });
+    }).toPass(SERVER);
+    await expect(page.locator("[data-pricing-page]"), who).toHaveCount(0);
+    await expect(page.locator("[data-agreement]"), who).toHaveCount(0);
+  }
+
+  test("vo10. a visitor can press everything on the page to be read and buy nothing: plans off, and at interim", async ({ page }) => {
+    for (const view of [null, "live-interim"] as const) {
+      await page.context().clearCookies();
+      if (view) await tierView(page, view);
+      await launchDay(page, LAUNCH_DAY_AHEAD);
+      await expectNoPressBuys(page, view ? "a visitor at interim" : "a visitor with plans off");
+    }
+  });
+
+  test("vo11. the suite's signed-in shaper can press everything on the page to be read and buy nothing: plans off, and at interim", async ({ page }) => {
+    for (const view of [null, "live-interim"] as const) {
+      await page.context().clearCookies();
+      if (view) await tierView(page, view);
+      await launchDay(page, LAUNCH_DAY_AHEAD);
+      await brandStandIn(page, "wide");
+      await expectNoPressBuys(page, view ? "a signed-in shaper at interim" : "a signed-in shaper with plans off");
+    }
+    // And that browser was counted as signed in: with plans on, the same stand-in is marked on its own plan.
+    await tierView(page, "high");
+    await openPricing(page);
+    await expect(card(page, "high").locator("[data-pricing-your-plan]")).toHaveText(PRICING_COPY.yourPlan);
+  });
+
+  test("vo12. the pictures: the page to be read with the day ahead and with the day past, on a computer and a phone", async ({ page }, testInfo) => {
     const dir = process.env.PRICING_PICTURES_DIR;
     test.skip(!dir, "taken only when a folder is named");
     const name = testInfo.project.name;
