@@ -172,6 +172,8 @@ async function openFirstPlan(page: Page, tier: PaidTierId, interval: PlanInterva
   await planButton(page, tier).click();
   await expect(agreement(page)).toBeVisible(SERVER);
   await expect(agreement(page)).toHaveAttribute("data-agreement", offeredLookupKey(tier, interval));
+  // The seller's lines come a moment after the window, and the box waits for them.
+  await expect(agreement(page).locator("[data-agreement-seller]")).toBeVisible(SERVER);
   await settled(agreement(page));
 }
 
@@ -180,6 +182,8 @@ async function openMoveUp(page: Page): Promise<void> {
   await planButton(page, HIGH).click();
   await expect(agreement(page)).toBeVisible(SERVER);
   await expect(agreement(page)).toHaveAttribute("data-agreement", MOVE_UP);
+  // The seller's lines come a moment after the window, and the box waits for them.
+  await expect(agreement(page).locator("[data-agreement-seller]")).toBeVisible(SERVER);
   await settled(agreement(page));
 }
 

@@ -591,6 +591,8 @@ test.describe("buying a plan (plan 29-11)", () => {
 
     // A keyboard's first stop is still the box to tick.
     if (!onPhone()) {
+      // The box waits for the seller's lines, which come a moment after the window.
+      await expect(tick(page)).toBeEnabled();
       await page.keyboard.press("Tab");
       await expect(tick(page)).toBeFocused();
     }
