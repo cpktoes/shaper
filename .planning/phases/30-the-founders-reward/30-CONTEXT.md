@@ -81,6 +81,7 @@ AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
   The same evening: no sentence may read as a refund of more than was paid, and every sentence a shaper reads is "simple direct and short". The delete-account
   box says only "Ask within 14 days of your first payment for a full refund." What the law adds is said in the Terms, not on the screens.
 - **D-24: A plan bought during the free month starts, and is first charged, on the day the free month ends.** This overturns D-11.
+  **Its EPIC half was overturned by the founder on 2026-12-30 (32-CONTEXT D-14): EPIC is paid for the day it is bought, and opens then. GOOD stays as below.**
   The founder, 2026-12-29: "these say "free month ends today" I want the paid subscription to start the day the free month ends, even if they
   pay for a plan early." The card is taken at the purchase and nothing is charged that day; nobody loses a free day. A GOOD plan
   bought early changes nothing until that day: the account is on free GOOD already. **EPIC opens right away** (the founder, 2026-12-29: "epic right

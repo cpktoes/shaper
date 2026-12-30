@@ -41,10 +41,15 @@ new pages go up, the email goes out, and plans are switched on for every shaper 
   can't be saved lets the shaper through; choosing a paid plan goes on to the payment window that is already built; the site owner and anyone who
   already has a paid plan are not asked.
 - **D-12: The same window asks to email them** ("contacted by email, newsletter, or other marketing emails"). He asked for the box to be ticked already.
-  **Orchestrator's default, his ruling pending: it starts unticked,** because a ticked-already box isn't consent in the EU, the UK or Canada, where we sell, and
+  **It starts unticked** (his word, 2026-12-30: "Unticked is fine"), because a ticked-already box isn't consent in the EU, the UK or Canada, where we sell, and
   Resend wants people who "clearly and specifically agreed". The yes is kept with its day and the words that were shown, it can be taken back in
   App Default Settings, and the privacy page says so.
 - **D-13: Both sittings are Thursday, December 31, about 12:40 PM and 5:15 PM Pacific** (2026-12-30: "yes to both").
+- **D-14: The EPIC plan is paid for when it is bought, in the free month too** (2026-12-30: "it opens right away at half price but requires a first payment to
+  activate it. The plan start date is the date payment goes through"). This takes the place of the EPIC half of 30-CONTEXT D-24. EPIC opens when the first
+  payment goes through, and its month or year counts from that day; a payment that fails opens nothing. The GOOD plan stays as D-24 has it: bought in the
+  free month, it is first charged the day the free month ends. Someone who bought GOOD in the free month and then moves up pays for EPIC that day, and the
+  GOOD plan ends with nothing charged for it. Every word that says otherwise changes: the windows, the pricing page, Your plan, the notes, the terms, the FAQ.
 </decisions>
 
 <canonical_refs>
