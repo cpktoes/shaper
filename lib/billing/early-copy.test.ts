@@ -101,6 +101,7 @@ describe("the lower plan by the month, for an early user in the free month", () 
         "Renews every month until you cancel. Cancel any time in Your plan.",
         "Full refund within 14 days of your first payment. Email support@shaperassistant.com.",
         `Our Terms of Service, dated ${TERMS_DAY}, apply.`,
+        "Email support@shaperassistant.com for a copy of this and our refund policy.",
         "I agree that my plan renews until I cancel, and I ask for it to start now.",
       ].join("\n"),
     );
@@ -123,6 +124,7 @@ describe("the lower plan by the month, for an early user in the free month", () 
         "Renews every year until you cancel. Cancel any time in Your plan.",
         "Full refund within 14 days of your first payment. Email support@shaperassistant.com.",
         `Our Terms of Service, dated ${TERMS_DAY}, apply.`,
+        "Email support@shaperassistant.com for a copy of this and our refund policy.",
         "I agree that my plan renews until I cancel, and I ask for it to start now.",
       ].join("\n"),
     );
@@ -134,7 +136,8 @@ describe("the lower plan by the month, for an early user in the free month", () 
     const WORDS_BEFORE = 169;
     const count = (text: string) => text.split(/\s+/).filter((word) => word !== "").length;
     const now = count(earlyAgreementText(input(LOW_MONTH, true))!);
-    expect(now).toBe(82);
+    // Eleven of them are the line on getting a copy by email, stored with a yes since D-25.
+    expect(now).toBe(93);
     expect(now).toBeLessThanOrEqual(WORDS_BEFORE * 0.6);
     // Every plan's free-month window is the same length: only a price and "month" or "year" differ.
     for (const plan of OFFERED_PLANS) expect(count(earlyAgreementText(input(plan, true))!), plan.lookupKey).toBe(now);
@@ -243,10 +246,10 @@ describe("words that can't be said truthfully are not said", () => {
 });
 
 describe("the version is the proof of which words were shown (D-15, T-30-06)", () => {
-  it("the stored text is the title, each line, the terms line and the box's label, a line each, and the version is that text's own mark", () => {
+  it("the stored text is the title, each line, the terms line, how to get a copy by email and the box's label, a line each, and the version is that text's own mark", () => {
     for (const said of ALL) {
       const words = earlyAgreementWords(said)!;
-      expect(earlyAgreementText(said)).toBe([words.title, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, words.tick].join("\n"));
+      expect(earlyAgreementText(said)).toBe([words.title, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, "Email support@shaperassistant.com for a copy of this and our refund policy.", words.tick].join("\n"));
       expect(earlyAgreementText(said)).toBe(agreementTextOf(words));
       expect(earlyAgreementVersion(said)).toBe(wordsMark(earlyAgreementText(said)!));
       expect(earlyAgreementVersion(said)).toMatch(/^[0-9a-f]{16}$/);
@@ -360,7 +363,7 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
       "Full refund within 14 days of your first payment. Email support@shaperassistant.com.",
     ]);
     expect(earlyMoveUpText(half(interval))).toBe(
-      [`Move up to the ${name} plan`, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, `I agree that my ${name} plan renews until I cancel, and I ask for it to start now.`].join("\n"),
+      [`Move up to the ${name} plan`, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, "Email support@shaperassistant.com for a copy of this and our refund policy.", `I agree that my ${name} plan renews until I cancel, and I ask for it to start now.`].join("\n"),
     );
     // The renewal line is the normal move's own, handed the half price; every other line, the title, the box and both
     // buttons are the normal move's own, with the one early sentence added straight after the price.
@@ -384,7 +387,7 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
       "Full refund within 14 days of your first payment. Email support@shaperassistant.com.",
     ]);
     expect(earlyMoveUpText(late(interval))).toBe(
-      [`Move up to the ${name} plan`, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, `I agree that my ${name} plan renews until I cancel, and I ask for it to start now.`].join("\n"),
+      [`Move up to the ${name} plan`, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, "Email support@shaperassistant.com for a copy of this and our refund policy.", `I agree that my ${name} plan renews until I cancel, and I ask for it to start now.`].join("\n"),
     );
     expect(words.lines).toEqual([normal.lines[0], EARLY_COPY.halfPriceEnded(LAST_DAY), ...normal.lines.slice(1)]);
     expect({ title: words.title, tick: words.tick, go: words.go, cancel: words.cancel }).toEqual({ title: normal.title, tick: normal.tick, go: normal.go, cancel: normal.cancel });
@@ -432,10 +435,10 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
     }
   });
 
-  it("the stored text is the title, each line, the terms line and the box's label, a line each, and the version is that text's own mark", () => {
+  it("the stored text is the title, each line, the terms line, how to get a copy by email and the box's label, a line each, and the version is that text's own mark", () => {
     for (const said of [...INTERVALS.map((interval) => half(interval)), ...INTERVALS.map((interval) => late(interval))]) {
       const words = earlyMoveUpWords(said)!;
-      expect(earlyMoveUpText(said)).toBe([words.title, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, words.tick].join("\n"));
+      expect(earlyMoveUpText(said)).toBe([words.title, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, "Email support@shaperassistant.com for a copy of this and our refund policy.", words.tick].join("\n"));
       expect(earlyMoveUpText(said)).toBe(agreementTextOf(words));
       expect(earlyMoveUpVersion(said)).toBe(wordsMark(earlyMoveUpText(said)!));
     }

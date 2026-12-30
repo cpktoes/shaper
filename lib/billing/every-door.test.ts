@@ -971,6 +971,8 @@ describe("anything a browser can send (D-03, T-30-25, T-30-27)", () => {
 
 describe("the Terms of Service are named by their date at every door, and with no date nothing is sold (Phase 30, D-17, D-18)", () => {
   const TERMS_LINE = `Our Terms of Service, dated ${TERMS_DAY}, apply.`;
+  /** Under the Terms line in every stored yes since D-25: how to get a copy by email. */
+  const COPY_LINE = "Email support@shaperassistant.com for a copy of this and our refund policy.";
   /** Each account that can move up from the lower plan, with the price list its plan is on. */
   const MOVERS = INTERVALS.flatMap((interval) => ([[STRANGER, "normal"], [INSIDE, "founders"], [LATE, "founders"]] as const).map(([who, set]) => [who.says, interval, who, set] as const));
 
@@ -982,7 +984,8 @@ describe("the Terms of Service are named by their date at every door, and with n
     const bought = await buys(at, plan);
     expect(bought.answer.kind).toBe("go");
     const lines = bought.words!.split("\n");
-    expect(lines.at(-2)).toBe(TERMS_LINE);
+    expect(lines.at(-3)).toBe(TERMS_LINE);
+    expect(lines.at(-2)).toBe(COPY_LINE);
     expect([FREE_MONTH, GIFT_ENDED_FREE_MONTH].includes(who)).toBe(day !== null);
     const startsLater = day !== null && plan.tier !== TOP_TIER;
     expect(lines.at(-1)).toBe(startsLater ? EARLY_COPY.startOnDay(day) : "I agree that my plan renews until I cancel, and I ask for it to start now.");
@@ -994,7 +997,8 @@ describe("the Terms of Service are named by their date at every door, and with n
     const moved = await movesUp(at);
     expect(moved.answer.kind).toBe("go");
     const lines = moved.words!.split("\n");
-    expect(lines.at(-2)).toBe(TERMS_LINE);
+    expect(lines.at(-3)).toBe(TERMS_LINE);
+    expect(lines.at(-2)).toBe(COPY_LINE);
     expect(lines.at(-1)).toBe(`I agree that my ${TIER_NAMES.high} plan renews until I cancel, and I ask for it to start now.`);
   });
 

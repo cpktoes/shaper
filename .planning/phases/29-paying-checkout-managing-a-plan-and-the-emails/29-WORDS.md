@@ -88,6 +88,7 @@ You will not find these, and nothing is missing. You put them off on 2026-12-27.
 | EPIC by the year: that it renews, and where to cancel | a signed-in shaper with no paid plan, pressing Choose | Renews every year until you cancel. Cancel any time in Your plan. |  |
 | The refund | a signed-in shaper with no paid plan, pressing Choose | Full refund within 14 days of your first payment. Email support@shaperassistant.com. | the same in all four windows |
 | The Terms of Service, by their date | a signed-in shaper with no paid plan, pressing Choose | Our Terms of Service, dated October 6, 2026, apply. | the same in all four windows; the date is read from the Terms page itself; the words Terms of Service are a link that opens the Terms in a new tab |
+| How to get a copy by email (added in Phase 30) | a signed-in shaper with no paid plan, pressing Choose | Email support@shaperassistant.com for a copy of this and our refund policy. | the same in all four windows; stored with every yes |
 | Beside the box to tick | a signed-in shaper with no paid plan, pressing Choose | I agree that my plan renews until I cancel, and I ask for it to start now. | the same in all four windows |
 | The button on to Stripe's page, dimmed until the box is ticked | a signed-in shaper with no paid plan, pressing Choose | Continue to Payment | the same in all four windows |
 | The button that closes the window | a signed-in shaper with no paid plan, pressing Choose | Cancel | the same in all four windows |
@@ -102,6 +103,7 @@ You will not find these, and nothing is missing. You put them off on 2026-12-27.
 | The renewal day, the price from that day, renewing and where to cancel, by the year | a shaper paying for GOOD by the year, pressing Choose on EPIC | From Jan 28, 2027 it is $120 a year, plus tax where it applies. Renews every year until you cancel. Cancel any time in Your plan. |  |
 | The refund | a shaper paying for GOOD, pressing Choose on EPIC | Full refund within 14 days of your first payment. Email support@shaperassistant.com. | the first window's own sentence, and your ruling: one rule, from the first payment |
 | The Terms of Service, by their date | a shaper paying for GOOD, pressing Choose on EPIC | Our Terms of Service, dated October 6, 2026, apply. | the date is read from the Terms page itself; the words Terms of Service are a link that opens the Terms in a new tab |
+| How to get a copy by email (added in Phase 30) | a shaper paying for GOOD, pressing Choose on EPIC | Email support@shaperassistant.com for a copy of this and our refund policy. | the first window's own sentence; stored with every yes |
 | Beside the box to tick | a shaper paying for GOOD, pressing Choose on EPIC | I agree that my EPIC plan renews until I cancel, and I ask for it to start now. |  |
 | The button on to Stripe's page, dimmed until the box is ticked | a shaper paying for GOOD, pressing Choose on EPIC | Continue to Payment |  |
 | The button that closes the window | a shaper paying for GOOD, pressing Choose on EPIC | Cancel |  |

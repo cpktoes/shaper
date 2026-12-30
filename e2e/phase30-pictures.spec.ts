@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { BillingStandInChoice } from "../lib/billing/billing-stand-in";
-import { HOME_PATH } from "../lib/billing/return-path";
+import { billingStandInLastHoursLaunch, billingStandInLastHoursNext, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
+import { HOME_PATH, PLAN_MARK, PLAN_MARK_WELCOME } from "../lib/billing/return-path";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
 import { THEME_STORAGE_KEY } from "../lib/theme";
 import { billingStandIn, builtOnce, noLiveReload, openYourPlan, yourPlan } from "./helpers/billing";
@@ -15,6 +15,12 @@ import { screenHref } from "./helpers/screens";
  * Your plan in every early state and as the site owner sees them, and the strip above the rack and above a drawing. A
  * computer, an iPhone and an Android phone, each phone upright and on its side, in a light theme and a dark one. The
  * agreement window's own pictures are plan 30-06's.
+ *
+ * Plan 30-13 (D-24) adds every state a plan bought in the free month leads to: the lower plan and the higher plan
+ * bought and not yet charged, the lower plan cancelled before its first payment, the free month's last two hours, and
+ * the three notes on the way back from Stripe's page. The last two hours can't be played at an hour no free month
+ * ends within two hours of (a few days a year): its pictures are left out then, and the report says when they can be
+ * taken.
  *
  * It only takes pictures. It holds nothing about how a screen looks or what it says: `pricing-early.spec.ts`,
  * `your-plan-early.spec.ts` and `early-user-strip.spec.ts` do that. It waits for each screen to be there and still, and
@@ -33,6 +39,23 @@ const RAILS = screenHref("RAILS");
 const THEMES = ["daylight", "slate"] as const;
 type Theme = (typeof THEMES)[number];
 
+/** The name of the one state that can't be played at every hour: see `leftOut`. */
+const LAST_HOURS = "free-month-last-two-hours";
+
+/**
+ * True for a state whose picture can't be taken right now, with why and when it can written into the report: the free
+ * month's last two hours, at an hour no free month ends within two hours of. Nothing else is ever left out.
+ */
+function leftOut(name: string): boolean {
+  const now = new Date();
+  if (name !== LAST_HOURS || billingStandInLastHoursLaunch(now) !== null) return false;
+  test.info().annotations.push({
+    type: "picture left out",
+    description: `${LAST_HOURS}: no free month ends within two hours of ${now.toISOString()}. It can next be taken from ${billingStandInLastHoursNext(now).toISOString()}.`,
+  });
+  return true;
+}
+
 /** Every state an early user can be in, and the site owner's own account, held on the higher plan for good. */
 const STATES: readonly { name: string; play: (page: Page) => Promise<void> }[] = [
   ...(
@@ -43,6 +66,11 @@ const STATES: readonly { name: string; play: (page: Page) => Promise<void> }[] =
       ["paying-half-price", "early-good-month"],
       ["paying-half-price-after-60-days", "early-good-late"],
       ["after-60-days", "early-after-60"],
+      // Plan 30-13 (D-24): a plan bought in the free month, and the free month's last two hours.
+      ["bought-lower-plan-not-yet-charged", "early-waiting-good"],
+      ["bought-higher-plan-not-yet-charged", "early-waiting-epic"],
+      ["cancelled-before-first-payment", "early-waiting-cancelled"],
+      [LAST_HOURS, "early-last-hours"],
     ] as const satisfies readonly (readonly [string, EarlyChoice])[]
   ).map(([name, choice]) => ({ name, play: (page: Page) => asEarlyUser(page, choice) })),
   {
@@ -110,6 +138,7 @@ test.describe("pictures of every early user's screen of Phase 30 (plan 30-07)", 
       await wear(page, theme);
       const all = screens(page);
       for (const { name, play } of STATES) {
+        if (leftOut(name)) continue;
         await play(page);
         for (const screen of all) {
           await page.setViewportSize(screen.size);
@@ -138,12 +167,33 @@ test.describe("pictures of every early user's screen of Phase 30 (plan 30-07)", 
       await wear(page, theme);
       const all = screens(page);
       for (const { name, play } of STATES) {
+        if (leftOut(name)) continue;
         await play(page);
         for (const screen of all) {
           await page.setViewportSize(screen.size);
           await openYourPlan(page);
           await still(yourPlan(page));
           await picture(page, `your-plan-${name}-${screen.name}-${theme}`);
+        }
+        await page.setViewportSize(all[0].size);
+      }
+    });
+
+    test(`the note on the way back from Stripe's page, for a plan bought in the free month and while Stripe has not answered, ${theme}`, async ({ page }) => {
+      await builtOnce(page, HOME_PATH);
+      await wear(page, theme);
+      const all = screens(page);
+      for (const [name, choice] of [
+        ["note-lower-plan-starts-on-the-day", "early-waiting-good"],
+        ["note-higher-plan-open-now", "early-waiting-epic"],
+        ["note-still-checking", "early-last-week"],
+      ] as const satisfies readonly (readonly [string, EarlyChoice])[]) {
+        await asEarlyUser(page, choice);
+        for (const screen of all) {
+          await page.setViewportSize(screen.size);
+          await page.goto(`${HOME_PATH}?${PLAN_MARK}=${PLAN_MARK_WELCOME}`);
+          await still(page.locator("[data-plan-note]"));
+          await picture(page, `${name}-${screen.name}-${theme}`);
         }
         await page.setViewportSize(all[0].size);
       }

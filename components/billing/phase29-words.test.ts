@@ -148,6 +148,7 @@ export function phase29Words(): WordsEntry[] {
   const all = "the same in all four windows";
   add("The refund", choosing, every.lines[2], all);
   add("The Terms of Service, by their date", choosing, termsLineText(every.terms), `${all}; ${TERMS_NOTE}`);
+  add("How to get a copy by email (added in Phase 30)", choosing, every.copyByEmail, `${all}; stored with every yes`);
   add("Beside the box to tick", choosing, every.tick, all);
   add("The button on to Stripe's page, dimmed until the box is ticked", choosing, every.go, all);
   add("The button that closes the window", choosing, every.cancel, all);
@@ -163,6 +164,7 @@ export function phase29Words(): WordsEntry[] {
   add("The renewal day, the price from that day, renewing and where to cancel, by the year", moving("year"), year.lines[1]);
   add("The refund", both, month.lines[2], "the first window's own sentence, and your ruling: one rule, from the first payment");
   add("The Terms of Service, by their date", both, termsLineText(month.terms), TERMS_NOTE);
+  add("How to get a copy by email (added in Phase 30)", both, month.copyByEmail, "the first window's own sentence; stored with every yes");
   add("Beside the box to tick", both, month.tick);
   add("The button on to Stripe's page, dimmed until the box is ticked", both, month.go);
   add("The button that closes the window", both, month.cancel);
@@ -480,7 +482,7 @@ describe("the list leaves nothing out", () => {
     for (const plan of OFFERED_PLANS) {
       const words = agreementWords(plan.lookupKey, TERMS_DAY)!;
       const first = agreementWords(OFFERED_PLANS[0].lookupKey, TERMS_DAY)!;
-      expect([...words.lines.slice(2), termsLineText(words.terms), words.tick, words.go, words.cancel]).toEqual([...first.lines.slice(2), termsLineText(first.terms), first.tick, first.go, first.cancel]);
+      expect([...words.lines.slice(2), termsLineText(words.terms), words.copyByEmail, words.tick, words.go, words.cancel]).toEqual([...first.lines.slice(2), termsLineText(first.terms), first.copyByEmail, first.tick, first.go, first.cancel]);
       expect(said).toContain(words.go);
       expect(said).toContain(words.cancel);
     }
@@ -497,9 +499,12 @@ describe("the list leaves nothing out", () => {
       expect(table.filter((entry) => entry.words === line)).toHaveLength(1);
       expect(table.find((entry) => entry.place === "The Terms of Service, by their date")?.words).toBe(line);
       expect(table.find((entry) => entry.place === "Beside the box to tick")?.words).toBe(tick);
-      // The line stands just above the box, as the window draws it.
+      // The line stands above the box, as the window draws it, with one line between them since D-25: how to get a
+      // copy by email, which is stored with every yes.
       const places = table.map((entry) => entry.place);
-      expect(places.indexOf("Beside the box to tick")).toBe(places.indexOf("The Terms of Service, by their date") + 1);
+      expect(places.indexOf("How to get a copy by email (added in Phase 30)")).toBe(places.indexOf("The Terms of Service, by their date") + 1);
+      expect(places.indexOf("Beside the box to tick")).toBe(places.indexOf("The Terms of Service, by their date") + 2);
+      expect(table.find((entry) => entry.place === "How to get a copy by email (added in Phase 30)")?.words).toBe("Email support@shaperassistant.com for a copy of this and our refund policy.");
     }
   });
 

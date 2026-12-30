@@ -43,7 +43,9 @@
  * so the suite sees what a real account with that record would. A pretend shaper held on the top tier stands for an
  * account held for good (the site owner's own, or a plan given with no end date): its grant is the top tier with no
  * end date, so it shows no free month (D-21). Any other pretend shaper has no grant at all, so beside a free month it
- * is on the free month.
+ * is on the free month. One pretend shaper is on the top tier because they bought it: the early user whose own plan,
+ * bought in the free month, is the top one (plan 30-13). That one is drawn on the top tier and has no grant, as the
+ * real account would have none (`standInGrantTier`).
  *
  * **What the stand-in hands Your plan (plan 30-04).** `standInPlanFacts` answers the three things the plan's view is
  * made from for one of the stand-in's choices: the stored plan, the grant, and where the pretend shaper stands as an
@@ -78,13 +80,29 @@ import type { PaidPrice } from "@/lib/pricing/pricing-model";
 const TOP_TIER: TierId = TIER_IDS[TIER_IDS.length - 1];
 
 /**
+ * The grant on the suite's pretend record: the top tier with no end date when the pretend shaper is held on the top
+ * tier, and none otherwise.
+ *
+ * One pretend shaper is drawn on the top tier and has no grant (plan 30-13): an early user whose own plan at Stripe is
+ * the top one. The suite draws a pretend shaper on the tier its record opens, and that record opens the top tier
+ * because the plan was bought, exactly as the real account's would. Read as a grant, it would be an account held for
+ * good, which is sold nothing and shown nothing early, and the plan it bought could never be looked at. Every choice
+ * that is not an early user's keeps the rule as it was, the one that pays for the top plan among them.
+ */
+function standInGrantTier(choice: BillingStandInChoice, heldTier: TierId, now: Date): TierId | null {
+  if (heldTier !== TOP_TIER) return null;
+  const boughtAsEarlyUser = billingStandInLaunch(choice, now) !== null && billingStandInFacts(choice, now).paidTier === TOP_TIER;
+  return boughtAsEarlyUser ? null : TOP_TIER;
+}
+
+/**
  * The record the suite's pretend shaper stands for at `now`: the launch moment and the paid facts the stand-in's choice
- * names, and, as its grant, the top tier with no end date when the pretend shaper is held on the top tier and no grant
- * at all otherwise. Never stored.
+ * names, and, as its grant, the top tier with no end date when the pretend shaper is held on the top tier
+ * (`standInGrantTier`) and no grant at all otherwise. Never stored.
  */
 export function standInEarlyRecord(choice: BillingStandInChoice, heldTier: TierId, now: Date): AccountRecord {
   return {
-    grantTier: heldTier === TOP_TIER ? TOP_TIER : null,
+    grantTier: standInGrantTier(choice, heldTier, now),
     grantEndsAt: null,
     ...billingStandInFacts(choice, now),
     foundingLaunchAt: billingStandInLaunch(choice, now),
@@ -101,7 +119,8 @@ export function standInEarlyStanding(choice: BillingStandInChoice, heldTier: Tie
 
 /**
  * Is the suite's pretend shaper held on the top tier for good? By the reader's own rule over the same pretend record:
- * true exactly when the pretend shaper is held on the top tier, whatever Stripe is said to hold.
+ * true exactly when the pretend shaper is held on the top tier, whatever Stripe is said to hold, but for the one early
+ * user who is there because they bought the top plan (`standInGrantTier`).
  */
 export function standInHeldForGood(choice: BillingStandInChoice, heldTier: TierId, now: Date): boolean {
   return heldForGood(standInEarlyRecord(choice, heldTier, now), now);
@@ -125,8 +144,9 @@ export interface StandInPlanFacts {
  *
  * An early user's standing is the reader's own answer for the pretend record (`standInEarlyStanding`). Its grant is the
  * top tier with no end date when the pretend shaper is held on the top tier (an account held for good: D-21), and none
- * otherwise, so every other early choice shows what its record says. And its paid plan, where it has one, is at the
- * founders' price for its own tier and period, as a plan an early user started at half price is.
+ * otherwise, so every other early choice shows what its record says; the early user who bought the top plan has none
+ * either (`standInGrantTier`). And its paid plan, where it has one, is at the founders' price for its own tier and
+ * period, as a plan an early user started at half price is.
  */
 export function standInPlanFacts(choice: BillingStandInChoice, heldTier: TierId, now: Date): StandInPlanFacts {
   const facts = billingStandInFacts(choice, now);
@@ -135,7 +155,7 @@ export function standInPlanFacts(choice: BillingStandInChoice, heldTier: TierId,
   const paysFor = facts.paidStatus === null ? null : foundersCents(facts.paidTier, facts.paidInterval);
   return {
     row: paysFor === null ? facts : { ...facts, paidAmountCents: paysFor },
-    grant: heldTier === TOP_TIER ? { grantTier: TOP_TIER, grantEndsAt: null } : null,
+    grant: standInGrantTier(choice, heldTier, now) === null ? null : { grantTier: TOP_TIER, grantEndsAt: null },
     early: standInEarlyStanding(choice, heldTier, now),
   };
 }

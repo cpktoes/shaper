@@ -39,6 +39,14 @@
  *
  * **The words beside the box say that the plan renews (Phase 30, D-18),** in both windows.
  *
+ * **Both windows say how to get a copy by email (Phase 30, D-25).** One fixed line, for every buyer, under the Terms
+ * line and above the box: "Email [the support address] for a copy of this and our refund policy." It was drawn beside
+ * who is selling until the founder took that off the windows (2026-12-30); this line he kept. It is now one of the
+ * words a yes is stored with (`copyByEmail`, written into the stored text between the Terms line and the words beside
+ * the box, where it is drawn), and so part of every version: a stored yes shows the buyer was told how to get a copy
+ * of what they agreed to and of the refund policy. No window says who is selling, and
+ * `lib/billing/no-seller-source.test.ts` holds that.
+ *
  * Four rules on what the words may say. Nothing promises that a price will stay the same. Nothing suggests a board is
  * ever taken away, because none is (Phase 28). No sentence about a refund can be read as more money back than was paid
  * (the founder, 2026-12-29). And "plan" follows a plan's name.
@@ -120,6 +128,8 @@ export interface AgreementWords {
   lines: readonly string[];
   /** Under those lines: the Terms of Service, by their date. */
   terms: TermsLine;
+  /** Under the Terms line and above the box: how to get a copy of these words and of the refund policy by email. */
+  copyByEmail: string;
   /** Beside the box to tick. */
   tick: string;
   /** The button on to Stripe's page. */
@@ -147,6 +157,12 @@ export function renewsWords(interval: PlanInterval): string {
   return `Renews ${EVERY[interval]} until you cancel. Cancel any time in Your plan.`;
 }
 const REFUND_WORDS = `Full refund within ${REFUND_DAYS} days of your first payment. Email ${CONTACT_ADDRESS}.`;
+
+/**
+ * How to get a copy of a window's words and of the refund policy: by email, at the support address the rest of the app
+ * uses. Every window carries it, and it is stored with every yes (D-25).
+ */
+export const COPY_BY_EMAIL_WORDS = `Email ${CONTACT_ADDRESS} for a copy of this and our refund policy.`;
 
 /** Where the terms line's link leads: the Terms of Service's own page. The window draws its link to here. */
 export const TERMS_LINE_ROUTE: string = TERMS_ROUTE;
@@ -191,7 +207,7 @@ export const START_NOW = "now";
  * (`readTermsDay`), handed to the window by the root layout.
  *
  * Three lines, in this order: the price (`priceWords`), that it renews and where to cancel (`renewsWords`), and the
- * refund. The plan's name is in the title above them.
+ * refund. The plan's name is in the title above them. Under them, the Terms line and how to get a copy by email.
  */
 export function agreementWords(lookupKey: unknown, termsDay: string | null | undefined): AgreementWords | null {
   const plan = offeredPlanOf(lookupKey);
@@ -200,6 +216,7 @@ export function agreementWords(lookupKey: unknown, termsDay: string | null | und
     title: startTitle(plan),
     lines: [priceWords(plan.cents, plan.interval), renewsWords(plan.interval), REFUND_WORDS],
     terms: termsLineOf(termsDay),
+    copyByEmail: COPY_BY_EMAIL_WORDS,
     tick: tickWords(START_NOW),
     go: GO_WORDS,
     cancel: CANCEL_BUTTON,
@@ -216,11 +233,12 @@ export function agreementClosedWords(lookupKey: unknown): Pick<AgreementWords, "
 }
 
 /**
- * One window's words as one text: the title, each line, the terms line and the tick box's label, a line each. This is
- * what is stored with a yes, for every window: a first plan's, a move up's and an early user's.
+ * One window's words as one text: the title, each line, the terms line, the line on getting a copy by email and the
+ * tick box's label, a line each, in the order they are drawn. This is what is stored with a yes, for every window: a
+ * first plan's, a move up's and an early user's.
  */
 export function agreementTextOf(words: AgreementWords): string {
-  return [words.title, ...words.lines, termsLineText(words.terms), words.tick].join("\n");
+  return [words.title, ...words.lines, termsLineText(words.terms), words.copyByEmail, words.tick].join("\n");
 }
 
 /**
@@ -295,13 +313,14 @@ export function moveUpWords(interval: PlanInterval, renewsOn: string, termsDay: 
     title: `Move up to the ${MOVE_TO} plan`,
     lines: [MOVE_UP_TODAY_WORDS, moveUpRenewalWords(interval, renewsOn, TIER_PRICE_CENTS.high[interval]), REFUND_WORDS],
     terms: termsLineOf(termsDay),
+    copyByEmail: COPY_BY_EMAIL_WORDS,
     tick: `I agree that my ${MOVE_TO} plan renews until I cancel, and I ask for it to start now.`,
     go: GO_WORDS,
     cancel: CANCEL_BUTTON,
   };
 }
 
-/** The words a shaper agreed to for a move up, as one text: the title, each line, the terms line and the tick box's label. */
+/** The words a shaper agreed to for a move up, as one text: the title, each line, the terms line, the copy-by-email line and the tick box's label. */
 export function moveUpText(interval: PlanInterval, renewsOn: string, termsDay: string): string {
   return agreementTextOf(moveUpWords(interval, renewsOn, termsDay));
 }

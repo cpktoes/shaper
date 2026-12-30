@@ -79,31 +79,22 @@
  * drawn above the box, where the stored words have it. In the page's own order it comes after the box, so a keyboard's
  * first stop is still the box to tick, as it was before the link was there, and the link is the next.
  *
- * **Who is selling (Phase 30, D-19).** Every window, a first plan's and a move up's, shows the seller's legal name and
- * full street address before the box, in the same type as the price, with a line on how to get it by email. The two
- * are the founder's own and are in no file of the app: as it opens, the window asks the server for them
- * (`sellerLine`), and they arrive only as that answer, never in the page. The block is drawn under the line that names
- * the Terms and above the box, and is no part of the words a yes is stored with. Until the answer has drawn, the box
- * can't be ticked and the button can't be pressed, so nobody agrees before the line is on the screen. A development
- * copy with no settings draws one line that says so and goes on working. A built site with none shows the try-again
- * line where the box and the button would be, and nothing in the window can be pressed but Cancel; the server refuses
- * the same press. An answer that the caller is signed out, or that payment is not open, draws no block and leaves the
- * window as it was: the press is answered that way too, and nothing is sold. The answer is asked for once and kept
- * while the page stays open, so opening a window again asks nothing.
+ * **How to get a copy by email (Phase 30, D-25).** Every window, a first plan's and a move up's, carries one fixed
+ * line under the line that names the Terms and above the box: write to the support address for a copy of these words
+ * and of the refund policy. It is one of the window's own words, stored with the yes like the rest, and arrives with
+ * them: the window asks the server for nothing as it opens, so the box can be ticked the moment it is on the screen.
+ * No window says who is selling.
  *
- * Every word comes from `lib/billing/billing-copy.ts` and, for an early user, `lib/billing/early-copy.ts`; the words
- * around the seller come from `lib/billing/seller-line.ts`.
+ * Every word comes from `lib/billing/billing-copy.ts` and, for an early user, `lib/billing/early-copy.ts`.
  */
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
   moveUpOffer,
-  sellerLine,
   startCheckout,
   startMoveUp,
   type MoveUpOfferResult,
-  type SellerLineResult,
   type StartCheckoutResult,
   type StartMoveUpResult,
 } from "@/app/actions/billing";
@@ -127,7 +118,6 @@ import { firstPaymentLaterAt } from "@/lib/billing/first-payment";
 import { PLAN_RETURN_PATH_KEY } from "@/lib/billing/plan-return-rules";
 import { planDayText } from "@/lib/billing/plan-view";
 import { HOME_PATH } from "@/lib/billing/return-path";
-import { SELLER_BY_EMAIL, SELLER_COPY } from "@/lib/billing/seller-line";
 import { lastWholeDayText, type EarlyUserView } from "@/lib/entitlements/founding";
 import {
   agreementRequest,
@@ -284,46 +274,6 @@ async function pressToMoveUp(ticked: boolean, version: string): Promise<PressAns
     default:
       return { kind: "said", line: MOVE_UP_SAID[answer.kind] };
   }
-}
-
-/** The answers that draw the seller's block: who is selling, or that a development copy has no settings for it. */
-type SellerDrawn = Extract<SellerLineResult, { kind: "seller" | "not-set" }>;
-
-/** The seller's line as the server answered it, kept while this page stays open so a window opened again asks nothing. */
-let sellerKept: SellerDrawn | null = null;
-/** The one ask under way, shared by every window that opens before it is answered. */
-let sellerAsking: Promise<SellerLineResult> | null = null;
-
-/**
- * Asks the server who is selling, once. An answer that draws a block is kept for the page's life. Any other (signed
- * out, payment not open, or a site that can't show its seller just now) is not kept, so the next window asks again. A
- * call that fails is read as a site with no seller to show: nothing can then be ticked or pressed.
- */
-function askSellerLine(): Promise<SellerLineResult> {
-  sellerAsking ??= sellerLine()
-    .catch((): SellerLineResult => ({ kind: "missing" }))
-    .then((answer) => {
-      if (answer.kind === "seller" || answer.kind === "not-set") sellerKept = answer;
-      else sellerAsking = null;
-      return answer;
-    });
-  return sellerAsking;
-}
-
-/** The seller's line for a window that has just opened: null until the server has answered, then its answer. */
-function useSellerLine(): SellerLineResult | null {
-  const [answer, setAnswer] = useState<SellerLineResult | null>(sellerKept);
-  useEffect(() => {
-    if (sellerKept !== null) return;
-    let gone = false;
-    void askSellerLine().then((said) => {
-      if (!gone) setAnswer(said);
-    });
-    return () => {
-      gone = true;
-    };
-  }, []);
-  return answer;
 }
 
 /** The server asks for no window: one only ever follows a press. */
@@ -556,21 +506,13 @@ function AgreementContent({
   const windowRef = useRef<HTMLDivElement>(null);
   // The Terms line's own name on the page, so the box can say it is what the yes is given under.
   const termsId = useId();
-  // The seller's block's own name on the page, so the box says who is selling as well.
-  const sellerId = useId();
-
-  // Who is selling, asked of the server as the window opens. Null until it has answered.
-  const seller = useSellerLine();
-  // A built site with no seller to show: the try-again line stands where the box and the button would be.
-  const noSeller = seller !== null && seller.kind === "missing";
-  // Nothing can be ticked or pressed until the server has answered, and never on a site with no seller to show.
-  const sellerAnswered = seller !== null && !noSeller;
-  const sellerDrawn = seller !== null && (seller.kind === "seller" || seller.kind === "not-set") ? seller : null;
+  // The copy-by-email line's own name on the page, so the box says how to get a copy as well.
+  const copyId = useId();
 
   const words = fresh?.words ?? first;
 
   const go = async () => {
-    if (!sellerAnswered || !ticked || waiting || pressed.current) return;
+    if (!ticked || waiting || pressed.current) return;
     pressed.current = true;
     setWaiting(true);
     setSaid(null);
@@ -612,7 +554,6 @@ function AgreementContent({
       ref={windowRef}
       initialFocus={windowRef}
       data-agreement={mark}
-      data-agreement-no-seller={noSeller ? "" : undefined}
       showCloseButton={false}
       // The lock windows' panel and edge, on the ordinary ground every other window stands on: this one was asked for.
       className={WINDOW_CLASS}
@@ -628,44 +569,33 @@ function AgreementContent({
         </DialogDescription>
       </DialogHeader>
       {/*
-        The line that names the Terms of Service by their date, and under it the box. They are written here the other
-        way round and drawn bottom to top: on the screen the line stands above the box, as the stored words have it,
-        and in the page's own order the box comes first, so it is still a keyboard's first stop and the link the next.
-        Anything added between the two on the screen is written between them here: the seller's block is.
+        The line that names the Terms of Service by their date, under it how to get a copy by email, and under that the
+        box. They are written here the other way round and drawn bottom to top: on the screen the two lines stand above
+        the box, as the stored words have them, and in the page's own order the box comes first, so it is still a
+        keyboard's first stop and the link the next.
       */}
       <div className="flex flex-col-reverse gap-4">
-        {/* One box, in a row 44 dots tall so a finger can't miss it. Not drawn at all on a site with no seller to show. */}
-        {!noSeller && (
-          <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold text-surf-ink">
-            <input
-              type="checkbox"
-              data-lock-exempt
-              data-agreement-tick
-              aria-describedby={sellerDrawn === null ? termsId : `${termsId} ${sellerId}`}
-              checked={ticked}
-              disabled={waiting || !sellerAnswered}
-              onChange={(event) => setTicked(event.target.checked)}
-              className="size-5 shrink-0 accent-surf-accent"
-            />
-            <span>{words.tick}</span>
-          </label>
-        )}
+        {/* One box, in a row 44 dots tall so a finger can't miss it. */}
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold text-surf-ink">
+          <input
+            type="checkbox"
+            data-lock-exempt
+            data-agreement-tick
+            aria-describedby={`${termsId} ${copyId}`}
+            checked={ticked}
+            disabled={waiting}
+            onChange={(event) => setTicked(event.target.checked)}
+            className="size-5 shrink-0 accent-surf-accent"
+          />
+          <span>{words.tick}</span>
+        </label>
         {/*
-          Who is selling (D-19): under the stored words and above the box, in the price sentence's own type and never
-          smaller. No part of the stored words. The name and the address are the server's answer and nothing else's.
+          How to get a copy of these words and of the refund policy (D-25): under the Terms line and above the box, in
+          the price sentence's own type and never smaller. One of the stored words, drawn where the stored text has it.
         */}
-        {sellerDrawn !== null && (
-          <div id={sellerId} data-agreement-seller={sellerDrawn.kind} className="flex flex-col gap-1.5 text-sm break-words text-surf-ink">
-            {sellerDrawn.kind === "seller" ? (
-              <>
-                <p data-agreement-seller-sold-by>{SELLER_COPY.soldBy(sellerDrawn.name, sellerDrawn.address)}</p>
-                <p data-agreement-seller-by-email>{SELLER_BY_EMAIL}</p>
-              </>
-            ) : (
-              <p data-agreement-seller-not-set>{SELLER_COPY.notSet}</p>
-            )}
-          </div>
-        )}
+        <p id={copyId} data-agreement-copy-by-email className="text-sm break-words text-surf-ink">
+          {words.copyByEmail}
+        </p>
         {/* Six dots under the last sentence, as one sentence stands under another: the rest of the gap is taken back. */}
         <p id={termsId} data-agreement-terms className="-mt-2.5">
           {words.terms.before}
@@ -677,15 +607,13 @@ function AgreementContent({
       </div>
       {/* Always in the window, so a screen reader hears the words arrive. */}
       <p role="status" data-agreement-said className="min-h-4 text-[13px] leading-4 text-surf-ink empty:hidden">
-        {noSeller ? BILLING_COPY.refusals.tryAgain : said}
+        {said}
       </p>
       <div className="flex flex-wrap items-center justify-end gap-2">
         <DialogClose render={<Button type="button" variant="outline" data-lock-exempt data-agreement-cancel />}>{words.cancel}</DialogClose>
-        {!noSeller && (
-          <Button type="button" data-lock-exempt data-agreement-go disabled={!sellerAnswered || !ticked || waiting} onClick={go} className={PRIMARY_CLASS}>
-            {words.go}
-          </Button>
-        )}
+        <Button type="button" data-lock-exempt data-agreement-go disabled={!ticked || waiting} onClick={go} className={PRIMARY_CLASS}>
+          {words.go}
+        </Button>
       </div>
     </DialogContent>
   );

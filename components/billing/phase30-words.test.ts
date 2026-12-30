@@ -20,8 +20,9 @@
  * The prices are the tier table's and the early users' own list's. The day the Terms are dated is the real Terms
  * page's, so the commit that changes that day must write this page again, and Phase 29's.
  *
- * **The seller's name and address on the page are made up and say so.** They are the browser suite's own two. The real
- * ones are in no file (`lib/billing/seller-source.test.ts`).
+ * **No name and no address is on the page.** Neither payment window says who is selling (D-25), and
+ * `lib/billing/no-seller-source.test.ts` holds that. The one line left from that block, how to get a copy by email, is
+ * in each window's own rows, where the window draws it.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -33,7 +34,6 @@ import { EARLY_USER_COPY, cancelledNotChargedLine, firstPaymentLine, freeMonthLi
 import { foundersCents } from "@/lib/billing/founders-guard";
 import type { PlanChange } from "@/lib/billing/plan-change";
 import { planDayText } from "@/lib/billing/plan-view";
-import { SELLER_BY_EMAIL, SELLER_COPY } from "@/lib/billing/seller-line";
 import { PLAN_NOTICE_COPY, buildPlanNotice, type PlanNoticeWho } from "@/lib/contact/plan-notice";
 import { earlyCheckLines, summariseEarlyCheck, writtenLines, type EarlyAccount, type EarlyRow } from "@/lib/entitlements/early-users-plan";
 import { foundingDates, lastWholeDayText, type EarlyUserView } from "@/lib/entitlements/founding";
@@ -76,10 +76,6 @@ const RENEWS = { inside: renewal(41), after: renewal(69), yearly: renewal(375) }
 /** The real Terms page's day. Never typed here. */
 const TERMS_DAY = termsEffectiveDay(readFileSync(fileURLToPath(new URL(`../../${LEGAL_DOCUMENTS.terms.file}`, import.meta.url)), "utf8"))!;
 
-/** The made-up seller of the browser suite (`playwright.config.ts`). A test below holds the two to be the same. */
-const SELLER_NAME = "Example Seller (a made-up name)";
-const SELLER_ADDRESS = "1 Example Street, Example Town, CA 00000";
-
 const early = (tier: PaidTierId, interval: PlanInterval): number => foundersCents(tier, interval)!;
 const usual = (tier: PaidTierId, interval: PlanInterval): number => TIER_PRICE_CENTS[tier][interval];
 
@@ -103,25 +99,22 @@ const SCREENS = {
   firstEveryone: "3. The same window, for every other buyer",
   moveUp: "4. The window for moving up",
   priceChanged: "5. In either window, when something changed while it was open",
-  seller: "6. Who is selling, in both windows",
-  yourPlan: "7. Your plan, for an early user",
-  strip: "8. The strip in the free month's last seven days",
-  notes: "9. Your own notes at support@",
-  scripts: "10. What the two scripts print for you",
-  wayBack: "11. The note on the way back from Stripe's page",
+  yourPlan: "6. Your plan, for an early user",
+  strip: "7. The strip in the free month's last seven days",
+  notes: "8. Your own notes at support@",
+  scripts: "9. What the two scripts print for you",
+  wayBack: "10. The note on the way back from Stripe's page",
 } as const;
 
 /** One sentence under a table, where the rows alone would mislead. */
 const UNDER: Partial<Record<string, string>> = {
-  [SCREENS.seller]:
-    "The name and address come from two settings on the live site. They are stored with nobody's yes, and they are on no page of this folder: the two above are made up.",
   [SCREENS.scripts]: "No shaper reads any of these. The counts are made up.",
 };
 
 /** One window as it is read, from its title to the words beside the box. */
 const windowLines = (words: AgreementWords | null): string[] => {
   if (words === null) throw new Error("a window on this page can't be built");
-  return [words.title, ...words.lines, termsLineText(words.terms), words.tick];
+  return [words.title, ...words.lines, termsLineText(words.terms), words.copyByEmail, words.tick];
 };
 
 /** When an early user's window is opened: in the free month, in its last two hours, or after it. */
@@ -206,8 +199,9 @@ export function phase30Words(): WordsEntry[] {
     for (const interval of INTERVALS) add(SCREENS.pricing, `The ${nameOf(tier)} card, ${BY[interval]}`, ...cardLines({ early: OWED, paid: null }, tier, interval));
   }
   add(SCREENS.pricing, `The ${GOOD} card in the free month, under its price`, page.freeThrough(FREE_DAY));
-  add(SCREENS.pricing, `The ${GOOD} card's button in the free month`, page.startPayingNow);
-  add(SCREENS.pricing, `The ${EPIC} card's button in the free month`, page.payNow(EPIC));
+  // The two buttons of the free month (plan 30-13, D-24): nothing is paid that day, and neither says it is.
+  add(SCREENS.pricing, `The ${GOOD} card's button in the free month, under Your plan`, page.keepPlan(GOOD));
+  add(SCREENS.pricing, `The ${EPIC} card's button in the free month`, page.getPlanNow(EPIC));
   add(SCREENS.pricing, `The ${GOOD} card after the 60 days, for a shaper paying half price for it by the month`, ...cardLines(HALF_PAYER_AFTER, "low", "month"));
 
   // 2.
@@ -221,6 +215,7 @@ export function phase30Words(): WordsEntry[] {
   for (const plan of OFFERED_PLANS) add(SCREENS.firstEveryone, `${nameOf(plan.tier)} plan ${BY[plan.interval]}`, ...windowLines(agreementWords(plan.lookupKey, TERMS_DAY)));
   const everyone = agreementWords(OFFERED_PLANS[0].lookupKey, TERMS_DAY)!;
   add(SCREENS.firstEveryone, "New in this phase: the line that names the Terms by their date", termsLineText(everyone.terms));
+  add(SCREENS.firstEveryone, "New in this phase: how to get a copy by email, in every window and stored with every yes", everyone.copyByEmail);
   add(SCREENS.firstEveryone, "New in this phase: the words beside the box", everyone.tick);
   add(SCREENS.firstEveryone, "The words beside the box before this phase", "I agree, and I ask for my plan to start now.");
 
@@ -237,10 +232,6 @@ export function phase30Words(): WordsEntry[] {
   add(SCREENS.priceChanged, "The words changed and the price did not (as before)", BILLING_COPY.refusals.wordsChanged);
 
   // 6.
-  add(SCREENS.seller, "Above the box, on the live site", SELLER_COPY.soldBy(SELLER_NAME, SELLER_ADDRESS), SELLER_BY_EMAIL);
-  add(SCREENS.seller, "In the same place on a copy with nothing set, such as your test sitting's", SELLER_COPY.notSet, SELLER_BY_EMAIL);
-
-  // 7.
   const mine = BILLING_COPY.yourPlan;
   const view = { freeUntil: OWED.freeUntil, halfPriceUntil: OWED.halfPriceUntil };
   add(SCREENS.yourPlan, "In the free month", mine.planName(GOOD), ...freeMonthLines(view, ZONE));
@@ -263,23 +254,32 @@ export function phase30Words(): WordsEntry[] {
     SCREENS.yourPlan,
     "Under that plan, above its button for the plan above, in place of the sentence about paying the difference",
     moveUpHowLine({ kind: "paid", canMoveUp: true, firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
+    BILLING_COPY.moveUp.button(EPIC),
   );
   add(
     SCREENS.yourPlan,
-    "The same plan, cancelled before its first payment",
+    `On the ${EPIC} plan by the year, bought in the free month and not yet paid for`,
+    mine.planName(EPIC),
+    mine.price.year(priceText(early("high", "year"))),
+    EARLY_USER_COPY.yourPlan.halfPrice,
+    firstPaymentLine({ kind: "paid", firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
+  );
+  add(
+    SCREENS.yourPlan,
+    `The ${GOOD} plan by the month, bought in the free month and cancelled before its first payment`,
     mine.planName(GOOD),
     cancelledNotChargedLine({ kind: "ending", day: DATES.freeUntil.toISOString(), firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
     mine.keepIt,
   );
   add(SCREENS.yourPlan, "After a plan that ended inside the 60 days", mine.planName(FAIR), ...noPlanLines(mine.ended(GOOD), { ended: true, halfPriceUntil: view.halfPriceUntil }, ZONE));
 
-  // 8.
+  // 7.
   const strip = EARLY_USER_COPY.strip;
   add(SCREENS.strip, "The sentence, on the design pages and over the Board Rack", strip.sentence(FREE_DAY, early("low", "month")));
   add(SCREENS.strip, "Its link", strip.seePlans);
   add(SCREENS.strip, "Its cross, as a screen reader says it", strip.dismiss);
 
-  // 9.
+  // 8.
   for (const [who, cents] of [
     ["at the early user's price", early("low", "month")],
     ["at the usual price", usual("low", "month")],
@@ -314,7 +314,7 @@ export function phase30Words(): WordsEntry[] {
 
   scriptWords((place, lines) => add(SCREENS.scripts, place, ...lines));
 
-  // 11.
+  // 10.
   add(SCREENS.wayBack, `An early user who bought the ${GOOD} plan in the free month`, planStartsNote("low", DATES.freeUntil.toISOString(), ZONE)!);
   add(SCREENS.wayBack, `An early user who bought the ${EPIC} plan in the free month`, planStartsNote("high", DATES.freeUntil.toISOString(), ZONE)!);
   add(SCREENS.wayBack, "Every buyer, while Stripe has not yet answered (changed in this phase)", BILLING_COPY.stillChecking);
@@ -424,9 +424,16 @@ function firstDifference(page: string, code: string): string | null {
  * taken off the page once the founder has settled it, and one that stays can never quote words the app no longer says.
  */
 const SECOND_LOOK: Readonly<Record<string, readonly string[]>> = {
-  a: [PRICING_COPY.early.payNow(EPIC), PRICING_COPY.early.startPayingNow],
+  // The free month's two buttons (plan 30-13, D-24).
+  a: [PRICING_COPY.early.keepPlan(GOOD), PRICING_COPY.early.getPlanNow(EPIC)],
   b: [PRICING_COPY.orAYear(priceText(usual("low", "year")))],
   c: [BILLING_COPY.yourPlan.cardFailed(GOOD, RENEWS.after), BILLING_COPY.yourPlan.stopped(GOOD)],
+  // The longest sentence of the free month's windows.
+  d: [EARLY_COPY.payNothingOpensNow(EPIC, FIRST_PAYMENT_DAY)],
+  // The words beside the box differ by plan in the free month.
+  e: [EARLY_COPY.startOnDay(FIRST_PAYMENT_DAY), tickWords(START_NOW)],
+  // The note while Stripe has not answered, changed for every buyer.
+  f: [BILLING_COPY.stillChecking],
 };
 
 /** What is wrong with the items under "Words worth a second look": one nobody listed, or one that misquotes its words. */
@@ -488,7 +495,7 @@ describe("the list leaves nothing out", () => {
   const said = WORDS.flatMap((entry) => entry.lines);
   const shown = (words: string) => said.some((line) => line.includes(words));
 
-  it("holds all eleven tables, and no row with nothing in it", () => {
+  it("holds all ten tables, and no row with nothing in it", () => {
     expect([...new Set(WORDS.map((entry) => entry.screen))]).toEqual(Object.values(SCREENS));
     for (const { screen, place, lines } of WORDS) {
       expect(lines.length, place).toBeGreaterThan(0);
@@ -507,7 +514,8 @@ describe("the list leaves nothing out", () => {
     "PRICING_COPY.early.aboveMoveUp": [EPIC, HALF_DAY],
     "PRICING_COPY.early.freeThrough": [FREE_DAY],
     "PRICING_COPY.early.halfPrice": [`${priceText(usual("low", "month"))} ${PRICING_COPY.aMonth}`],
-    "PRICING_COPY.early.payNow": [EPIC],
+    "PRICING_COPY.early.keepPlan": [GOOD],
+    "PRICING_COPY.early.getPlanNow": [EPIC],
     "EARLY_COPY.halfTheUsual": [priceText(usual("low", "month"))],
     "EARLY_COPY.halfPriceEnded": [HALF_DAY],
     "EARLY_COPY.priceChanged": [HALF_DAY],
@@ -524,8 +532,6 @@ describe("the list leaves nothing out", () => {
     "EARLY_USER_COPY.note.startsOn": [GOOD, FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.note.openNow": [EPIC, FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.strip.sentence": [FREE_DAY, early("low", "month")],
-    "SELLER_COPY.soldBy": [SELLER_NAME, SELLER_ADDRESS],
-    "SELLER_COPY.byEmail": [/Email (\S+)/.exec(SELLER_BY_EMAIL)?.[1]],
   };
 
   /** Every entry of a words object that no row shows, by name. */
@@ -538,11 +544,10 @@ describe("the list leaves nothing out", () => {
     return Object.entries(value as object).flatMap(([key, inner]) => missingFrom(`${at}.${key}`, inner));
   };
 
-  it("every entry of the four words objects this phase wrote is on a row", () => {
+  it("every entry of the three words objects this phase wrote is on a row", () => {
     expect(missingFrom("PRICING_COPY.early", PRICING_COPY.early)).toEqual([]);
     expect(missingFrom("EARLY_COPY", EARLY_COPY)).toEqual([]);
     expect(missingFrom("EARLY_USER_COPY", EARLY_USER_COPY)).toEqual([]);
-    expect(missingFrom("SELLER_COPY", SELLER_COPY)).toEqual([]);
   });
 
   it("and a new entry with no row is named, a sentence with a gap too", () => {
@@ -577,19 +582,63 @@ describe("the list leaves nothing out", () => {
     const moves = WORDS.filter((entry) => entry.screen === SCREENS.moveUp && entry.lines.length > 1);
     expect(moves).toHaveLength(6);
     expect(moves.filter((entry) => entry.lines.includes(EARLY_COPY.halfPriceEnded(HALF_DAY)))).toHaveLength(2);
-    expect(WORDS.filter((entry) => entry.lines.some((line) => line.includes(TERMS_DAY)))).toHaveLength(12 + 2 + 4 + 1 + 6);
+    // Counted by the Terms line itself, never by its day alone: the Terms' day may one day be a day this page already
+    // writes for something else (the made-up launch gives Jan 5, Feb 5 and Mar 6, 2027).
+    const everyone = agreementWords(OFFERED_PLANS[0].lookupKey, TERMS_DAY)!;
+    const termsLine = termsLineText(everyone.terms);
+    expect(WORDS.filter((entry) => entry.lines.includes(termsLine))).toHaveLength(12 + 2 + 4 + 1 + 6);
+    // Every window carries how to get a copy by email, once, straight under the Terms line (D-25).
+    const windows = WORDS.filter((entry) => entry.lines.includes(termsLine) && entry.lines.length > 1);
+    expect(windows).toHaveLength(12 + 2 + 4 + 6);
+    for (const entry of windows) {
+      expect(entry.lines.filter((line) => line === everyone.copyByEmail), entry.place).toHaveLength(1);
+      expect(entry.lines.indexOf(everyone.copyByEmail), entry.place).toBe(entry.lines.indexOf(termsLine) + 1);
+    }
+  });
+});
+
+describe("every sentence of the founder's ruling on a plan bought in the free month is on the page (D-24)", () => {
+  const said = WORDS.flatMap((entry) => entry.lines);
+  /** The fifteen sentences of the ruling's table, each as the app builds it for the page's made-up shaper. */
+  const RULING: readonly (readonly [string, string])[] = [
+    ["W1", EARLY_COPY.payNothingToday(FIRST_PAYMENT_DAY)],
+    ["W2", EARLY_COPY.payNothingOpensNow(EPIC, FIRST_PAYMENT_DAY)],
+    ["W3", EARLY_COPY.startOnDay(FIRST_PAYMENT_DAY)],
+    ["W4", tickWords(START_NOW)],
+    ["W5", EARLY_COPY.chargedToday],
+    ["W6", EARLY_COPY.takesPlaceOf(GOOD)],
+    ["W7", BILLING_COPY.refusals.notYet],
+    ["W8", EARLY_USER_COPY.note.startsOn(GOOD, FIRST_PAYMENT_DAY)],
+    ["W9", EARLY_USER_COPY.note.openNow(EPIC, FIRST_PAYMENT_DAY)],
+    ["W10", BILLING_COPY.stillChecking],
+    ["W11", EARLY_USER_COPY.yourPlan.firstPayment(FIRST_PAYMENT_DAY)],
+    ["W12", EARLY_USER_COPY.yourPlan.moveUpOpensNow(EPIC, FIRST_PAYMENT_DAY)],
+    ["W13", EARLY_USER_COPY.yourPlan.cancelledNotCharged(FREE_DAY)],
+    ["W14", PRICING_COPY.early.keepPlan(GOOD)],
+    ["W15", PRICING_COPY.early.getPlanNow(EPIC)],
+  ];
+
+  it("each of the fifteen is a line of some row, whole", () => {
+    expect(RULING).toHaveLength(15);
+    expect(RULING.filter(([, words]) => !said.includes(words)).map(([name]) => name)).toEqual([]);
+    expect(new Set(RULING.map(([, words]) => words)).size).toBe(15);
+  });
+
+  it("and each is on the page itself", () => {
+    expect(RULING.filter(([, words]) => !PAGE.includes(words)).map(([name]) => name)).toEqual([]);
+  });
+
+  it("neither button of the free month says anything is paid", () => {
+    for (const [name, words] of RULING.filter(([name]) => name === "W14" || name === "W15")) expect(words, name).not.toMatch(/\bpa(?:y|id)/i);
   });
 });
 
 describe("what the page may say", () => {
-  it("the seller on it is the browser suite's made-up one, and each of the two says so", () => {
-    const suite = readFileSync(fileURLToPath(new URL("../../playwright.config.ts", import.meta.url)), "utf8");
-    for (const made of [SELLER_NAME, SELLER_ADDRESS]) {
-      expect(made).toContain("Example");
-      expect(suite).toContain(`"${made}"`);
-    }
-    const sold = PAGE.match(/Sold by [^|<]*/g) ?? [];
-    expect(sold).toEqual([SELLER_COPY.soldBy(SELLER_NAME, SELLER_ADDRESS)]);
+  it("no row says who is selling, and the page's hand-written part no longer says a name or an address is on it (D-25)", () => {
+    const old = ["Sold", "by"].join(" ");
+    for (const { lines, place } of WORDS) for (const line of lines) expect(line, place).not.toContain(old);
+    expect(PAGE).not.toContain(old);
+    expect(PAGE).not.toMatch(/Example (?:Street|Town)|made-up name/);
   });
 
   it("no day and no price is typed in this file: each is worked out", () => {

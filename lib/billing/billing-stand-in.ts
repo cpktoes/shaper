@@ -30,7 +30,7 @@
  *   word for it is `incomplete`, nothing is in force, and a press on Continue to Payment is told so.
  * - `no-key`: a server with no Stripe key, where payment is not open.
  *
- * **Seven early users (Phase 30).** Each of these also says when the pretend shaper's launch moment was
+ * **Ten early users (Phase 30).** Each of these also says when the pretend shaper's launch moment was
  * (`billingStandInLaunch`), which is what makes an account an early user; every choice above has none. What a launch
  * moment is worth (a free month, 60 days of half price) is never decided here: the reader's own `earlyStanding` decides
  * it, as for a real account.
@@ -46,14 +46,24 @@
  * - `early-waiting-good` (plan 30-11, D-24): a launch moment that leaves three days of the free month, and the lower
  *   plan by the month bought in it and not yet charged. Stripe's word for it is `active`, and its paid time ends at
  *   the moment the free month ends, which is when its first payment is taken.
+ * - `early-waiting-epic` (plan 30-13): the same launch moment, and the higher plan by the year bought in the free
+ *   month and not yet charged. It is open today, and its first payment is the moment the free month ends.
+ * - `early-waiting-cancelled` (plan 30-13): the same launch moment, and the lower plan by the month bought in the free
+ *   month and cancelled before its first payment. It stops at the moment that payment would have been taken, so
+ *   nothing is ever charged for it.
+ * - `early-last-hours` (plan 30-13): no plan at Stripe, and under two hours of the free month left. See
+ *   `billingStandInLastHoursEnd` for how that is kept true at every moment, and for the few days of a year on which
+ *   no launch moment gives it.
  *
  * The dates are counted from the start of today (by the world clock), so a choice reads the same all day and never
- * runs out, however long the suite is kept.
+ * runs out, however long the suite is kept. `early-last-hours` alone is counted from the top of this hour, and reads
+ * the same all hour.
  *
  * Pure: no React, browser, database, request or Stripe. It is loaded by the stand-in's page, so it imports nothing
  * that knows Stripe's SDK or its price list (`lib/billing/stripe-isolation.test.ts`).
  */
 
+import { launchForFreeMonthEnd } from "@/lib/entitlements/founding";
 import { earlyStanding, paidStanding, type PaidStanding } from "@/lib/entitlements/reader";
 import type { PaidTierId } from "@/lib/entitlements/tier-table";
 import { offeredPlanOf, type PlanInterval } from "./billing-copy";
@@ -83,9 +93,10 @@ interface StandInPlan {
   interval: PlanInterval;
   /**
    * Paid up and renewing, cancelled and running out, kept while its card is failing, stopped because it was never
-   * fixed, or bought in the free month and waiting for its first payment.
+   * fixed, bought in the free month and waiting for its first payment, or bought in the free month and cancelled
+   * before that payment.
    */
-  state: "renewing" | "cancelling" | "card-failed" | "stopped" | "waiting";
+  state: "renewing" | "cancelling" | "card-failed" | "stopped" | "waiting" | "waiting-cancelled";
 }
 
 /** Every answer a test can ask for, by cookie value. See the header for what each stands for. */
@@ -99,7 +110,7 @@ export const BILLING_STAND_IN_CHOICES = {
   stopped: { tier: "low", interval: "month", state: "stopped" },
   unfinished: "unfinished",
   "no-key": "no-key",
-  // Phase 30: seven early users. What Stripe holds for each is here; when each one's launch moment was is
+  // Phase 30: ten early users. What Stripe holds for each is here; when each one's launch moment was is
   // `billingStandInLaunch`.
   "early-free": null,
   "early-last-week": null,
@@ -108,6 +119,9 @@ export const BILLING_STAND_IN_CHOICES = {
   "early-good-month": { tier: "low", interval: "month", state: "renewing" },
   "early-good-late": { tier: "low", interval: "month", state: "renewing" },
   "early-waiting-good": { tier: "low", interval: "month", state: "waiting" },
+  "early-waiting-epic": { tier: "high", interval: "year", state: "waiting" },
+  "early-waiting-cancelled": { tier: "low", interval: "month", state: "waiting-cancelled" },
+  "early-last-hours": null,
 } as const satisfies Record<string, StandInPlan | "unfinished" | "no-key" | null>;
 
 export type BillingStandInChoice = keyof typeof BILLING_STAND_IN_CHOICES;
@@ -174,12 +188,13 @@ export function billingStandInFacts(choice: BillingStandInChoice, now: Date): Bi
   if (plan.state === "renewing") {
     return { ...facts, paidStatus: "active", paidPeriodEnd: daysFromToday(DAYS_LEFT[plan.interval]) };
   }
-  if (plan.state === "waiting") {
+  if (plan.state === "waiting" || plan.state === "waiting-cancelled") {
     // Bought in the free month and not yet charged: in force, and paid up to the moment the free month ends. That
     // moment is asked of the reader's own rule, for a shaper with this launch moment and nothing else.
     const launch = billingStandInLaunch(choice, now);
     const ends = earlyStanding({ grantTier: null, grantEndsAt: null, foundingLaunchAt: launch }, now)?.freeMonthEnds ?? null;
-    return { ...facts, paidStatus: "active", paidPeriodEnd: ends };
+    // Cancelled before that first payment: Stripe stops the plan at the moment the payment would have been taken.
+    return { ...facts, paidStatus: "active", paidPeriodEnd: ends, paidCancelAt: plan.state === "waiting-cancelled" ? ends : null };
   }
   if (plan.state === "cancelling") {
     const stops = daysFromToday(CANCELLING_DAYS_LEFT);
@@ -190,7 +205,7 @@ export function billingStandInFacts(choice: BillingStandInChoice, now: Date): Bi
   return { ...facts, paidStatus: "past_due", paidPeriodEnd: failed, pastDueSince: failed };
 }
 
-/** How many days before today each early choice's launch moment was. The two with three days of the free month left are worked out, below. */
+/** How many days before today each early choice's launch moment was. The four with three days of the free month left, and the one with under two hours, are worked out, below. */
 const LAUNCHED_DAYS_AGO: Partial<Record<BillingStandInChoice, number>> = {
   "early-free": 10,
   // Past the free month: a plan paid up to a day inside the free month would read as one not yet charged (D-24).
@@ -200,8 +215,47 @@ const LAUNCHED_DAYS_AGO: Partial<Record<BillingStandInChoice, number>> = {
   "early-good-late": 70,
 };
 
-/** How many days of the free month `early-last-week` and `early-waiting-good` have left. */
+/** How many days of the free month `early-last-week` and the three choices with a plan bought in it have left. */
 const LAST_WEEK_DAYS_LEFT = 3;
+/** The choices whose launch moment leaves that many days: one with no plan, and three with a plan bought in the free month. */
+const LEAVES_LAST_WEEK_DAYS: readonly BillingStandInChoice[] = ["early-last-week", "early-waiting-good", "early-waiting-epic", "early-waiting-cancelled"];
+
+const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+
+/**
+ * The moment `early-last-hours`'s free month ends at `now`: 59 minutes past the next whole hour.
+ *
+ * That is always between 59 and 119 minutes ahead, so the pretend shaper is always inside the free month's last two
+ * hours and never at the two hours themselves, which is where a first payment starts to be set later
+ * (`FIRST_PAYMENT_LEAD_MS`): a plan bought now is charged now. The end moves only at the top of an hour, and the
+ * state it gives is the same just before and just after, so two reads a moment apart agree on everything but, across
+ * the top of an hour, the moment itself.
+ */
+export function billingStandInLastHoursEnd(now: Date): Date {
+  return new Date((Math.floor(now.getTime() / HOUR_MS) + 1) * HOUR_MS + 59 * MINUTE_MS);
+}
+
+/**
+ * The launch moment whose free month ends at that moment, by the month rule run backwards (`launchForFreeMonthEnd`),
+ * or null when no launch moment has that end.
+ *
+ * A free month is a calendar month, so no launch's month ends on Mar 29, 30 or 31, nor on the 31st that follows a
+ * month of thirty days (May 31, Jul 31, Oct 31 and Dec 31), each by the world clock. While the end above falls on one
+ * of those days, no shaper anywhere is in the last two hours of a free month, and this answers null. A browser test
+ * asks this first and is skipped then, with `billingStandInLastHoursNext` for when it can run.
+ */
+export function billingStandInLastHoursLaunch(now: Date): Date | null {
+  return launchForFreeMonthEnd(billingStandInLastHoursEnd(now));
+}
+
+/** The first whole hour, from the top of `now`'s own hour on, in which the last two hours can be played. */
+export function billingStandInLastHoursNext(now: Date): Date {
+  let hour = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
+  // The longest run of days no free month ends on is three (Mar 29 to 31): five days of hours is always enough.
+  for (let tries = 0; tries < 5 * 24 && billingStandInLastHoursLaunch(new Date(hour)) === null; tries += 1) hour += HOUR_MS;
+  return new Date(hour);
+}
 
 /**
  * The start of the day whose free month ends `daysLeft` days after the start of today, asked of the reader's own rule
@@ -228,12 +282,18 @@ function launchLeavingDays(today: number, daysLeft: number): Date {
 
 /**
  * The launch moment a choice's pretend shaper carries on their record at `now`, or null for every choice that is not
- * an early user (Phase 30). It is always the start of a day by the world clock, as the paid facts' dates are, so two
- * reads on the same day agree to the millisecond and a day read off one page is the day read off the next.
+ * an early user (Phase 30). It is the start of a day by the world clock, as the paid facts' dates are, so two reads on
+ * the same day agree to the millisecond and a day read off one page is the day read off the next.
+ *
+ * `early-last-hours` alone is not a day's start: its free month must end within two hours, so its launch moment is the
+ * one whose month ends 59 minutes past the next whole hour, and two reads in the same hour agree. On the few days of a
+ * year when no launch moment gives that end (`billingStandInLastHoursLaunch`), it falls back to the launch moment of
+ * `early-last-week`: still an early user in the free month with no plan, with days left in place of hours.
  */
 export function billingStandInLaunch(choice: BillingStandInChoice, now: Date): Date | null {
   const today = Math.floor(now.getTime() / DAY_MS) * DAY_MS;
-  if (choice === "early-last-week" || choice === "early-waiting-good") return launchLeavingDays(today, LAST_WEEK_DAYS_LEFT);
+  if (choice === "early-last-hours") return billingStandInLastHoursLaunch(now) ?? launchLeavingDays(today, LAST_WEEK_DAYS_LEFT);
+  if (LEAVES_LAST_WEEK_DAYS.includes(choice)) return launchLeavingDays(today, LAST_WEEK_DAYS_LEFT);
   const ago = LAUNCHED_DAYS_AGO[choice];
   return ago === undefined ? null : new Date(today - ago * DAY_MS);
 }

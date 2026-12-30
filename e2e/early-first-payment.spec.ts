@@ -102,13 +102,11 @@ function earlySaid(tier: PaidTierId, interval: PlanInterval, firstPaymentDay: st
   };
 }
 
-/** Presses Start Paying Now on the lower plan's card and waits for that plan's own window, with the seller's lines in. */
+/** Presses the button on the lower plan's card and waits for that plan's own window. */
 async function openLowerPlan(page: Page): Promise<void> {
   await startPaying(page, LOW).click();
   await expect(agreement(page)).toBeVisible(SERVER);
   await expect(agreement(page)).toHaveAttribute("data-agreement", offeredLookupKey(LOW, "month"));
-  // The seller's lines come a moment after the window, and the box waits for them.
-  await expect(agreement(page).locator("[data-agreement-seller]")).toBeVisible(SERVER);
 }
 
 test.describe("a plan bought in the free month is first paid for the day the free month ends (D-24)", () => {
@@ -220,7 +218,6 @@ test.describe("a plan bought in the free month is first paid for the day the fre
     await startPaying(page, HIGH).click();
     await expect(agreement(page)).toBeVisible(SERVER);
     await expect(agreement(page)).toHaveAttribute("data-agreement", lookupKey);
-    await expect(agreement(page).locator("[data-agreement-seller]")).toBeVisible(SERVER);
 
     await expect(page.getByRole("dialog", { name: words.title })).toBeVisible();
     await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);

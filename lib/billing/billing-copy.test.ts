@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CONTACT_ADDRESS } from "@/lib/contact/message";
@@ -143,6 +143,7 @@ describe("the agreement window's words (D-01, BILL-08; in about half the words s
         `Renews every ${interval} until you cancel. Cancel any time in Your plan.`,
         "Full refund within 14 days of your first payment. Email support@shaperassistant.com.",
         `Our Terms of Service, dated ${TERMS_DAY}, apply.`,
+        "Email support@shaperassistant.com for a copy of this and our refund policy.",
         "I agree that my plan renews until I cancel, and I ask for it to start now.",
       ].join("\n");
     expect(agreementText("low_month", TERMS_DAY)).toBe(said(low, TIER_PRICE_CENTS.low.month, "month"));
@@ -160,11 +161,12 @@ describe("the agreement window's words (D-01, BILL-08; in about half the words s
     }
   });
 
-  it("the text stored with a yes is the title, the three lines, the terms line and the tick box's label, a line each, and not the buttons", () => {
+  it("the text stored with a yes is the title, the three lines, the terms line, how to get a copy by email (D-25) and the tick box's label, a line each, and not the buttons", () => {
     for (const key of KEYS) {
       const words = agreementWords(key, TERMS_DAY)!;
       const text = agreementText(key, TERMS_DAY)!;
-      expect(text.split("\n")).toEqual([words.title, ...words.lines, termsLineText(words.terms), words.tick]);
+      expect(words.copyByEmail).toBe("Email support@shaperassistant.com for a copy of this and our refund policy.");
+      expect(text.split("\n")).toEqual([words.title, ...words.lines, termsLineText(words.terms), words.copyByEmail, words.tick]);
       expect(text).toBe(agreementTextOf(words));
       expect(text).not.toContain(words.go);
     }
@@ -175,6 +177,7 @@ describe("the agreement window's words (D-01, BILL-08; in about half the words s
         "Renews every month until you cancel. Cancel any time in Your plan.",
         "Full refund within 14 days of your first payment. Email support@shaperassistant.com.",
         `Our Terms of Service, dated ${TERMS_DAY}, apply.`,
+        "Email support@shaperassistant.com for a copy of this and our refund policy.",
         "I agree that my plan renews until I cancel, and I ask for it to start now.",
       ].join("\n"),
     );
@@ -233,9 +236,18 @@ describe("the agreement window's words (D-01, BILL-08; in about half the words s
       // The one number of days in a window is the refund's.
       expect(text.match(/\d+ days/g)).toEqual([`${REFUND_DAYS} days`]);
     }
-    // The notice of a price change is still promised, by the Terms' own section on paid plans.
+    // The notice of a price change is still promised, by the Terms' own section on paid plans: in the sentence the
+    // Terms have today, or in the one the new Terms' draft has (`content/legal/drafts/terms.md`), whichever of the two
+    // is the page that day. Asked as yes or no, so a failure never prints the page.
+    const promised = (page: string): boolean =>
+      /We may change prices with at least \d+ days' notice before your next renewal\./.test(page) ||
+      /Prices may change\. If you pay for a plan, we email you at least \d+ days before the renewal the new price starts at\./.test(page);
     const terms = readFileSync(fileURLToPath(new URL(`../../${LEGAL_DOCUMENTS.terms.file}`, import.meta.url)), "utf8");
-    expect(terms).toMatch(/We may change prices with at least \d+ days' notice before your next renewal\./);
+    expect(promised(terms)).toBe(true);
+    // The draft, for as long as there is one, promises it too, so the day it becomes the page this still holds.
+    const draft = fileURLToPath(new URL("../../content/legal/drafts/terms.md", import.meta.url));
+    if (existsSync(draft)) expect(promised(readFileSync(draft, "utf8"))).toBe(true);
+    expect(promised("We may change prices.")).toBe(false);
   });
 
   it("no sentence about the refund can be read as more money back than was paid (the founder, 2026-12-29)", () => {
@@ -322,7 +334,8 @@ describe("the words' version changes whenever a word does", () => {
 
   it("the version of the words as they stand today, pinned so that a change of words shows up here as a line to change on purpose", () => {
     // Pinned for a made-up day, so that changing the date on the Terms page changes no line here: only a word does.
-    expect(agreementWordsVersion(MADE_UP_DAY)).toBe("ada56ff827dcb8b4");
+    // Changed on purpose by D-25 (2026-12-30): the line on getting a copy by email is stored with every yes.
+    expect(agreementWordsVersion(MADE_UP_DAY)).toBe("1ee8ed84bcd00404");
   });
 });
 
@@ -350,6 +363,7 @@ describe("the move-up window's words (plan 29-06; D-01, D-04)", () => {
         `From ${DAY} it is ${price} a ${interval}, plus tax where it applies. Renews every ${interval} until you cancel. Cancel any time in Your plan.`,
         "Full refund within 14 days of your first payment. Email support@shaperassistant.com.",
         `Our Terms of Service, dated ${TERMS_DAY}, apply.`,
+        "Email support@shaperassistant.com for a copy of this and our refund policy.",
         `I agree that my ${HIGH} plan renews until I cancel, and I ask for it to start now.`,
       ].join("\n"),
     );
@@ -392,11 +406,12 @@ describe("the move-up window's words (plan 29-06; D-01, D-04)", () => {
     expect(moveUpText("year", DAY, TERMS_DAY)).not.toMatch(/month/i);
   });
 
-  it("the text stored with a yes is the title, the three lines, the terms line and the tick box's label, a line each, and not the buttons", () => {
+  it("the text stored with a yes is the title, the three lines, the terms line, how to get a copy by email (D-25) and the tick box's label, a line each, and not the buttons", () => {
     for (const interval of ["month", "year"] as const) {
       const words = moveUpWords(interval, DAY, TERMS_DAY);
       const text = moveUpText(interval, DAY, TERMS_DAY);
-      expect(text.split("\n")).toEqual([words.title, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, words.tick]);
+      expect(words.copyByEmail).toBe("Email support@shaperassistant.com for a copy of this and our refund policy.");
+      expect(text.split("\n")).toEqual([words.title, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, words.copyByEmail, words.tick]);
       expect(text).toBe(agreementTextOf(words));
       expect(words.lines).toHaveLength(3);
       expect(text).not.toContain(words.go);

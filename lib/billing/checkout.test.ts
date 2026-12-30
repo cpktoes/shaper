@@ -158,7 +158,9 @@ describe("the words name the Terms of Service by their date (Phase 30, D-17, T-3
       expect(stored.words).toBe(agreementText(plan.lookupKey, day));
       const lines = stored.words.split("\n");
       expect(lines).toContain(`Our Terms of Service, dated ${day}, apply.`);
-      expect(lines.at(-2)).toBe(termsLineText(offer.words.terms));
+      // The Terms line, then how to get a copy by email (D-25), then the words beside the box.
+      expect(lines.at(-3)).toBe(termsLineText(offer.words.terms));
+      expect(lines.at(-2)).toBe("Email support@shaperassistant.com for a copy of this and our refund policy.");
       expect(lines.at(-1)).toBe("I agree that my plan renews until I cancel, and I ask for it to start now.");
     }
   });

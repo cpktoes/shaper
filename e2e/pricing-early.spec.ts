@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { billingStandInLaunch } from "../lib/billing/billing-stand-in";
+import { billingStandInLastHoursLaunch, billingStandInLastHoursNext, billingStandInLaunch } from "../lib/billing/billing-stand-in";
 import { foundersCents } from "../lib/billing/founders-guard";
 import { foundingDates, lastWholeDayText } from "../lib/entitlements/founding";
 import { TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId } from "../lib/entitlements/tier-table";
@@ -18,6 +18,9 @@ import { asShaper, asVisitor } from "./helpers/plan";
  * The pricing page for an early user, in every state one can be in (Phase 30, plan 30-07; FOUND-02, FOUND-03), on a
  * computer, an iPhone and an Android phone. One rule: the page shows each shaper the price the server would charge them
  * today, on the cards and in the table under them, by the month and by the year.
+ *
+ * Plan 30-13 (D-24): a plan bought in the free month is first paid for the day the free month ends, so the two
+ * buttons of the free month say keep and get, and a plan bought and not yet charged is the shaper's own on its card.
  *
  * Every plan name, price, day and sentence is read from the file the page itself reads, never typed. The days are
  * worked out from the stand-in's own launch moment, in this browser's own time zone. A state the stand-in has no choice
@@ -152,7 +155,7 @@ test.describe("the pricing page for an early user (plan 30-07)", () => {
   });
 
   for (const choice of ["early-free", "early-last-week"] as const) {
-    test(`pe1. ${choice}, in the free month: the sentence above the cards with the last day for half price, the lower card with the free month's last day, both plans at half price by the month and by the year, and both buttons say paying starts now`, async ({
+    test(`pe1. ${choice}, in the free month: the sentence above the cards with the last day for half price, the lower card with the free month's last day, both plans at half price by the month and by the year, and the two buttons say keep and get, neither that anything is paid`, async ({
       page,
     }) => {
       await asEarlyUser(page, choice);
@@ -165,10 +168,32 @@ test.describe("the pricing page for an early user (plan 30-07)", () => {
       await expect(yourPlanMark(page, LOW)).toBeVisible();
       await expect(freeLine(page)).toHaveCount(1);
       await expect(card(page, LOW).locator("[data-pricing-early-free]")).toHaveText(EARLY.freeThrough(through));
-      await expect(startPaying(page, LOW)).toHaveText(EARLY.startPayingNow);
-      await expect(startPaying(page, HIGH)).toHaveText(EARLY.payNow(TIER_NAMES[HIGH]));
+      // Plan 30-13 (D-24): nothing is paid on the day a plan is bought in the free month, and neither button says so.
+      await expect(startPaying(page, LOW)).toHaveText(EARLY.keepPlan(TIER_NAMES[LOW]));
+      await expect(startPaying(page, HIGH)).toHaveText(EARLY.getPlanNow(TIER_NAMES[HIGH]));
+      for (const tier of PAID) await expect(startPaying(page, tier)).not.toContainText(/pay/i);
+      await expect(page.locator("[data-pricing-start-paying]")).toHaveCount(2);
+      for (const tier of PAID) await expect(choose(page, tier)).toHaveCount(0);
     });
   }
+
+  test("pe1b. early-last-hours, with under two hours of the free month left: the same page as in the free month, with the two buttons that say keep and get", async ({ page }) => {
+    const now = new Date();
+    test.skip(
+      billingStandInLastHoursLaunch(now) === null,
+      `No free month ends within two hours of ${now.toISOString()}: none ends on Mar 29 to 31 or on the 31st after a month of thirty days. This row can next run from ${billingStandInLastHoursNext(now).toISOString()}.`,
+    );
+    await asEarlyUser(page, "early-last-hours");
+    await openPricing(page);
+    const { through, by } = await daysOf(page, "early-last-hours");
+    await expect(above(page)).toHaveText(EARLY.aboveStart(by));
+    await expectBothHalf(page);
+    await expect(yourPlanMark(page, LOW)).toBeVisible();
+    await expect(freeLine(page)).toHaveCount(1);
+    await expect(card(page, LOW).locator("[data-pricing-early-free]")).toHaveText(EARLY.freeThrough(through));
+    await expect(startPaying(page, LOW)).toHaveText(EARLY.keepPlan(TIER_NAMES[LOW]));
+    await expect(startPaying(page, HIGH)).toHaveText(EARLY.getPlanNow(TIER_NAMES[HIGH]));
+  });
 
   test("pe2. early-after-free, the free month over and the 60 days open: the sentence that either plan can be started, both at half price, and the usual Choose buttons", async ({
     page,
@@ -195,6 +220,53 @@ test.describe("the pricing page for an early user (plan 30-07)", () => {
     await expect(yourPlanMark(page, LOW)).toBeVisible();
     await expect(page.locator("[data-pricing-start-paying]")).toHaveCount(0);
     await expect(choose(page, HIGH)).toHaveText(PRICING_COPY.choose(TIER_NAMES[HIGH]));
+  });
+
+  test("pe3b. early-waiting-good, the lower plan bought in the free month and not yet charged: Your plan on its card, no line that it is free through a day, no button that buys, the sentence about moving up above the cards, and the higher plan at half price by its usual button", async ({
+    page,
+  }) => {
+    await asEarlyUser(page, "early-waiting-good");
+    await openPricing(page);
+    const { by } = await daysOf(page, "early-waiting-good");
+    await expect(above(page)).toHaveText(EARLY.aboveMoveUp(TIER_NAMES[HIGH], by));
+    await expect(above(page)).toBeVisible();
+    await expectBothHalf(page);
+    await expect(page.locator("[data-pricing-your-plan]")).toHaveCount(1);
+    await expect(yourPlanMark(page, LOW)).toBeVisible();
+    // The plan is bought, so the card no longer says it is free through a day with no card needed.
+    await expect(freeLine(page)).toHaveCount(0);
+    await expect(page.locator("[data-pricing-start-paying]")).toHaveCount(0);
+    await expect(choose(page, LOW)).toHaveCount(0);
+    await expect(choose(page, HIGH)).toHaveText(PRICING_COPY.choose(TIER_NAMES[HIGH]));
+  });
+
+  test("pe3c. early-waiting-epic, the higher plan bought in the free month and not yet charged: Your plan on its card at the price they will pay, no line that anything is free, no button that buys, and no sentence above the cards", async ({
+    page,
+  }) => {
+    await asEarlyUser(page, "early-waiting-epic");
+    await openPricing(page);
+    await expect(page.locator("[data-pricing-your-plan]")).toHaveCount(1);
+    await expect(yourPlanMark(page, HIGH)).toBeVisible();
+    // Nothing is left to start or to move up to, so no sentence above the cards offers either.
+    await expect(above(page)).toHaveCount(0);
+    await expect(freeLine(page)).toHaveCount(0);
+    await expect(page.locator("[data-pricing-start-paying]")).toHaveCount(0);
+    await expect(choose(page, HIGH)).toHaveCount(0);
+    // Their own plan is by the year, at the early user's price, with the usual one beside it.
+    await pick(page, "year");
+    await expectPrice(page, HIGH, "year", foundersCents(HIGH, "year")!, true);
+    await pick(page, "month");
+  });
+
+  test("pe3d. early-waiting-cancelled, the lower plan bought in the free month and cancelled before its first payment: still Your plan on its card until it stops, with no line that it is free and no button that buys", async ({
+    page,
+  }) => {
+    await asEarlyUser(page, "early-waiting-cancelled");
+    await openPricing(page);
+    await expect(page.locator("[data-pricing-your-plan]")).toHaveCount(1);
+    await expect(yourPlanMark(page, LOW)).toBeVisible();
+    await expect(freeLine(page)).toHaveCount(0);
+    await expect(page.locator("[data-pricing-start-paying]")).toHaveCount(0);
   });
 
   test("pe4. early-good-late, still paying half price after the 60 days: no sentence above the cards, their own card at the price they pay by the month, and everything else at its usual price", async ({
@@ -247,7 +319,7 @@ test.describe("the pricing page for an early user (plan 30-07)", () => {
 
   test("pe7. on this screen and on a phone on its side nothing is cut off, and nothing pushes the page sideways", async ({ page }) => {
     const upright = page.viewportSize()!;
-    for (const choice of ["early-free", "early-after-free", "early-good-month"] as const) {
+    for (const choice of ["early-free", "early-after-free", "early-good-month", "early-waiting-good"] as const) {
       await page.setViewportSize(upright);
       await asEarlyUser(page, choice);
       await openPricing(page);

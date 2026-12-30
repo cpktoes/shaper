@@ -45,18 +45,34 @@ async function box(locator: Locator) {
 
 const monthCents = foundersCents("low", "month")!;
 
-/** The strip's sentence, with the last whole day of the pretend shaper's free month in this browser's own time zone. */
-async function sentence(page: Page): Promise<string> {
+/**
+ * The strip's sentence, with the last whole day of a pretend shaper's free month in this browser's own time zone: the
+ * shaper in the free month's last week, unless another choice is named.
+ */
+async function sentence(page: Page, choice: EarlyChoice = "early-last-week"): Promise<string> {
   const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const { freeUntil } = foundingDates(billingStandInLaunch("early-last-week", new Date()))!;
+  const { freeUntil } = foundingDates(billingStandInLaunch(choice, new Date()))!;
   return COPY.sentence(lastWholeDayText(freeUntil, zone)!, monthCents);
 }
+
+/**
+ * The choices beside `early-last-week` that are on the free month with no plan in its last week, and so read the
+ * strip too (plan 30-13): the shaper with under two hours of it left.
+ */
+const ALSO_SHOWN: readonly BillingStandInChoice[] = ["early-last-hours"];
+
+/**
+ * The one name only the strip's own notice carries in what the server sends a page. Until plan 30-11 the notice's
+ * other field, the moment the free month ends, told it too; since then that moment also rides with every early user's
+ * view, on every page, for the words of the window that sells a plan (D-24), so it no longer tells a strip.
+ */
+const NOTICE_FIELD = "monthCents";
 
 /** Loads RAILS and the rack and finds no strip, once each page has had time to draw one. */
 async function expectNoStrip(page: Page, who: string): Promise<void> {
   for (const path of [RAILS, HOME_PATH]) {
     const html = await (await page.goto(path))!.text();
-    expect(html, `${who} on ${path}: nothing of it in what the server sent`).not.toContain("freeMonthEnds");
+    expect(html, `${who} on ${path}: nothing of it in what the server sent`).not.toContain(NOTICE_FIELD);
     await expect(path === RAILS ? drawing(page).first() : rackPage(page)).toBeVisible(SERVER);
     await page.waitForTimeout(500);
     await expect(strip(page), `${who} on ${path}`).toHaveCount(0);
@@ -114,7 +130,7 @@ test.describe("the strip in the free month's last week (plan 30-07)", () => {
     for (const path of [RAILS, HOME_PATH]) {
       // The server still has it to say; the browser remembers it was put away.
       const html = await (await page.goto(path))!.text();
-      expect(html, path).toContain("freeMonthEnds");
+      expect(html, path).toContain(NOTICE_FIELD);
       await page.waitForTimeout(1_000);
       await expect(strip(page), path).toHaveCount(0);
     }
@@ -126,9 +142,12 @@ test.describe("the strip in the free month's last week (plan 30-07)", () => {
     await again.close();
   });
 
-  test("es4. no other choice shows it, and nor does an account held on the higher plan for good beside the last week", async ({ page }) => {
-    for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
-      if (choice === "early-last-week") continue;
+  test("es4. no other choice shows it, a plan bought in the free month with three days of it left among them, and nor does an account held on the higher plan for good beside the last week", async ({ page }) => {
+    // Plan 30-13 (D-24): the three choices with a plan bought in the free month have the same three days left as the
+    // last-week shaper, and no strip. They have nothing to be reminded of: the plan is theirs, and its day is set.
+    const others = (Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]).filter((choice) => choice !== "early-last-week" && !ALSO_SHOWN.includes(choice));
+    for (const bought of ["early-waiting-good", "early-waiting-epic", "early-waiting-cancelled"] as const) expect(others).toContain(bought);
+    for (const choice of others) {
       if (choice.startsWith("early-")) await asEarlyUser(page, choice as EarlyChoice);
       else {
         await asShaper(page, "low");
@@ -144,6 +163,17 @@ test.describe("the strip in the free month's last week (plan 30-07)", () => {
     for (const view of ["live-today", "live-interim"] as const) {
       await tierView(page, view);
       await expectNoStrip(page, view);
+    }
+  });
+
+  test("es4b. with under two hours of the free month left and no plan, the strip still stands, with that shaper's own last whole day", async ({ page }) => {
+    // On the few days of a year when no free month ends within two hours, this choice is the last-week shaper, and
+    // reads the strip all the same: the day is worked out from the choice's own launch moment either way.
+    await asEarlyUser(page, "early-last-hours");
+    for (const path of [RAILS, HOME_PATH]) {
+      await page.goto(path);
+      await expect(strip(page), path).toBeVisible(SERVER);
+      await expect(words(page), path).toHaveText(await sentence(page, "early-last-hours"));
     }
   });
 
