@@ -9,11 +9,10 @@ files:
   - lib/entitlements/early-users-plan.ts
   - lib/entitlements/move-plan.ts
   - lib/entitlements/hand-mark.ts
-  - lib/seller-server.ts
   - scripts/stripe-catalog.ts
   - .planning/todos/pending/2026-12-28-what-the-paying-phase-leaves-for-go-live.md
   - .planning/phases/25-one-tier-table-behind-every-check/25-GO-LIVE-CHECKLIST.md
-source: Phase 30, plan 30-05 (that phase's D-01, D-09, D-14, D-21, D-22); step 1 from plan 30-06 (D-19); put in order, with the catalogue run, the terms' date and the notice, by plan 30-08.
+source: Phase 30, plan 30-05 (that phase's D-01, D-09, D-14, D-21, D-22); put in order, with the catalogue run, the terms' date and the notice, by plan 30-08; brought up to the rule for plans bought in the free month (D-24) by plan 30-14.
 ---
 
 # What the early users phase leaves for go-live
@@ -33,7 +32,7 @@ Every line the scripts print is a count or a day. They never print a name, an em
 is not the line written here, stop and ask before the next step. A run that stops with a sentence beginning
 "Refusing" has changed nothing.
 
-The three lines you will type most (steps 5 and 7):
+The three lines you will type most (steps 4 and 6):
 
 ```
 EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --launch-at now
@@ -43,65 +42,22 @@ EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --product
 
 The first only looks and writes nothing. The second is the real run. The third reads the record back.
 
+## First, choose the launch day
+
+**Make the switch on the 1st to the 27th of the month, before 4 PM Pacific, with step 6 done by then too.** Phase 31's
+page adds: not before 4 in the morning, Pacific.
+
+Why: the free month is counted by the world clock, where 4 PM Pacific is already the next day. After a launch on the 28th
+to the 30th, a plan by the month can't be bought for some hours on the first days of the free month. The shaper is told to
+try again in a few hours, or to choose by the year. January is the worst: after a launch on January 28 it can be almost
+three days in all.
+
 ## The steps, in this order
 
-### 1. Before the deploy that turns the switch on: your name and address, in two settings
+(The numbers changed on 2026-12-30, when the old step 1 went. Pages written before that may say step 2 for step 1 here, or
+step 4 for step 3.)
 
-(This was step 3a. It is still any day before the launch deploy.)
-
-Both payment windows now show every buyer who is selling, above the box they tick: your legal name and your full street
-address, with a line on how to get it by email (your ruling of 2026-12-29, D-19). They come from two settings on Vercel
-that only you fill in. They are in no file of this repository, and no agent ever sees them or asks for them.
-
-- [ ] In Vercel, open the project's Environment Variables and add these two. For each, tick **Production** only (leave
-      Preview and Development unticked) and choose the type **Secret**:
-      - `SHAPER_SELLER_NAME`: your legal name, as it should read after the words "Sold by".
-      - `SHAPER_SELLER_ADDRESS`: the full street address on one line (street, town, state and ZIP), as it should read
-        after your name.
-- [ ] Deploy after saving. Save both first, and then make the deploy that turns the switch on (step 6). If the switch is
-      already on when you save them, redeploy.
-- [ ] On the live site, the first payment window you open (the separate new account's, step 9) must show your name and
-      address above the box, with the line about email under them. Read both for a typing mistake before you pay: the
-      window is the only place they can be read back.
-- If the window says "That didn't go through. Try again in a moment." where the box should be, and has no button to pay,
-  the settings did not reach the site. Nothing was sold and nobody was charged. Save them and redeploy.
-- [ ] **From then on, answer within five days.** Under your name and address the window says "Email
-      support@shaperassistant.com for a copy of this and our refund policy." The five days are not on the screen any
-      more (your ruling of 2026-12-29, to keep the windows short), but the rule still gives five: when a shaper writes
-      to support@ and asks, send them your legal name, the address the window shows and the refund policy within five
-      days of being asked. Nothing in the app sends it for you.
-
-What Vercel's own pages say, read on 2026-12-29, and what the two choices above rest on:
-
-- **A changed setting reaches only deployments made after it was saved.** "After changing a variable, redeploy your
-  project in the affected environment. Existing deployments keep their original values, even when a function reads the
-  variable at runtime." (vercel.com/docs/environment-variables, and the same on
-  vercel.com/docs/environment-variables/managing-environment-variables.) That is why the deploy comes after the save.
-- **Secret is Vercel's name today for what it used to call Sensitive.** A Secret's value is write-only once saved: nobody
-  can read it back in the dashboard, and `vercel env pull` cannot return it, so a pull never writes your address to a
-  file on a machine. It writes a placeholder instead, as it now does for the database's address.
-  (vercel.com/docs/environment-variables/sensitive-environment-variables and vercel.com/docs/cli/env.)
-- **Secrets are now allowed in Development too**, where the old Sensitive kind was for Production and Preview alone.
-  So ticking Production only is your choice here and not Vercel's rule. Keep to it: with Development left out, the
-  address is never handed to a dev server on any machine.
-
-With Preview and Development left without them, each copy of the site does something different, by design:
-
-- **A development copy** (your own machine's dev server, the test sitting) draws one line where your name and address
-  would be: "The seller's name and address are not set on this copy of the site." It goes on working, so the stand-in
-  for Stripe can still be walked.
-- **A Preview copy** is a built site like the live one, so it never draws that line. Payment is not open there at all:
-  the go-live switch reads as off on a Preview copy whatever it is set to. If a payment window were ever reached there
-  it would say try again and sell nothing. So a Preview copy is no place to look for your address, or for the not-set
-  line.
-- **A production build on your own machine** (`npm run build` with `next start`, and `npm run test:e2e:prod`) is a built
-  site too. Its payment windows say try again and sell nothing. That is the same safe answer, not a fault.
-
-**When the private mailbox comes:** change the one setting `SHAPER_SELLER_ADDRESS` to the mailbox's street address,
-redeploy, open a payment window and read the line again. No code changes, the version of the words a shaper agrees to
-does not change, and nobody is asked to agree again.
-
-### 2. Before this branch is next pushed: migrations 0023 and 0024, then one look
+### 1. Before this branch is next pushed: migrations 0023 and 0024, then one look
 
 The live site reads the new columns the moment this branch's code goes live, so the real database gets both migrations
 first. Both only add, so the site that is live today keeps working after them. One run of your own migrate command
@@ -127,13 +83,13 @@ applies both.
       ```
       This is days ahead of launch, so that launch day holds no surprise. If instead it stops with "Refusing to go on:
       no account in the record holds the site owner's own plan", the hand-marks script has not been run on production
-      yet: that is step 4.
+      yet: that is step 3.
 - [ ] **An agent's look, on the first preview deploy of this branch.** Both payment windows name the Terms by their date,
       and the site reads that date from the Terms page's own file. `npm run test:e2e:prod` checks that the file is packed
       with the pages. The first preview deploy is the last proof: the source of the home page, the pricing page and one
       design page must each carry the Terms' date. If one doesn't, no plan can be sold from that page.
 
-### 3. Before the switch: the live catalogue run
+### 2. Before the switch: the live catalogue run
 
 This is Phase 32's step, and it changed here. An agent builds the two safeguards first
 (`2026-12-21-safeguards-before-the-live-stripe-catalogue-run.md`). Then you type the run yourself. No agent ever types
@@ -152,24 +108,24 @@ This is Phase 32's step, and it changed here. An agent builds the two safeguards
       catalogue as expected: 2 products, 8 prices, 7 portal setups; livemode true on every object
       ```
       Anything else after `portal setups:` means something is missing or different. Stop and ask.
-- [ ] While you are in the live Stripe account, do step 10 too.
+- [ ] While you are in the live Stripe account, do step 9 too.
 
-### 4. The hand-marks script: before launch day, or not at all
+### 3. The hand-marks script: before launch day, or not at all
 
-It must have run on production once before step 5, because it is what writes the row for your own plan, and step 5
+It must have run on production once before step 4, because it is what writes the row for your own plan, and step 4
 looks for that row. It did run at the go-live of Phases 25 and 26 on 2026-12-24 (Phase 26's walk-through page records
 262 accounts read and 12 of 12 marked accounts held). The paying phase's list asks for one more run and check: do both
-before step 5.
+before step 4.
 
 - [ ] Look: `MOVE_ENV_FILE=<file> npx --no-install tsx scripts/move-hand-marks.ts --production --check`
 - [ ] Run: `MOVE_ENV_FILE=<file> npx --no-install tsx scripts/move-hand-marks.ts --production`
       Its second line should read `marked Pro by hand: <n>; the site owner's own: 1`, and its read-back should end
       `marked in Clerk but missing from the record: 0`.
 
-From step 5 on, this script gives no plan for a Pro tag, whatever Clerk says. "What the hand-marks script is for", below,
+From step 4 on, this script gives no plan for a Pro tag, whatever Clerk says. "What the hand-marks script is for", below,
 says what is left for it.
 
-### 5. On launch day, a few minutes before the switch, with the site still at interim
+### 4. On launch day, a few minutes before the switch, with the site still at interim
 
 - [ ] Look first:
       `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --launch-at now`
@@ -178,7 +134,7 @@ says what is left for it.
       `The site owner's own plan: EPIC, no end date, on 1 account. This run does not change it.`
       It also shows the three days: the launch moment, the free month's last whole day, and the last whole day half
       price can be started. **If the line for your own plan says anything else, or the run stops with "Refusing", stop
-      here.** Nothing has been written, and the hand-marks script (step 4) comes first.
+      here.** Nothing has been written, and the hand-marks script (step 3) comes first.
 - [ ] The real run:
       `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --launch-at now`
       You should see `Accounts marked as early users by this run: <about 260>` and
@@ -195,19 +151,22 @@ The launch moment is the instant of that real run. The old tag's plans end at th
 left with neither the old plan nor the free month. If the real run fails, nothing was written: the moment and the
 endings go into the record together or not at all. Run it again.
 
-### 6. Then the switch, as Phase 32's list has it
+### 5. Then the switch, as Phase 32's list has it
 
-Until the switch is on, nobody sees anything of the reward. In the minutes between step 5 and the switch the site is
+Until the switch is on, nobody sees anything of the reward. In the minutes between step 4 and the switch the site is
 still free to everyone, so the dozen shapers who had the old tag notice one thing only: a new board of theirs starts
 public, as it will on the GOOD plan.
 
-### 7. Straight after the switch: take in the accounts made in those minutes
+### 6. Straight after the switch: take in the accounts made in those minutes
+
+**Do this at once.** A plan bought between the switch and this step keeps its first payment at the earlier moment, a few
+minutes before that shaper's free month ends on screen.
 
 - [ ] Look first:
       `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --move-launch-to now`
       Read what it would do: `This run would move the launch moment <a few minutes> later`, how many accounts made in
-      those minutes it would mark, how many of them already pay, and the three days. They are the same days as in step 5
-      unless midnight in Pacific time passed in between. The line for your own plan must read as in step 5.
+      those minutes it would mark, how many of them already pay, and the three days. They are the same days as in step 4
+      unless midnight in Pacific time passed in between. The line for your own plan must read as in step 4.
 - [ ] The same line without `--check`:
       `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --move-launch-to now`
 - [ ] Then read it back:
@@ -217,11 +176,11 @@ public, as it will on the GOOD plan.
       unchanged.
 
 Now everyone who had an account when the switch went on is an early user. Every early user's free month and 60 days
-end those few minutes later than step 5 set them, never earlier.
+end those few minutes later than step 4 set them, never earlier.
 
-### 8. Clear the old Pro tags in Clerk, by your own hand
+### 7. Clear the old Pro tags in Clerk, by your own hand
 
-Any time after step 5's read-back says `EPIC plans from the old Pro tag with no end date: 0`. **Nothing waits for this
+Any time after step 4's read-back says `EPIC plans from the old Pro tag with no end date: 0`. **Nothing waits for this
 step, and no later step reads it.**
 
 - [ ] In Clerk's dashboard, on the **Production** instance, open each account that carries the tag. There are about a
@@ -237,22 +196,36 @@ step, and no later step reads it.**
   Its second line reads `Accounts still carrying the old Pro tag in Clerk: <n>. Clearing them is yours to do by hand,
   and nothing waits for it.` When you are done it reads 0.
 - If you miss one, or never get to it, nothing changes for anyone. The app stopped reading the tag at Phase 25's
-  go-live, and from step 5 on the hand-marks script gives nothing for it.
+  go-live, and from step 4 on the hand-marks script gives nothing for it.
 
-### 9. Only after step 7: the first real payment
+### 8. Only after step 6: the first real payment
 
-Phase 32's list has the purchase itself. Make it **from a separate new account made after step 7, never from your own**.
+Phase 32's list has the purchase itself. Make it **from a separate new account made after step 6, never from your own**.
 That account is not an early user, so it pays the normal price, which is the price to prove with real money. Then refund
 it in full. Your own account holds the EPIC plan with no end date: the app draws it no button that pays, and the server
 refuses to sell it a plan.
 
-- [ ] Before you tick the box, read your name and address above it. This is the first window that shows them.
-- [ ] Then pay, and refund it in full.
+- [ ] Pay, and refund it in full.
 
-### 10. One setting to look at once on the live Stripe account
+### 9. One setting to look at once on the live Stripe account
 
 It is already on Phase 32's list (the paying phase's to-do, "Failed payments"): a card that keeps failing must end the
 plan after the last retry. That is what ends a half-price plan, so check it is set before the first early user pays.
+A first payment that fails follows the same retries, and the shaper gets the same 14 days to fix the card.
+
+### 10. The first month after launch: two plans on one account, and the first payments
+
+Every plan bought in the free month is first charged at the same moment: the moment the free month ends. Step 6's last
+read-back names it, on the line that starts `The free month's last whole day`.
+
+- [ ] **During that month, watch support@ for a note that says "two plans on one account, the GOOD plan could not be
+      ended".** A shaper went from the GOOD plan to the EPIC plan, and Stripe did not end the GOOD plan. The app keeps
+      trying, so look in Stripe first. If the GOOD plan is still there, **end it in Stripe before the day the note names.
+      If you don't, both plans are charged.** After that day, end the GOOD plan and refund its charge.
+- [ ] Any other note about two plans on one account in that month: look at that account in Stripe the same way, before the
+      free month ends.
+- [ ] **On the day of the first payments, look at Stripe.** They come within about an hour after that moment. Look for
+      payments that failed, and for any account charged twice.
 
 ## Two things that go with this list
 
@@ -292,7 +265,11 @@ would mark every account made since the old one: <n>`, and that the old tag's pl
 `--launch-slipped` a move of more than 48 hours is refused. In the days between, the site is still free to everyone, so
 nobody has lost a feature; the dozen shapers' new boards start public.
 
-### What the hand-marks script is for from step 5 on
+**Once anyone has bought a plan, don't move launch without looking at Stripe first.** A plan already bought in the free
+month keeps the first-payment day Stripe was given. If launch moves later, that shaper is charged before their free month
+ends on screen. Ask an agent before you type the line.
+
+### What the hand-marks script is for from step 4 on
 
 Two things: the row for your own plan, and a count of the tags still in Clerk. It writes no plan for a tag, and it
 refuses `--remove-unmarked` with "Refusing to remove anything: launch day is on the record". So running it again at any
@@ -301,11 +278,21 @@ time, only to look or by mistake, is safe.
 ### What is not yours to do
 
 Nothing at Stripe for the free month. The free month is the app's own record: the launch moment the marking script
-writes is the whole of it.
+writes is the whole of it. A plan bought in the free month sits at Stripe from that day, with nothing charged and its first
+payment set for the moment the free month ends. The app does that by itself.
+
+### Two old settings, if you ever added them
+
+If `SHAPER_SELLER_NAME` and `SHAPER_SELLER_ADDRESS` are in Vercel, delete them. Nothing reads them now.
+
+### When a shaper asks for a copy by email
+
+Every payment window says to email support@shaperassistant.com for a copy of the terms of the purchase and the refund
+policy. Nothing in the app sends it. Answer within five days.
 
 ## By design, so it does not look like a mistake later
 
-- **An account made after step 7's run is not an early user**, however often the script runs afterwards.
+- **An account made after step 6's run is not an early user**, however often the script runs afterwards.
 - **On production the launch moment can only ever be moved later.** The script refuses an earlier one before it writes
   anything.
 - **A shaper who had the old Pro tag keeps every board**, past the GOOD plan's numbers too. The things only the EPIC plan
