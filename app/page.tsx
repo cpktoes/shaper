@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { CardFailedStrip } from "@/components/design/card-failed-strip";
 import { EarlyUserStrip } from "@/components/design/early-user-strip";
+import { LaunchStrip } from "@/components/launch/launch-strip";
 import { rackSavedElsewhere } from "@/components/setup/rack-config";
 import { SetupScreen } from "@/components/setup/setup-screen";
 import { ShopShelf } from "@/components/shop/shop-shelf";
@@ -11,6 +12,7 @@ import { listModels, readRackOrder } from "@/lib/db/queries";
 import { resolveEarlyStripNotice } from "@/lib/early-user-server";
 import { isFounderClaims } from "@/lib/founder";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
+import { resolveLaunchNotice, resolveNewTermsDay } from "@/lib/launch-day-server";
 import { rackModelsFromRows, rackNeedsTipStyle, type RackModel } from "@/lib/models/rack-models";
 
 export const metadata: Metadata = {
@@ -56,11 +58,21 @@ export default async function Home() {
     </Suspense>
   );
 
+  // Phase 31 (D-12): the note that says when paid plans start, in the same place, for a shaper and for a visitor. It shows
+  // only while plans are not on, and the strips above need them on, so they are never drawn together. In a boundary of its
+  // own, so nothing waits on it.
+  const launchNote = (
+    <Suspense fallback={null}>
+      <LaunchNoteAboveTheRack />
+    </Suspense>
+  );
+
   // No bottom bar here since quick 261003-q2f removed the old bottom tab bar: on a phone the six
   // screens are reached from the top bar's menu, so the page is just the setup screen.
   if (!userId) {
     return (
       <>
+        {launchNote}
         {cardFailed}
         <SetupScreen models={[]} shop={shop} />
       </>
@@ -68,6 +80,7 @@ export default async function Home() {
   }
   return (
     <>
+      {launchNote}
       {cardFailed}
       <Suspense fallback={<SetupScreen models={[]} shop={shop} />}>
         <BoardRackData userId={userId} shop={shop} canUnhide={isFounderClaims(sessionClaims)} />
@@ -88,6 +101,12 @@ async function CardFailedAboveTheRack() {
       <EarlyUserStrip notice={cardFailed === null ? early : null} />
     </>
   );
+}
+
+/** Asks the server what may be said about launch day, and for the day the new terms apply, and hands both to the note. */
+async function LaunchNoteAboveTheRack() {
+  const [notice, newTermsDay] = await Promise.all([resolveLaunchNotice(), resolveNewTermsDay()]);
+  return <LaunchStrip notice={notice} newTermsDay={newTermsDay} place="home" />;
 }
 
 /**

@@ -27,13 +27,20 @@
  * opened only where the dev picker is on. `process.env.NODE_ENV` and the settings are read as literal property
  * accesses, because that literal form is what Next writes in as "production" when it builds: in a real build the cookie
  * is never opened, so nothing a visitor sends can set a day.
+ *
+ * **The day the new terms apply** (`resolveNewTermsDay`, plan 31-07) is here too, because the note on the site names it
+ * beside the launch day. It is not a setting: it is read from the live terms page's own dated line, so the note can never
+ * name a day that page does not carry.
  */
 
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { resolveEntitlements } from "./entitlements-server";
 import { tierViewEnabled } from "./entitlements/reader";
+import { shortDayText } from "./launch/calendar-day";
 import { LAUNCH_DAY_COOKIE, NO_LAUNCH_NOTICE, launchDayChoice, launchNoticeAt, type LaunchNotice } from "./launch/launch-day";
+import { newTermsDayOf } from "./legal/fill-days";
+import { readLegalDocument } from "./legal/read-document";
 
 /** The launch day a browser test plays, or null. Never in a production build. */
 async function standInDay(): Promise<string | null> {
@@ -50,3 +57,24 @@ export async function resolveLaunchNoticeNow(): Promise<LaunchNotice> {
 
 /** What the site may say about the launch day on this request. Remembered for the request: asking again costs nothing. */
 export const resolveLaunchNotice = cache(resolveLaunchNoticeNow);
+
+/** Said in the server's log when the terms page could not be read. One fixed sentence: no path, no error text. */
+const NO_TERMS_PAGE = "launch: the Terms of Service could not be read, so the note on the site leaves out the day the new terms apply";
+
+/** Reads the live terms page and takes the new-terms day from its dated line. `resolveNewTermsDay` is this, remembered. */
+async function resolveNewTermsDayNow(): Promise<string | null> {
+  try {
+    const day = newTermsDayOf(await readLegalDocument("terms"));
+    return day === null ? null : shortDayText(day);
+  } catch {
+    console.error(NO_TERMS_PAGE);
+    return null;
+  }
+}
+
+/**
+ * The day the new terms reach an account that already exists, as the screens write a day (`Jan 20, 2027`), or null: while
+ * the terms page carries no such day, or when it can't be read. The note then has no line about it. Remembered for the
+ * request.
+ */
+export const resolveNewTermsDay = cache(resolveNewTermsDayNow);

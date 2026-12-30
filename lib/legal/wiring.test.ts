@@ -188,11 +188,12 @@ describe("only the server reads the founder's files", () => {
     .filter((file) => IMPORTS_IT.test(stripComments(readFileSync(join(REPO_ROOT, file), "utf8"))))
     .sort();
 
-  it("three files import it and no other: the legal pages' own component, the root layout and the billing actions", () => {
-    expect(importers).toEqual(["app/actions/billing.ts", "app/layout.tsx", "components/legal/legal-page.tsx"]);
+  it("four files import it and no other: the legal pages' own component, the root layout, the billing actions and the launch day's reader", () => {
+    // The launch day's reader, because the note on the site names the day the new terms apply (Phase 31, plan 31-07).
+    expect(importers).toEqual(["app/actions/billing.ts", "app/layout.tsx", "components/legal/legal-page.tsx", "lib/launch-day-server.ts"]);
   });
 
-  it("none of the three is a file a browser loads", () => {
+  it("none of the four is a file a browser loads", () => {
     for (const file of importers) {
       const source = readFileSync(join(REPO_ROOT, file), "utf8");
       expect(source, file).not.toMatch(/^\s*["']use client["']/m);

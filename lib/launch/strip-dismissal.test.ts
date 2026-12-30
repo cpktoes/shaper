@@ -1,0 +1,108 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { INSTALL_NOTE_DISMISSAL_KEY } from "../install/install-dismissal";
+import {
+  BANNER_DISMISSAL_KEY,
+  CARD_FAILED_STRIP_DISMISSAL_KEY,
+  EARLY_USER_STRIP_DISMISSAL_KEY,
+  RACK_FULL_STRIP_DISMISSAL_KEY,
+} from "../models/banner-dismissal";
+import { TOOLBAR_TIP_DISMISSAL_KEY } from "../models/toolbar-tip";
+import { LAUNCH_NOTE_CLOSED_KEY, closeLaunchNote, launchNoteClosed } from "./strip-dismissal";
+
+const DAY = "2027-01-12";
+const MOVED = "2027-01-19";
+
+/** Minimal storage stand-in, as lib/models/toolbar-tip.test.ts keeps one. */
+function fakeStorage(initial: Record<string, string> = {}) {
+  const store = new Map(Object.entries(initial));
+  return {
+    getItem: (key: string) => (store.has(key) ? (store.get(key) as string) : null),
+    setItem: (key: string, value: string) => void store.set(key, value),
+    removeItem: (key: string) => void store.delete(key),
+  };
+}
+
+/** Puts a stand-in in place of the browser's lasting storage, or of the visit's. */
+function give(name: "localStorage" | "sessionStorage", storage: unknown) {
+  Object.defineProperty(globalThis, name, { value: storage, configurable: true, writable: true });
+}
+
+describe("the launch note's put-away mark (D-12)", () => {
+  afterEach(() => {
+    for (const name of ["localStorage", "sessionStorage"]) Reflect.deleteProperty(globalThis, name);
+  });
+
+  it("has a key of its own, which no other strip or note uses", () => {
+    expect(LAUNCH_NOTE_CLOSED_KEY).toBe("shaper-launch-note-closed");
+    expect([
+      BANNER_DISMISSAL_KEY,
+      RACK_FULL_STRIP_DISMISSAL_KEY,
+      CARD_FAILED_STRIP_DISMISSAL_KEY,
+      EARLY_USER_STRIP_DISMISSAL_KEY,
+      TOOLBAR_TIP_DISMISSAL_KEY,
+      INSTALL_NOTE_DISMISSAL_KEY,
+    ]).not.toContain(LAUNCH_NOTE_CLOSED_KEY);
+  });
+
+  it("nothing stored: not closed; closed for a day: closed for that day", () => {
+    give("localStorage", fakeStorage());
+    expect(launchNoteClosed(DAY)).toBe(false);
+    closeLaunchNote(DAY);
+    expect(launchNoteClosed(DAY)).toBe(true);
+  });
+
+  it("a launch day that has moved is not closed, and closing that one puts the first out of mind", () => {
+    give("localStorage", fakeStorage());
+    closeLaunchNote(DAY);
+    expect(launchNoteClosed(MOVED)).toBe(false);
+    closeLaunchNote(MOVED);
+    expect(launchNoteClosed(MOVED)).toBe(true);
+    expect(launchNoteClosed(DAY)).toBe(false);
+  });
+
+  it.each(["", "true", "2027-1-12", `${DAY} `, "null", "{}"])("a mark of %j is no launch day's", (held) => {
+    give("localStorage", fakeStorage({ [LAUNCH_NOTE_CLOSED_KEY]: held }));
+    expect(launchNoteClosed(DAY)).toBe(false);
+  });
+
+  it("lasts across visits: it is in the lasting storage and never in the visit's", () => {
+    const lasting = fakeStorage();
+    const visit = fakeStorage();
+    give("localStorage", lasting);
+    give("sessionStorage", visit);
+    closeLaunchNote(DAY);
+    expect(lasting.getItem(LAUNCH_NOTE_CLOSED_KEY)).toBe(DAY);
+    expect(visit.getItem(LAUNCH_NOTE_CLOSED_KEY)).toBeNull();
+    // A new visit: the visit's storage is empty, and the note is still closed.
+    give("sessionStorage", fakeStorage());
+    expect(launchNoteClosed(DAY)).toBe(true);
+  });
+
+  it("with no storage at all, as on the server, it reads as not closed and writes nothing, with no error", () => {
+    give("localStorage", undefined);
+    expect(launchNoteClosed(DAY)).toBe(false);
+    expect(() => closeLaunchNote(DAY)).not.toThrow();
+    expect(launchNoteClosed(DAY)).toBe(false);
+  });
+
+  it("with storage blocked, it reads as not closed and writing does nothing, with no error", () => {
+    const blocked = () => {
+      throw new Error("SecurityError");
+    };
+    give("localStorage", { getItem: blocked, setItem: blocked, removeItem: blocked });
+    expect(() => launchNoteClosed(DAY)).not.toThrow();
+    expect(launchNoteClosed(DAY)).toBe(false);
+    expect(() => closeLaunchNote(DAY)).not.toThrow();
+  });
+
+  it("with the storage itself refused, as Safari does with cookies blocked, the same", () => {
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get: () => {
+        throw new Error("SecurityError");
+      },
+    });
+    expect(launchNoteClosed(DAY)).toBe(false);
+    expect(() => closeLaunchNote(DAY)).not.toThrow();
+  });
+});
