@@ -99,7 +99,7 @@ The founder does each of these, in Stripe's live dashboard. They are the sandbox
       the practice copy, and later the same two on production. Its lines are at the top of the script. Phase 29 changed it
       so that it can't delete a paying shaper's record, and nobody has run it since (`29-07-SUMMARY.md` says why).
       - **2026-12-29:** run it before the marking run of launch day, or not at all. From that run on it gives no plan for a
-        Pro tag (Phase 30, D-22; step 4 of `2026-12-30-what-the-early-users-phase-leaves-for-go-live.md`).
+        Pro tag (Phase 30, D-22; step 3 of `2026-12-30-what-the-early-users-phase-leaves-for-go-live.md`).
 - [ ] **Read a real receipt before selling opens to everybody** (the founder; D-10). It must give the renewal terms, the
       cancellation policy and how to cancel. If one is missing, `29-BUYER-EMAIL-IF-NEEDED.md` is built first.
 - [ ] **Limits, paying and the Shop's rude-name fix go live together** (an agent pushes on the founder's word). The three are

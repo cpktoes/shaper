@@ -64,7 +64,7 @@ The first four are an agent's, on your word. Do them on the day the branch is pu
 - [ ] `npm test`, all green. Then one commit with the two pages and the two words pages in it.
 - [ ] **Yours:** in Vercel, add the setting `SHAPER_LAUNCH_DAY` for **Production**, with launch day written `YYYY-MM-DD`.
       A setting reaches only a deploy made after it, so save it before the push.
-- [ ] The push, on your word. The database steps on the early users' page (its step 2) come before the push.
+- [ ] The push, on your word. The database steps on the early users' page (its step 1) come before the push.
 - [ ] Look at the live site:
       - the terms show the new date, and the day they reach existing accounts
       - the privacy page shows the same new date
