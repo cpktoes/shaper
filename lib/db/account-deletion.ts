@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { NeonHttpDatabase } from "drizzle-orm/neon-http";
 import type { AccountDataDeleted } from "@/lib/clerk-webhook";
 import * as schema from "./schema";
-import { accountEntitlements, modelRatings, models, proFileEvents, userBlanks, userPreferences } from "./schema";
+import { accountEntitlements, emailAnswers, modelRatings, models, planChoices, proFileEvents, userBlanks, userPreferences } from "./schema";
 
 /**
  * Phase 13 item 11a: the atomic delete a signed Clerk `user.deleted` message triggers. Every
@@ -25,9 +25,10 @@ import { accountEntitlements, modelRatings, models, proFileEvents, userBlanks, u
 export type ShaperDatabase = NeonHttpDatabase<typeof schema>;
 
 /**
- * The six owner-scoped deletes, in the order `deleteAccountData` batches them: saved boards,
+ * The eight owner-scoped deletes, in the order `deleteAccountData` batches them: saved boards,
  * the settings row, (quick 261016-mkb) the shaper's saved blanks, (Phase 21) the stars they gave, (Phase 25) the
- * account's own record of its tier and (Phase 26) the count of Pro files made for them. Every table in
+ * account's own record of its tier, (Phase 26) the count of Pro files made for them, and (Phase 32) the plan they chose
+ * in the choose-a-plan window and every answer they gave to the email question. Every table in
  * lib/db/schema.ts with a clerk_user_id column belongs here — lib/db/account-deletion.test.ts's
  * schema scan fails the moment a future table joins that group without being added below. The
  * blanks catalogue has no owner column at all and is never a target.
@@ -53,6 +54,10 @@ export function accountDeletionStatements(database: ShaperDatabase, clerkUserId:
       .returning({ clerkUserId: accountEntitlements.clerkUserId }),
     // Phase 26: the count of Pro files the server made for this shaper. A deleted account leaves no trace of them.
     database.delete(proFileEvents).where(eq(proFileEvents.clerkUserId, clerkUserId)).returning({ id: proFileEvents.id }),
+    // Phase 32 (D-11, D-12): the plan they chose and all their answers to the email question. Neither is proof of a
+    // payment, so neither is kept.
+    database.delete(planChoices).where(eq(planChoices.clerkUserId, clerkUserId)).returning({ clerkUserId: planChoices.clerkUserId }),
+    database.delete(emailAnswers).where(eq(emailAnswers.clerkUserId, clerkUserId)).returning({ id: emailAnswers.id }),
   ] as const;
 }
 
@@ -60,7 +65,7 @@ export async function deleteAccountData(
   database: ShaperDatabase,
   clerkUserId: string,
 ): Promise<AccountDataDeleted> {
-  const [deletedModels, deletedPreferences, deletedBlanks, deletedRatings, deletedEntitlements, deletedProFileEvents] =
+  const [deletedModels, deletedPreferences, deletedBlanks, deletedRatings, deletedEntitlements, deletedProFileEvents, deletedPlanChoices, deletedEmailAnswers] =
     await database.batch(accountDeletionStatements(database, clerkUserId));
   return {
     boards: deletedModels.length,
@@ -69,5 +74,7 @@ export async function deleteAccountData(
     ratings: deletedRatings.length,
     entitlements: deletedEntitlements.length,
     proFileEvents: deletedProFileEvents.length,
+    planChoices: deletedPlanChoices.length,
+    emailAnswers: deletedEmailAnswers.length,
   };
 }
