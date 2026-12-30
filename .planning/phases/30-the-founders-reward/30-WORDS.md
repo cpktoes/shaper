@@ -114,6 +114,7 @@ The name and address come from two settings on the live site. They are stored wi
 | On the EPIC plan at half price, by the year | EPIC plan<br>$60 a year, plus tax where it applies.<br>Half price for as long as your plan keeps running.<br>Renews on Jan 15, 2028. |
 | On the GOOD plan by the month, bought in the free month and not yet paid for | GOOD plan<br>$3 a month, plus tax where it applies.<br>Half price for as long as your plan keeps running.<br>First payment on Feb 5, 2027, when your free month ends. |
 | Under that plan, above its button for the plan above, in place of the sentence about paying the difference | Move up to the EPIC plan and it opens now. Your first payment stays Feb 5, 2027. |
+| The same plan, cancelled before its first payment | GOOD plan<br>Your plan is cancelled, and you won't be charged. Its last day is Feb 4, 2027, then you're on the FAIR plan. You keep every board.<br>Changed your mind? Press Billing History, then reactivate your plan on Stripe's page. |
 | After a plan that ended inside the 60 days | FAIR plan<br>Your GOOD plan has ended. You're on the FAIR plan. You keep every board.<br>Start the GOOD or EPIC plan by Mar 5, 2027 for half price. |
 
 ### 8. The strip in the free month's last seven days
@@ -130,6 +131,10 @@ The name and address come from two settings on the live site. They are stored wi
 |---|---|
 | A new plan, a move up or a cancellation, at the early user's price: one new line | Price: $3 a month (the early user's price) |
 | A new plan, a move up or a cancellation, at the usual price: one new line | Price: $6 a month |
+| A new plan or a move up, bought in the free month and not yet charged: one more line, under the price | First payment: Friday, February 5, 2027 at 9:00 AM PST (Pacific time). Nothing is charged until then. |
+| A cancellation before the first payment: one more line, under the day the plan ends | Cancelled before its first payment. Nothing was charged. |
+| A first payment that doesn't go through: the subject | Shaper Assistant plan: first payment failed (GOOD plan, monthly) |
+| A first payment that doesn't go through: the note's first line | A shaper's first payment didn't go through on Shaper Assistant. They bought the plan in their free month. They keep it for 14 days while Stripe tries again. |
 | A plan at the early user's price that nobody should have: the subject | Shaper Assistant plan: a plan is at the early user's price on an account that is not an early user's (GOOD plan, monthly) |
 | The same note: its first line | A plan is at the early user's price on an account that is not an early user's. Nothing was changed. Look at this plan in Stripe. |
 
