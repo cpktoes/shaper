@@ -62,7 +62,7 @@ describe("buildPlanNotice", () => {
   });
 
   it("goes to support@ and nobody else, from the site's own sender, as text only", () => {
-    for (const kind of ["new-plan", "moved-up", "cancelled", "two-plans", "refunded", "disputed", "unearned-price", "first-payment-failed"] as const) {
+    for (const kind of ["new-plan", "moved-up", "cancelled", "two-plans", "refunded", "disputed", "unearned-price", "first-payment-failed", "unknown-customer"] as const) {
       const body = buildPlanNotice({ kind, tier: "high", interval: "year" }, JANE, NOW_WINTER);
       expect(body.to, kind).toEqual([CONTACT_RECIPIENT]);
       expect(body.from, kind).toBe(CONTACT_SENDER);
@@ -128,7 +128,7 @@ describe("buildPlanNotice", () => {
     });
 
     it("only a two-plans note says it: the day on any other kind of change changes nothing", () => {
-      for (const kind of ["new-plan", "moved-up", "cancelled", "refunded", "disputed", "unearned-price", "first-payment-failed"] as const) {
+      for (const kind of ["new-plan", "moved-up", "cancelled", "refunded", "disputed", "unearned-price", "first-payment-failed", "unknown-customer"] as const) {
         const change: PlanChange = { kind, tier: "high", interval: "month", planFate: "ended" };
         expect(buildPlanNotice({ ...change, lowerPlanChargesAt: ENDS }, JANE, NOW_WINTER), kind).toEqual(buildPlanNotice(change, JANE, NOW_WINTER));
       }
@@ -228,9 +228,10 @@ describe("buildPlanNotice", () => {
 
   // Changed in the open by Phase 30 (plan 30-03): six kinds became seven, the new one being a plan found at the early
   // user's price on an account that is not an early user's. And again by plan 30-12 (D-24): an eighth, for the first
-  // payment of a plan bought in the free month that does not go through.
-  it("has words for all eight kinds", () => {
-    expect(Object.keys(PLAN_NOTICE_COPY.kinds).sort()).toEqual(["cancelled", "disputed", "first-payment-failed", "moved-up", "new-plan", "refunded", "two-plans", "unearned-price"]);
+  // payment of a plan bought in the free month that does not go through. And by Phase 32 (plan 32-02, D-08): a ninth,
+  // for a payment from a customer no account here holds.
+  it("has words for all nine kinds", () => {
+    expect(Object.keys(PLAN_NOTICE_COPY.kinds).sort()).toEqual(["cancelled", "disputed", "first-payment-failed", "moved-up", "new-plan", "refunded", "two-plans", "unearned-price", "unknown-customer"]);
   });
 });
 
@@ -377,6 +378,36 @@ describe("a plan at the early user's price on an account that is not an early us
 function fakeFetch(response: { ok: boolean; status: number; json: () => Promise<unknown> }) {
   return vi.fn().mockResolvedValue(response);
 }
+
+describe("a payment for a plan from a customer no account here holds (Phase 32, plan 32-02; D-08, 29-REVIEW IN-06)", () => {
+  const NOTE: PlanChange = { kind: "unknown-customer", tier: null, interval: null };
+  const STRANGER: PlanNoticeWho = { name: null, email: null, stripeCustomerId: CUSTOMER };
+
+  it("builds the exact email: what was taken, that nothing was unlocked, and what to do in Stripe", () => {
+    expect(buildPlanNotice(NOTE, STRANGER, NOW_WINTER)).toEqual({
+      from: CONTACT_SENDER,
+      to: [CONTACT_RECIPIENT],
+      subject: "Shaper Assistant plan: payment taken for a plan, but no account holds this customer",
+      text: [
+        "A payment was taken for a plan, from a customer no account on Shaper Assistant holds. Nothing was unlocked for anyone. Look at this customer in Stripe: the plan may need to be cancelled and the payment refunded.",
+        "",
+        "Plan: (not known)",
+        "Name: (not known)",
+        "Email: (not known)",
+        `Stripe customer: ${CUSTOMER}`,
+        `When: ${WHEN_WINTER}`,
+        "",
+        "--",
+        "Sent automatically by shaperassistant.com when a plan changes.",
+      ].join("\n"),
+      reply_to: CONTACT_RECIPIENT,
+    });
+  });
+
+  it("the subject is whole: nothing is cut off its end", () => {
+    expect(buildPlanNotice(NOTE, STRANGER, NOW_WINTER).subject.length).toBeLessThan(CONTACT_LIMITS.subjectMax);
+  });
+});
 
 describe("a plan bought in the free month, before its first payment (plan 30-12, D-24)", () => {
   const HALF = TIER_PRICE_CENTS.low.month / 2;

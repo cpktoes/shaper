@@ -45,6 +45,14 @@
  * refund's time is found already kept, and each note is sent only by the delivery that did the thing it tells of. A
  * dispute's "no plan was found" note still waits for the delivery that is answered 200.
  *
+ * **A paid bill from a customer no account here holds is told to the founder** (29-REVIEW IN-06; Phase 32, plan
+ * 32-02). It used to be answered and forgotten, though money had been taken. For that one kind of message Stripe is
+ * asked one more thing (`deps.customerHasLivePlan`): does this customer have a live plan? If so the founder gets one
+ * note with Stripe's customer id, one error line is written, and the message is answered 200. Nothing is unlocked and
+ * nothing is written to any account. With no live plan there is no note. If Stripe cannot be asked, 500, so the
+ * message comes again. Each paid bill is its own note, so a plan left running is told of again at its next payment,
+ * and so is one message Stripe delivers twice: nothing is stored that could make it once only.
+ *
  * **Answers.** 400 "Webhook refused" for everything turned away, the same words whatever was wrong, so a stranger
  * probing the address learns nothing. 200 for a message that was acted on or ignored. 500 "Webhook failed" when the
  * read of Stripe, the write or the ending of a plan failed, which asks Stripe to send the message again; it retries
@@ -91,13 +99,15 @@ export interface StripeWebhookDeps {
   sync: (stripeCustomerId: string) => Promise<StripeSyncAnswer>;
   /** True when an account here holds this Stripe customer. A refund or a dispute about anyone else is left alone. */
   knownCustomer: (stripeCustomerId: string) => Promise<boolean>;
+  /** Does Stripe hold a live plan for this customer? Asked only for a paid bill of a customer no account here holds. */
+  customerHasLivePlan: (stripeCustomerId: string) => Promise<boolean>;
   /** A charge read from Stripe by its id. A dispute's message names its charge and nothing more. Null when Stripe has none. */
   chargeOf: (chargeId: string) => Promise<ChargeLike | null>;
   /** Ends the plan a charge paid for, found from Stripe's own record of the charge: `endPlanOfCharge`. */
   endPlanOfCharge: (charge: ChargeLike) => Promise<EndedPlan>;
   /** Keeps a refund's time on the account. Null when it was already kept; otherwise the time of the refund before it, if any. */
   noteRefund: (stripeCustomerId: string, refundedAt: Date) => Promise<{ before: Date | null } | null>;
-  /** Tells the founder of a refund or a dispute. The same note every sync is handed. What it answers is never read. */
+  /** Tells the founder of a refund, a dispute or a payment nobody here can be matched to. The same note every sync is handed. What it answers is never read. */
   notify: (change: PlanChange, stripeCustomerId: string) => void | Promise<void>;
   log: (level: StripeWebhookLogLevel, line: string) => void;
 }
@@ -120,13 +130,16 @@ export const STRIPE_WEBHOOK_BODIES = Object.freeze({
   failed: "Webhook failed",
 });
 
+/** A plan's bill was paid. The one message about a customer nobody here knows that is looked into. */
+const PAID_BILL_EVENT = "invoice.paid";
+
 /** The messages that mean a customer's plan may have changed. Each is answered by reading that customer from Stripe again. */
 const PLAN_EVENTS: readonly string[] = Object.freeze([
   "checkout.session.completed",
   "customer.subscription.created",
   "customer.subscription.updated",
   "customer.subscription.deleted",
-  "invoice.paid",
+  PAID_BILL_EVENT,
   "invoice.payment_failed",
 ]);
 
@@ -172,6 +185,7 @@ export function unreadyStripeWebhook(log: StripeWebhookDeps["log"]): StripeWebho
     keyMode: "test",
     sync: async () => refuse(),
     knownCustomer: async () => refuse(),
+    customerHasLivePlan: async () => refuse(),
     chargeOf: async () => refuse(),
     endPlanOfCharge: async () => refuse(),
     noteRefund: async () => refuse(),
@@ -361,6 +375,26 @@ async function handleRefundOrDispute(message: StripeMessage, deps: StripeWebhook
   return textResponse(STRIPE_WEBHOOK_BODIES.received, 200);
 }
 
+/**
+ * A paid bill for a customer no account here holds. Answers null when that customer has no live plan: the message is
+ * then ignored like any other about a stranger. See the header.
+ */
+async function handlePaidByStranger(stripeCustomerId: string, deps: StripeWebhookDeps, type: string): Promise<Response | null> {
+  let hasLivePlan: boolean;
+  try {
+    hasLivePlan = await deps.customerHasLivePlan(stripeCustomerId);
+  } catch {
+    // Never log the caught error or its message. See the header.
+    deps.log("error", `Stripe webhook: ${type}, about a customer no account here holds, and Stripe could not be asked whether they have a plan; answering 500 so Stripe sends the message again`);
+    return textResponse(STRIPE_WEBHOOK_BODIES.failed, 500);
+  }
+  if (!hasLivePlan) return null;
+
+  await tell(deps, { kind: "unknown-customer", tier: null, interval: null }, stripeCustomerId);
+  deps.log("error", `Stripe webhook: ${type}, A PAYMENT FOR A PLAN FROM A CUSTOMER NO ACCOUNT HERE HOLDS: nothing was unlocked; look at the customer in Stripe`);
+  return textResponse(STRIPE_WEBHOOK_BODIES.received, 200);
+}
+
 /** Acts on one message whose signature and kind of key have been checked. */
 export async function handleStripeEvent(message: StripeMessage, deps: StripeWebhookDeps): Promise<Response> {
   const type = typeForLog(message.type);
@@ -389,6 +423,8 @@ export async function handleStripeEvent(message: StripeMessage, deps: StripeWebh
   }
 
   if (outcome.kind === "no-record") {
+    const answered = message.type === PAID_BILL_EVENT ? await handlePaidByStranger(stripeCustomerId, deps, type) : null;
+    if (answered !== null) return answered;
     deps.log("info", `Stripe webhook: ${type}, about a customer no account here holds; nothing was written`);
     return textResponse(STRIPE_WEBHOOK_BODIES.ignored, 200);
   }

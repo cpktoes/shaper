@@ -5,8 +5,9 @@ import { foundingDates } from "@/lib/entitlements/founding";
 import { earlyStanding, entitlementsFor } from "@/lib/entitlements/reader";
 import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { FAKE_START, fakeBilling, paidInvoice, type FakeBilling, type FakeSubscription } from "./__fixtures__/fake-billing";
+import { LIVE_STATUSES } from "./plan-state";
 import { PRICES, lookupKeyFor } from "./stripe-catalog";
-import { syncForOwner, syncFromStripe, type SyncDeps } from "./sync";
+import { customerHasLivePlan, syncForOwner, syncFromStripe, type SyncDeps } from "./sync";
 
 /**
  * Reading a customer's plan from Stripe and writing the copy (Phase 29, plan 29-01), pinned as sentences about a
@@ -744,6 +745,33 @@ describe("what is not synced", () => {
     await expect(syncFromStripe(fake.deps, customerId)).rejects.toThrow("Stripe is down");
     expect(row().paidTier).toBeNull();
     expect(fake.calls).not.toContain("store.writePaidFacts");
+  });
+});
+
+describe("customerHasLivePlan: does Stripe hold a live plan for a customer (Phase 32, plan 32-02)", () => {
+  it.each(LIVE_STATUSES)("a plan that is %s is live", async (status) => {
+    const fake = fakeBilling();
+    const customerId = fake.stripe.addCustomer("user_nobody_here_knows");
+    fake.stripe.addSubscription(customerId, { status: "canceled" });
+    fake.stripe.addSubscription(customerId, { status });
+    expect(await customerHasLivePlan(fake.deps, customerId)).toBe(true);
+    expect(fake.calls).toEqual(["stripe.listSubscriptions"]);
+  });
+
+  it("no plan, only plans that have ended, and a customer Stripe does not know: false", async () => {
+    const fake = fakeBilling();
+    const customerId = fake.stripe.addCustomer("user_nobody_here_knows");
+    expect(await customerHasLivePlan(fake.deps, customerId)).toBe(false);
+    fake.stripe.addSubscription(customerId, { status: "canceled" });
+    fake.stripe.addSubscription(customerId, { status: "incomplete_expired" });
+    expect(await customerHasLivePlan(fake.deps, customerId)).toBe(false);
+    expect(await customerHasLivePlan(fake.deps, "cus_nobody_at_all")).toBe(false);
+  });
+
+  it("when Stripe cannot be asked, the failure is the caller's", async () => {
+    const fake = fakeBilling();
+    fake.stripe.failNext("listSubscriptions", new Error("Stripe is down"));
+    await expect(customerHasLivePlan(fake.deps, "cus_nobody_at_all")).rejects.toThrow("Stripe is down");
   });
 });
 

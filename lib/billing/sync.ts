@@ -369,3 +369,11 @@ export async function syncForOwner(deps: SyncDeps, clerkUserId: string): Promise
   if (row === null || row.stripeCustomerId === null) return { kind: "no-customer" };
   return syncFromStripe(deps, row.stripeCustomerId);
 }
+
+/**
+ * Does Stripe hold a live plan for a customer? For Stripe's own messages about a customer no account here holds (Phase
+ * 32, plan 32-02): it reads, and writes nothing. False for a customer Stripe does not know.
+ */
+export async function customerHasLivePlan(deps: { stripe: Pick<BillingStripe, "listSubscriptions"> }, stripeCustomerId: string): Promise<boolean> {
+  return (await deps.stripe.listSubscriptions(stripeCustomerId)).some((subscription) => isLiveStatus(subscription.status));
+}
