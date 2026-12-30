@@ -17,7 +17,7 @@ Open Your plan from your account menu and press Cancel Plan. That takes you to S
 You keep every one. They open and edit as before, and private boards stay private. If you have more than the FAIR plan's 3, you can't save a new one until you're under the number.
 
 **5. Can I get my money back?**
-Yes. Email support@shaperassistant.com within 14 days of your first payment and you get a full refund, once for each shaper. If you moved up in those 14 days, you get both payments back. Your plan ends when you're refunded. Renewals aren't refunded. If the law where you live gives you longer to ask, or another right to a refund, you have that too.
+Yes. Email support@shaperassistant.com within 14 days of your first payment and you get a full refund, once for each shaper. If you moved up in those 14 days, you get both payments back. Your plan ends when you're refunded. Renewals aren't refunded. If the law where you live gives you other refund rights, you keep them.
 
 **6. Can I change plans?**
 You can move up from GOOD to EPIC any time and pay only the difference for the rest of the time you've paid for. To move down, or to switch between monthly and yearly, cancel first, then choose again when your plan ends. If you're on half price, you can start again at half price until [HALF PRICE UNTIL]. After that day, letting your plan end gives up the half price.
@@ -38,4 +38,4 @@ On FAIR and GOOD, new boards join the Community Board Shop. GOOD lets you make u
 Link is Stripe's service, and Stripe takes our payments. You'll also see "Sold through Link" at checkout and get your receipts from Link. We never get your card number.
 
 **12. What if I delete my account?**
-Your plan ends at once and you aren't charged again. There's no refund for the time you've paid for, unless you ask within 14 days of your first payment or the law where you live gives you a refund. Your boards are deleted, so export any you want first.
+Your plan ends at once and you aren't charged again. Ask within 14 days of your first payment for a full refund. No refunds after that, unless the law requires one. Your boards are deleted, so export any you want first.
