@@ -43,7 +43,7 @@ Beside this page: `terms-draft.md`, `privacy-draft.md`, `faq-draft.md`, `notice-
 | "Some features may require a paid plan" | Plans start on launch day. FAIR is free, GOOD and EPIC are paid. Buying a plan means agreeing to the terms shown that day | The plans have names now, and /pricing is "not found" until launch day |
 | "payments are handled by our payment provider, and you agree to their terms too" | The plan comes from us. Stripe, through Link, charges and collects every payment, renewals included | Stripe's terms ask us to tell buyers this, and to link to its customer terms |
 | "subscriptions renew automatically until cancelled..." | The same, by the month or year, cancelled online in Your plan | Says where |
-| "payments are not refundable" | Full refund within 14 days of the first payment, once for each shaper. Moving up brings no new 14 days. More where the law gives more | Your rule |
+| "payments are not refundable" | Full refund within 14 days of the first payment, once for each shaper. Moving up brings no new 14 days. A longer time to ask, or another right to a refund, where the law gives one; never more money than was paid | Your rule |
 | (nothing) | Stripe may also refund under Link's own rules | It can, within 60 days, and its rules win where ours are stricter |
 | "We may change prices with at least 30 days' notice before your next renewal" | We email at least 30 days before the renewal the new price starts at | Says how |
 | (nothing) | A change that takes something off a plan reaches a paying shaper only at renewal, with 30 days' email | Your rule. Adding things can happen at once |
