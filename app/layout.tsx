@@ -14,6 +14,7 @@ import { FitDefaultsProvider } from "@/components/fit-defaults-provider";
 import { BlankMakersProvider } from "@/components/blank-makers-provider";
 import { StarredBlanksProvider } from "@/components/starred-blanks-provider";
 import { EntitlementsProvider } from "@/components/entitlements-provider";
+import { PlansOpenProvider } from "@/components/launch/plans-open-provider";
 import { BrandProvider } from "@/components/brand-provider";
 import { CommunityProvider } from "@/components/community-provider";
 import { DisplayNameDialog } from "@/components/community/display-name-dialog";
@@ -34,6 +35,7 @@ import { resolveBrandHandoff } from "@/lib/brand-server";
 import { resolveCommunityHandoff } from "@/lib/community-server";
 import { resolveEntitlementsHandoff } from "@/lib/entitlements-server";
 import { resolveEarlyUser } from "@/lib/early-user-server";
+import { resolveLaunchNotice } from "@/lib/launch-day-server";
 import { PRIVACY_ROUTE } from "@/lib/privacy/copy";
 import { TERMS_ROUTE } from "@/lib/legal/documents";
 import { readTermsDay } from "@/lib/legal/read-document";
@@ -101,6 +103,9 @@ export const viewport: Viewport = {
  * (the not-found page) may carry the day as it stood at the build, and that is right: the Terms file changes only with
  * a deploy, which builds every such page again. Whatever a page shows, the server reads the day again before it stores
  * a yes.
+ *
+ * An eleventh (Phase 31, D-10): whether a launch notice is showing, which is when the pricing page and the FAQ can be
+ * read before plans are on. Only that one yes or no goes to the browser, for the links to the two pages.
  */
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const [
@@ -114,6 +119,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     entitlementsHandoff,
     earlyUser,
     termsDay,
+    launchNotice,
   ] = await Promise.all([
     resolveUnitsHandoff(),
     resolvePrintRailInstructionsHandoff(),
@@ -128,6 +134,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     resolveEarlyUser(),
     // The day the Terms of Service are dated (Phase 30, D-17), for the line in the agreement window that names them.
     readTermsDay(),
+    // Whether the pricing page and the FAQ can be read before plans are on (Phase 31, D-10). Remembered for the request,
+    // so those two pages asking again cost nothing.
+    resolveLaunchNotice(),
   ]);
   return (
     // ClerkProvider is the outermost app-level provider — it owns nothing about the theme or
@@ -200,6 +209,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                     {/* What the account's tier includes (Phase 25), outside the brand so every screen under it can
                         ask whether a Pro feature is theirs. For drawing only: the server decides every save again. */}
                     <EntitlementsProvider handoff={entitlementsHandoff}>
+                      {/* One yes or no for the links to the pricing page and the FAQ (Phase 31, D-10): never the day. */}
+                      <PlansOpenProvider noticeShowing={launchNotice.kind !== "none"}>
                       {/* A premium shaper's own brand (Phase 19), read by App Default Settings, SUMMARY and 3D. */}
                       <BrandProvider handoff={brandHandoff}>
                         {/* The shaper's own display name (Phase 21), read by App Default Settings' COMMUNITY group. */}
@@ -244,6 +255,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                           </ThemeProvider>
                         </CommunityProvider>
                       </BrandProvider>
+                      </PlansOpenProvider>
                     </EntitlementsProvider>
                   </StarredBlanksProvider>
                 </BlankMakersProvider>
