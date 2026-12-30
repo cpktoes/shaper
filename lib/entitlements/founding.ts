@@ -134,6 +134,28 @@ export function foundingDates(launchAt: Date | null | undefined): FoundingDates 
 }
 
 /**
+ * The month rule backwards (plan 30-12): the launch moment whose free month ends exactly at `freeMonthEnds`, or null
+ * when no launch moment has that end.
+ *
+ * The answer is the same day number and time of day one month before. Some moments are the end of no free month: the
+ * 29th, 30th or 31st of a month whose month before is shorter and has no such day (Mar 30 after a 28-day February,
+ * Dec 31 after November). A launch on the shorter month's last day ends on that same day number, never later, so
+ * nothing ends on those days. A short month's last day is the end of several launches (Jan 28 to 31 all end on
+ * Feb 28); the answer is then the one with the same day number.
+ *
+ * It exists for the founder's test sitting, where a free month's end has to fall a few hours ahead: a shell's own
+ * month arithmetic goes wrong at a month's end, and on those days there is no answer to find. Whatever it answers is
+ * proved by running the month rule forwards on it. Null for anything that is not a real time.
+ */
+export function launchForFreeMonthEnd(freeMonthEnds: Date | null | undefined): Date | null {
+  const end = timeOf(freeMonthEnds);
+  if (end === null) return null;
+  const launch = monthsOnUtc(end, -FREE_MONTHS);
+  if (Number.isNaN(launch) || monthsOnUtc(launch, FREE_MONTHS) !== end) return null;
+  return new Date(launch);
+}
+
+/**
  * Where a launch moment puts an account at `now`. Each window is open from the launch moment up to, but not at, its
  * end; before the launch moment both are closed. A launch moment that is not a valid time is not an early user's and
  * has no dates, and a `now` that is not a time opens nothing.

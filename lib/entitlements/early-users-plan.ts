@@ -20,6 +20,9 @@
  *   else are never counted here and never written.
  * - On production a launch moment can only ever be moved later, and never by more than 48 hours without the word that
  *   says launch slipped, because a later moment starts every early user's free month again.
+ * - `--free-month-ends-in` (plan 30-12, D-24) is a move for the founder's test sitting on the development copy, and is
+ *   never taken on production: it works out the launch moment whose free month ends a number of minutes from now and
+ *   moves the record's to it, so a first payment set for the free month's end can be watched the same afternoon.
  * - Everything printed is a fixed sentence holding counts and days (Phase 25, D-13). No id, name, email, key or
  *   address is ever printed. Days are written in the founder's own time zone, Pacific time, with the exact instant in
  *   brackets, so a mistyped year or hour is seen at a glance.
@@ -29,7 +32,7 @@
  * reads the old tag in Clerk and never says what it looked like.
  */
 
-import { HALF_PRICE_DAYS, foundingDates, lastWholeDayText } from "./founding";
+import { HALF_PRICE_DAYS, foundingDates, lastWholeDayText, launchForFreeMonthEnd } from "./founding";
 import { type RecordRow, HAND_MARK_SOURCE, SITE_OWNER_SOURCE, keepsPro, listingRefusal, scrubForPrint } from "./move-plan";
 import { TIER_NAMES } from "./tier-table";
 
@@ -132,8 +135,36 @@ export function rowsForGuards(rows: readonly EarlyRow[]): RecordRow[] {
 // The options
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** A moment as typed: the word `now`, or an instant. */
-export type TypedMoment = "now" | Date;
+/**
+ * A moment as typed: the word `now`, an instant, or, for `--free-month-ends-in`, the number of minutes from now at
+ * which the free month is to end. That last one is only ever a move's moment, and the launch moment it means is worked
+ * out from the script's clock (`momentTyped`).
+ */
+export type TypedMoment = "now" | Date | { freeMonthEndsInMinutes: number };
+
+/**
+ * The fewest minutes `--free-month-ends-in` takes: five more than the two hours before a free month's end in which a
+ * plan is charged at once (`FIRST_PAYMENT_LEAD_MS` in `lib/billing/first-payment.ts`; this file may not read it, so
+ * its test holds the two together). With fewer there would be no time left to buy a plan whose first payment waits.
+ */
+export const LEAST_FREE_MONTH_MINUTES = 125;
+
+/** The most: 27 days, under the shortest month, so the launch moment worked out is always in the past. */
+export const MOST_FREE_MONTH_MINUTES = 27 * 24 * 60;
+
+/** True for a whole number of minutes `--free-month-ends-in` takes. */
+function isFreeMonthMinutes(minutes: unknown): minutes is number {
+  return typeof minutes === "number" && Number.isInteger(minutes) && minutes >= LEAST_FREE_MONTH_MINUTES && minutes <= MOST_FREE_MONTH_MINUTES;
+}
+
+/** The minutes typed after `--free-month-ends-in`, or null for any other moment and for none. */
+export function freeMonthMinutesTyped(typed: TypedMoment | null): number | null {
+  return typed !== null && typed !== "now" && !(typed instanceof Date) ? typed.freeMonthEndsInMinutes : null;
+}
+
+/** Why `--free-month-ends-in` is never taken on production. The options say it before anything is read, and the verdict says it again. */
+const NEVER_ON_PRODUCTION =
+  "--free-month-ends-in is never taken with --production: it is for the development copy alone, where it brings a free month's end near for a test sitting.";
 
 /** What the script was asked to do, or why it refuses before doing anything. */
 export type EarlyOptions =
@@ -150,7 +181,8 @@ export type EarlyOptions =
 
 const PLAIN_OPTIONS = ["--check", "--production", "--verbose", "--launch-slipped"];
 const MOMENT_OPTIONS = ["--launch-at", "--move-launch-to"];
-const KNOWN_OPTIONS = ["--check", "--production", "--verbose", "--launch-at", "--move-launch-to", "--launch-slipped"];
+const FREE_MONTH_OPTION = "--free-month-ends-in";
+const KNOWN_OPTIONS = ["--check", "--production", "--verbose", "--launch-at", "--move-launch-to", "--launch-slipped", FREE_MONTH_OPTION];
 
 /** An instant written with its own offset: a day, a time of day, and `Z` or hours and minutes from UTC. */
 const INSTANT_FORM = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -195,6 +227,10 @@ function instantOf(text: string): Date | null {
  * (beside a move: launch really did slip by days). A moment is the word `now` or an instant written with its own
  * offset; a date with no time, or a time with no offset, is refused, because the hour it meant would be a guess.
  *
+ * It also knows `--free-month-ends-in <minutes>` (plan 30-12): a whole number of minutes, 125 or more. It is a move
+ * whose moment is worked out later from the script's clock, so it is handed back as the move's moment. It is refused
+ * by name with `--production`, before anything is read, and beside either moment option or `--launch-slipped`.
+ *
  * Anything else is refused by name, so a mistyped `--check` can never become a run that writes. `--check` beside a
  * move is allowed: it shows what the move would do. What was typed where a moment goes is never repeated back.
  */
@@ -202,10 +238,24 @@ export function readEarlyOptions(args: readonly string[]): EarlyOptions {
   const refused = (reason: string): EarlyOptions => ({ status: "refused", reason: `${reason} Nothing was read or changed.` });
   const plain = new Set<string>();
   const moments = new Map<string, TypedMoment>();
+  let freeMonthEndsIn: number | null = null;
   for (let at = 0; at < args.length; at += 1) {
     const arg = args[at];
     if (PLAIN_OPTIONS.includes(arg)) {
       plain.add(arg);
+      continue;
+    }
+    if (arg === FREE_MONTH_OPTION) {
+      if (freeMonthEndsIn !== null) return refused(`${arg} was typed more than once.`);
+      at += 1;
+      const typed = at < args.length ? args[at] : "";
+      const minutes = /^[1-9][0-9]{0,5}$/.test(typed) ? Number(typed) : 0;
+      if (!isFreeMonthMinutes(minutes)) {
+        return refused(
+          `${arg} needs a whole number of minutes after it, from ${LEAST_FREE_MONTH_MINUTES} to ${MOST_FREE_MONTH_MINUTES}: how far ahead of now the free month is to end.`,
+        );
+      }
+      freeMonthEndsIn = minutes;
       continue;
     }
     if (!MOMENT_OPTIONS.includes(arg)) {
@@ -226,6 +276,13 @@ export function readEarlyOptions(args: readonly string[]): EarlyOptions {
   const launchAt = moments.get("--launch-at") ?? null;
   const moveLaunchTo = moments.get("--move-launch-to") ?? null;
   const launchSlipped = plain.has("--launch-slipped");
+  // Production first, and by name: nothing else typed beside it can let this option through there (T-30-74).
+  if (freeMonthEndsIn !== null && plain.has("--production")) return refused(NEVER_ON_PRODUCTION);
+  if (freeMonthEndsIn !== null && (launchAt !== null || moveLaunchTo !== null)) {
+    return refused(
+      `${FREE_MONTH_OPTION} can't be typed with --launch-at or --move-launch-to: it works the launch moment out for itself, and then moves the record's to it.`,
+    );
+  }
   if (launchAt !== null && moveLaunchTo !== null) {
     return refused(
       "--launch-at and --move-launch-to can't be typed together: the first says when launch is, the second moves a launch moment that is already on the record.",
@@ -240,7 +297,7 @@ export function readEarlyOptions(args: readonly string[]): EarlyOptions {
     production: plain.has("--production"),
     verbose: plain.has("--verbose"),
     launchAt,
-    moveLaunchTo,
+    moveLaunchTo: freeMonthEndsIn === null ? moveLaunchTo : { freeMonthEndsInMinutes: freeMonthEndsIn },
     launchSlipped,
   };
 }
@@ -248,10 +305,45 @@ export function readEarlyOptions(args: readonly string[]): EarlyOptions {
 /**
  * The instant a typed moment means. The word `now` is the script's own clock, read once at the start of the run and
  * handed in here, so one run uses one instant for every row it writes.
+ *
+ * For `--free-month-ends-in` it is the launch moment whose free month ends that many minutes after the clock
+ * (`launchForFreeMonthEnd`). On a day no launch moment has that end the answer is a time that is not one, which the
+ * verdict refuses. It is never nothing, because nothing would read as no move having been typed.
  */
 export function momentTyped(typed: TypedMoment | null, clock: Date): Date | null {
   if (typed === null) return null;
-  return typed === "now" ? new Date(clock.getTime()) : typed;
+  if (typed === "now") return new Date(clock.getTime());
+  if (typed instanceof Date) return typed;
+  const ends = new Date(clock.getTime() + typed.freeMonthEndsInMinutes * MINUTE_MS);
+  return launchForFreeMonthEnd(ends) ?? new Date(Number.NaN);
+}
+
+/** A moment as `20:40 UTC on March 31, 2027`: the time of day first, in UTC, which is what the founder is told to wait for. */
+function utcTimeText(moment: Date): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(moment);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((found) => found.type === type)?.value ?? "";
+  return `${part("hour")}:${part("minute")} UTC on ${part("month")} ${part("day")}, ${part("year")}`;
+}
+
+/**
+ * Why `--free-month-ends-in` can't go ahead at `now`, in one sentence that says when it can. No launch moment has a
+ * free month that ends on the 29th, 30th or 31st after a shorter month, and every later moment of that month is the
+ * same, so the first end that has one is the first moment of the next month (UTC). The script will work once its
+ * clock is within the minutes asked for of that.
+ */
+function noLaunchEndsThen(now: number, minutes: number): string {
+  const wanted = new Date(now + minutes * MINUTE_MS);
+  const nextMonth = Date.UTC(wanted.getUTCFullYear(), wanted.getUTCMonth() + 1, 1);
+  const first = Math.ceil((nextMonth - minutes * MINUTE_MS) / MINUTE_MS) * MINUTE_MS;
+  return `Refusing to go on: no launch moment has a free month that ends ${minutes} minutes from now. That moment falls on a day the month before it does not have, and by the month rule no free month ends on such a day. It will work from ${utcTimeText(new Date(first))}.`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -297,6 +389,10 @@ export type LaunchVerdict =
  * - Off production a move may go either way, because that is how the founder's test sitting plays a later day.
  * - A record that holds more than one moment is refused, except by a move, which sets them all to one; a production
  *   move is then judged against the latest of them, so nobody's dates can move earlier.
+ * - With `freeMonthEndsIn` (the minutes typed after `--free-month-ends-in`, plan 30-12) the move's moment must be the
+ *   launch moment whose free month ends that many minutes after `now`, and nothing else: on production it is refused
+ *   by name; with no such moment (a day no launch has that end) it stops and says the first time of day, in UTC, at
+ *   which it will work; and a moment that does not end then is refused. After that it is judged as any move is.
  */
 export function launchVerdict(input: {
   typed: { launchAt: Date | null; moveLaunchTo: Date | null };
@@ -304,12 +400,28 @@ export function launchVerdict(input: {
   now: Date;
   production: boolean;
   slipped: boolean;
+  freeMonthEndsIn?: number | null;
 }): LaunchVerdict {
   const refused = (reason: string): LaunchVerdict => ({ status: "refused", reason: `${reason} Nothing was changed.` });
   const now = timeOf(input.now);
   if (now === null) return refused("Refusing to go on: this machine's clock did not give a real time.");
   const { launchAt, moveLaunchTo } = input.typed;
   if (launchAt !== null && moveLaunchTo !== null) return refused("Refusing to go on: a launch moment and a move were both typed.");
+  const nearEnd = input.freeMonthEndsIn ?? null;
+  if (nearEnd !== null) {
+    if (input.production) return refused(`Refusing to go on: ${NEVER_ON_PRODUCTION}`);
+    if (!isFreeMonthMinutes(nearEnd)) {
+      return refused(
+        `Refusing to go on: --free-month-ends-in takes a whole number of minutes, from ${LEAST_FREE_MONTH_MINUTES} to ${MOST_FREE_MONTH_MINUTES}.`,
+      );
+    }
+    if (launchAt !== null) return refused("Refusing to go on: --free-month-ends-in moves a launch moment that is on the record. It never sets the first one.");
+    const ends = moveLaunchTo === null ? null : foundingDates(moveLaunchTo);
+    if (ends === null) return refused(noLaunchEndsThen(now, nearEnd));
+    if (ends.freeUntil.getTime() !== now + nearEnd * MINUTE_MS) {
+      return refused(`Refusing to go on: the launch moment handed in is not the one whose free month ends ${nearEnd} minutes from now.`);
+    }
+  }
   const typed = moveLaunchTo ?? launchAt;
   if (typed !== null && foundingDates(typed) === null) return refused("Refusing to go on: the moment typed is not a real time.");
   const farFromNow = (time: number) => Math.abs(time - now) > PRODUCTION_REACH_MS;

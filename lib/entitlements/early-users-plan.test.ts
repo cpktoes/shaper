@@ -1215,7 +1215,7 @@ describe("--free-month-ends-in: a free month's end brought near, for a sitting o
       expect(window).toMatchObject({ early: true, freeMonthOpen: true, halfPriceOpen: true });
       expect((window.dates?.freeUntil.getTime() ?? 0) - CLOCK.getTime()).toBe(200 * MINUTE);
 
-      const record: AccountRecord = { foundingLaunchAt: rowOf("user_fresh-test")?.foundingLaunchAt ?? null };
+      const record: AccountRecord = { grantTier: null, grantEndsAt: null, foundingLaunchAt: rowOf("user_fresh-test")?.foundingLaunchAt ?? null };
       const standing = earlyStanding(record, CLOCK);
       expect(standing?.freeUntil).toEqual(at(CLOCK, 200 * MINUTE));
       expect(standing?.freeMonthEnds).toEqual(at(CLOCK, 200 * MINUTE));
