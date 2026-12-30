@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
-import { BILLING_COPY, agreementWords, moveUpWords, moveUpWordsVersion, offeredLookupKey, type AgreementWords, type PlanInterval } from "../lib/billing/billing-copy";
+import { BILLING_COPY, agreementWords, moveUpWords, moveUpWordsVersion, offeredLookupKey, termsLineText, type AgreementWords, type PlanInterval } from "../lib/billing/billing-copy";
 import { BILLING_STAND_IN_CHOICES, BILLING_STAND_IN_TO, billingStandInFacts, billingStandInLaunch, billingStandInStanding, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
 import { EARLY_COPY, earlyMoveUpVersion, earlyMoveUpWords, type EarlyMoveUpInput } from "../lib/billing/early-copy";
 import { foundersCents } from "../lib/billing/founders-guard";
@@ -9,6 +9,7 @@ import { planDayText } from "../lib/billing/plan-view";
 import { HOME_PATH } from "../lib/billing/return-path";
 import { foundingDates, lastWholeDayText } from "../lib/entitlements/founding";
 import { TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId } from "../lib/entitlements/tier-table";
+import { TERMS_ROUTE } from "../lib/legal/documents";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { priceText } from "../lib/pricing/price-text";
@@ -20,7 +21,14 @@ import { brandStandIn } from "./helpers/brand";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { asEarlyUser, type EarlyChoice } from "./helpers/early";
 import { asShaper } from "./helpers/plan";
+import { termsDay } from "./helpers/terms";
 import { tierView } from "./helpers/tier";
+
+/**
+ * The day the Terms of Service are dated, read from the real Terms page with the app's own reader (Phase 30, D-17):
+ * every window names the Terms by it, and every version is worked out with it. Never typed here.
+ */
+const TERMS_DAY = termsDay();
 
 /**
  * Moving up from the lower paid plan to the higher one, walked in a browser on a computer, an iPhone and an Android
@@ -130,7 +138,7 @@ async function moveUpWordsFor(page: Page, choice: BillingStandInChoice): Promise
   const facts = billingStandInFacts(choice, new Date());
   const day = planDayText(facts.paidPeriodEnd, zone);
   if (facts.paidInterval === null || day === null) throw new Error(`${choice} has no plan to move up from`);
-  return { words: moveUpWords(facts.paidInterval, day), version: moveUpWordsVersion(facts.paidInterval, day), interval: facts.paidInterval, zone, day };
+  return { words: moveUpWords(facts.paidInterval, day, TERMS_DAY), version: moveUpWordsVersion(facts.paidInterval, day, TERMS_DAY), interval: facts.paidInterval, zone, day };
 }
 
 /**
@@ -154,6 +162,7 @@ async function earlyMoveUpSaid(page: Page, choice: EarlyChoice): Promise<{ said:
       cents: inside ? foundersCents(HIGH, facts.paidInterval)! : usualCents,
       usualCents,
       halfPriceLastDay: inside ? null : lastWholeDayText(halfPriceUntil, zone),
+      termsDay: TERMS_DAY,
     },
     zone,
   };
@@ -177,6 +186,13 @@ async function expectWords(page: Page, words: AgreementWords): Promise<void> {
   await expect(page.getByRole("dialog", { name: words.title })).toBeVisible();
   await expect(agreement(page).locator("[data-agreement-title]")).toHaveText(words.title);
   await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
+  await expect(agreement(page).locator("[data-agreement-terms]")).toHaveText(termsLineText(words.terms));
+  // The Terms' own name in that line is a link that opens them in a new tab, which can't reach back into this one.
+  const termsLink = agreement(page).locator("[data-agreement-terms-link]");
+  await expect(termsLink).toHaveText(words.terms.link);
+  await expect(termsLink).toHaveAttribute("href", TERMS_ROUTE);
+  await expect(termsLink).toHaveAttribute("target", "_blank");
+  await expect(termsLink).toHaveAttribute("rel", "noopener noreferrer");
   await expect(agreement(page).locator("label")).toHaveText(words.tick);
   await expect(go(page)).toHaveText(words.go);
   await expect(cancel(page)).toHaveText(words.cancel);
@@ -223,7 +239,7 @@ test.describe("moving up to the higher plan (plan 29-06)", () => {
       expect(words.lines.join(" ")).not.toContain(`a ${other}`);
       await expect(agreement(page)).toContainText(day);
       // Never a first purchase's window: nothing here names the lower plan's price or starts a second plan.
-      await expect(agreement(page)).not.toContainText(agreementWords(offeredLookupKey(HIGH, period))!.title);
+      await expect(agreement(page)).not.toContainText(agreementWords(offeredLookupKey(HIGH, period), TERMS_DAY)!.title);
 
       // Dimmed until the box is ticked.
       await expect(tick(page)).not.toBeChecked();
@@ -326,7 +342,7 @@ test.describe("moving up to the higher plan (plan 29-06)", () => {
     await openPricing(page);
     await choose(page, HIGH).click();
     await expect(agreement(page)).toHaveAttribute("data-agreement", offeredLookupKey(HIGH, "month"), SERVER);
-    await expectWords(page, agreementWords(offeredLookupKey(HIGH, "month"))!);
+    await expectWords(page, agreementWords(offeredLookupKey(HIGH, "month"), TERMS_DAY)!);
     await cancel(page).click();
     await expect(agreement(page)).toHaveCount(0);
 
@@ -337,7 +353,7 @@ test.describe("moving up to the higher plan (plan 29-06)", () => {
     await expect(page.locator('[data-pricing-interval="year"]')).toHaveAttribute("aria-pressed", "true");
     await choose(page, HIGH).click();
     await expect(agreement(page)).toHaveAttribute("data-agreement", offeredLookupKey(HIGH, "year"), SERVER);
-    await expectWords(page, agreementWords(offeredLookupKey(HIGH, "year"))!);
+    await expectWords(page, agreementWords(offeredLookupKey(HIGH, "year"), TERMS_DAY)!);
     await expect(card(page, HIGH).locator("[data-pricing-line]")).toHaveCount(0);
   });
 
@@ -631,8 +647,8 @@ test.describe("an early user moves up to the higher plan (plan 30-04)", () => {
     expect(lines).toContain(EARLY_COPY.moveUpHalf(priceText(usualCents)));
     await expect(agreement(page)).toContainText(input.renewsOn);
     // Never the normal move-up words, which would name the usual price while the card names half of it.
-    expect(version).not.toBe(moveUpWordsVersion("month", input.renewsOn));
-    await expect(agreement(page).locator("[data-agreement-lines] p")).not.toHaveText([...moveUpWords("month", input.renewsOn).lines]);
+    expect(version).not.toBe(moveUpWordsVersion("month", input.renewsOn, TERMS_DAY));
+    await expect(agreement(page).locator("[data-agreement-lines] p")).not.toHaveText([...moveUpWords("month", input.renewsOn, TERMS_DAY).lines]);
 
     // Dimmed until the box is ticked, then one press, carrying that window's own version and no plan, price or amount.
     await expect(go(page)).toBeDisabled();

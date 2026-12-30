@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+import { LEGAL_DOCUMENTS, termsEffectiveDay } from "@/lib/legal/documents";
 import { HALF_PRICE_DAYS } from "@/lib/entitlements/founding";
 import { CARD_GRACE_DAYS, earlyStanding, type AccountRecord, type EarlyStanding } from "@/lib/entitlements/reader";
 import { FAKE_START, fakeBilling, type FakeBilling } from "./__fixtures__/fake-billing";
-import { AGREEMENT_WORDS_VERSION, OFFERED_PLANS, agreementText, agreementWords, type OfferedPlan } from "./billing-copy";
+import { OFFERED_PLANS, agreementText, agreementWords, agreementWordsVersion, termsLineText, type OfferedPlan } from "./billing-copy";
 import {
   CHECKOUT_OPEN_MINUTES,
   CONSENT_ID_KEY,
@@ -33,8 +36,18 @@ const ORIGIN = "http://localhost:3000";
 const DAY = 24 * 60 * 60 * 1000;
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
 
+/**
+ * The day the Terms of Service are dated, read from the real Terms page as the server reads it: every offer's words
+ * name the Terms by it (Phase 30, D-17). Never typed here. Two made-up days stand in where the date has to change.
+ */
+const TERMS_DAY = termsEffectiveDay(readFileSync(fileURLToPath(new URL(`../../${LEGAL_DOCUMENTS.terms.file}`, import.meta.url)), "utf8"))!;
+const MADE_UP_DAY = "March 2, 2027";
+const LATER_MADE_UP_DAY = "April 5, 2027";
+/** The version of the normal words for the real Terms' day: what a press by somebody who is not an early user carries. */
+const NORMAL_VERSION = agreementWordsVersion(TERMS_DAY)!;
+
 function press(overrides: Partial<CheckoutInput> = {}): CheckoutInput {
-  return { clerkUserId: USER, lookupKey: "low_month", agreed: true, wordsVersion: AGREEMENT_WORDS_VERSION, origin: ORIGIN, returnPath: "/pricing", ...overrides };
+  return { clerkUserId: USER, lookupKey: "low_month", agreed: true, wordsVersion: NORMAL_VERSION, origin: ORIGIN, returnPath: "/pricing", termsDay: TERMS_DAY, ...overrides };
 }
 
 /** Nothing was asked of Stripe and nothing was written. */
@@ -74,7 +87,7 @@ describe("the yes and the words", () => {
     expectUntouched(fake);
   });
 
-  it.each([["an-older-version"], [""], [null], [undefined], [AGREEMENT_WORDS_VERSION.toUpperCase() + "x"], [[AGREEMENT_WORDS_VERSION]]])(
+  it.each([["an-older-version"], [""], [null], [undefined], [NORMAL_VERSION.toUpperCase() + "x"], [[NORMAL_VERSION]]])(
     "a yes to words of version %s is refused: nothing is asked or written",
     async (wordsVersion) => {
       const fake = fakeBilling();
@@ -82,14 +95,114 @@ describe("the yes and the words", () => {
       // and why: here a word, never the price, so there is no day half price ended to name.
       expect(await startCheckoutFor(fake.deps, press({ wordsVersion }))).toEqual({
         kind: "words-changed",
-        words: agreementWords("low_month"),
-        version: AGREEMENT_WORDS_VERSION,
+        words: agreementWords("low_month", TERMS_DAY),
+        version: NORMAL_VERSION,
         why: "words",
         halfPriceEndedAt: null,
       });
       expectUntouched(fake);
     },
   );
+});
+
+describe("the words name the Terms of Service by their date (Phase 30, D-17, T-30-30, T-30-31, T-30-32)", () => {
+  const LAUNCH = new Date(FAKE_START.getTime() - 10 * DAY);
+  const record = (over: Partial<AccountRecord> = {}): AccountRecord => ({ grantTier: null, grantEndsAt: null, foundingLaunchAt: LAUNCH, ...over });
+  const standingAt = (days: number) => earlyStanding(record(), new Date(LAUNCH.getTime() + days * DAY));
+  const NO_DAY = [null, undefined, "", " ", "soon", "March 2", "2027-03-02", "[NOTICE DAY]", 20270302] as const;
+
+  it.each(NO_DAY.map((day) => [JSON.stringify(day) ?? "undefined", day] as const))(
+    "with %s for the day there are no words to agree to: no consent, no checkout, nothing asked of Stripe",
+    async (_name, day) => {
+      for (const early of [null, standingAt(10), standingAt(40), standingAt(70)]) {
+        for (const plan of OFFERED_PLANS) {
+          const fake = fakeBilling();
+          fake.store.failNext("recordConsent", new Error("no yes must ever be stored without a day to name the Terms by"));
+          fake.stripe.failNext("createCheckoutSession", new Error("no checkout must ever be made without a day to name the Terms by"));
+          const termsDay = day as unknown as string | null;
+          // Whatever version the press carries: the normal one, or an early user's own.
+          for (const wordsVersion of [NORMAL_VERSION, checkoutOfferFor(plan, standingAt(10), TERMS_DAY)!.version, "an-older-version"]) {
+            expect(await startCheckoutFor(fake.deps, press({ lookupKey: plan.lookupKey, wordsVersion, early, termsDay }))).toEqual({ kind: "no-terms-day" });
+          }
+          expectUntouched(fake);
+          expect(checkoutOfferFor(plan, early, termsDay)).toBeNull();
+        }
+      }
+    },
+  );
+
+  it("the checks that need no words still come first: an unknown plan, an account held for good, an unticked box", async () => {
+    const fake = fakeBilling();
+    expect(await startCheckoutFor(fake.deps, press({ lookupKey: "low_week", termsDay: null }))).toEqual({ kind: "unknown-plan" });
+    expect(await startCheckoutFor(fake.deps, press({ heldForGood: true, termsDay: null }))).toEqual({ kind: "have-plan", unlocked: true });
+    expect(await startCheckoutFor(fake.deps, press({ agreed: false, termsDay: null }))).toEqual({ kind: "not-agreed" });
+    expectUntouched(fake);
+  });
+
+  it.each(OFFERED_PLANS.map((plan) => [plan.lookupKey, plan] as const))("%s: the yes is stored with the terms line and the renewing sentence, under a version built with that day", async (_key, plan) => {
+    for (const day of [TERMS_DAY, MADE_UP_DAY]) {
+      const fake = fakeBilling();
+      const offer = checkoutOfferFor(plan, null, day)!;
+      expect((await startCheckoutFor(fake.deps, press({ lookupKey: plan.lookupKey, wordsVersion: offer.version, termsDay: day }))).kind).toBe("go");
+      expect(fake.store.consents).toHaveLength(1);
+      const stored = fake.store.consents[0];
+      expect(stored.wordsVersion).toBe(agreementWordsVersion(day));
+      expect(stored.words).toBe(agreementText(plan.lookupKey, day));
+      const lines = stored.words.split("\n");
+      expect(lines).toContain(`Our Terms of Service, dated ${day}, apply to your plan.`);
+      expect(lines.at(-2)).toBe(termsLineText(offer.words.terms));
+      expect(lines.at(-1)).toBe("I agree that my plan renews until I cancel, and I ask for it to start now.");
+    }
+  });
+
+  it("an early user's yes carries the same line, and its version follows the day too", async () => {
+    for (const plan of OFFERED_PLANS) {
+      const early = standingAt(10);
+      const versions = [TERMS_DAY, MADE_UP_DAY, LATER_MADE_UP_DAY].map((day) => checkoutOfferFor(plan, early, day)!.version);
+      expect(new Set(versions).size).toBe(3);
+      const fake = fakeBilling();
+      const offer = checkoutOfferFor(plan, early, MADE_UP_DAY)!;
+      expect((await startCheckoutFor(fake.deps, press({ lookupKey: plan.lookupKey, wordsVersion: offer.version, early, termsDay: MADE_UP_DAY }))).kind).toBe("go");
+      expect(fake.store.consents[0].words.split("\n")).toContain(`Our Terms of Service, dated ${MADE_UP_DAY}, apply to your plan.`);
+      expect(fake.store.consents[0].wordsVersion).toBe(offer.version);
+    }
+  });
+
+  it("a version built with yesterday's date, sent after the Terms' date changed, is answered with the server's own words: a change of words, with nothing stored", async () => {
+    for (const plan of OFFERED_PLANS) {
+      const fake = fakeBilling();
+      const yesterday = agreementWordsVersion(MADE_UP_DAY);
+      expect(await startCheckoutFor(fake.deps, press({ lookupKey: plan.lookupKey, wordsVersion: yesterday, termsDay: LATER_MADE_UP_DAY }))).toEqual({
+        kind: "words-changed",
+        words: agreementWords(plan.lookupKey, LATER_MADE_UP_DAY),
+        version: agreementWordsVersion(LATER_MADE_UP_DAY),
+        why: "words",
+        halfPriceEndedAt: null,
+      });
+      expectUntouched(fake);
+      // The words that come back name the Terms by today's date, and the same press with their version goes through.
+      expect((await startCheckoutFor(fake.deps, press({ lookupKey: plan.lookupKey, wordsVersion: agreementWordsVersion(LATER_MADE_UP_DAY), termsDay: LATER_MADE_UP_DAY }))).kind).toBe("go");
+    }
+  });
+
+  it("the same for an early user, inside the 60 days and after them: an early version built with yesterday's date is a change of words, never of price", async () => {
+    for (const plan of OFFERED_PLANS) {
+      for (const days of [10, 40, 70]) {
+        const fake = fakeBilling();
+        const early = standingAt(days);
+        const yesterday = checkoutOfferFor(plan, standingAt(40), MADE_UP_DAY)!.version;
+        const now = checkoutOfferFor(plan, early, LATER_MADE_UP_DAY)!;
+        expect(await startCheckoutFor(fake.deps, press({ lookupKey: plan.lookupKey, wordsVersion: yesterday, early, termsDay: LATER_MADE_UP_DAY })), `${days} days`).toEqual({
+          kind: "words-changed",
+          words: now.words,
+          version: now.version,
+          why: "words",
+          halfPriceEndedAt: null,
+        });
+        expectUntouched(fake);
+      }
+    }
+  });
 });
 
 describe("the request sent to Stripe", () => {
@@ -168,8 +281,8 @@ describe("a first purchase", () => {
       interval: plan.interval,
       amountCents: TIER_PRICE_CENTS[plan.tier][plan.interval],
       currency: "usd",
-      wordsVersion: AGREEMENT_WORDS_VERSION,
-      words: agreementText(lookupKey),
+      wordsVersion: NORMAL_VERSION,
+      words: agreementText(lookupKey, TERMS_DAY),
     });
     expect(fake.store.consents[0].createdAt.getTime()).toBeGreaterThanOrEqual(at.getTime());
   });
@@ -614,7 +727,7 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
   const AFTER_FREE_MONTH = standingAt(40)!;
   const AFTER_60 = standingAt(70)!;
   const founders = (plan: OfferedPlan) => PRICES.find((price) => price.set === "founders" && price.tier === plan.tier && price.interval === plan.interval)!;
-  const said = (plan: OfferedPlan, freeMonth: boolean) => ({ lookupKey: plan.lookupKey, earlyCents: founders(plan).cents, usualCents: plan.cents, freeMonth });
+  const said = (plan: OfferedPlan, freeMonth: boolean) => ({ lookupKey: plan.lookupKey, earlyCents: founders(plan).cents, usualCents: plan.cents, freeMonth, termsDay: TERMS_DAY });
 
   it("the three standings are what their names say", () => {
     expect(IN_FREE_MONTH.freeUntil).not.toBeNull();
@@ -631,7 +744,7 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
         [IN_FREE_MONTH, true],
         [AFTER_FREE_MONTH, false],
       ] as const) {
-        const offer = checkoutOfferFor(plan, standing)!;
+        const offer = checkoutOfferFor(plan, standing, TERMS_DAY)!;
         expect(offer.lookupKey).toBe(founders(plan).lookupKey);
         expect(offer.cents).toBe(founders(plan).cents);
         expect(offer.cents).toBe(foundersCents(plan.tier, plan.interval));
@@ -646,25 +759,25 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
 
     it("everyone else: the plan's own key, the tier table's cents, the normal words and this build's version", () => {
       for (const standing of [null, undefined, AFTER_60, standingAt(-1), standingAt(HALF_PRICE_DAYS)]) {
-        expect(checkoutOfferFor(plan, standing)).toEqual({
+        expect(checkoutOfferFor(plan, standing, TERMS_DAY)).toEqual({
           lookupKey: plan.lookupKey,
           cents: TIER_PRICE_CENTS[plan.tier][plan.interval],
-          words: agreementWords(plan.lookupKey),
-          text: agreementText(plan.lookupKey),
-          version: AGREEMENT_WORDS_VERSION,
+          words: agreementWords(plan.lookupKey, TERMS_DAY),
+          text: agreementText(plan.lookupKey, TERMS_DAY),
+          version: NORMAL_VERSION,
         });
       }
     });
 
     it("a standing that is not the reader's own shape earns the normal price, never the half one", () => {
       for (const wrong of [{}, { halfPriceUntil: "2027-03-01T00:00:00.000Z" }, { halfPriceUntil: true }, { halfPriceUntil: new Date("never") }, "low-and-high", 1, true]) {
-        expect(checkoutOfferFor(plan, wrong as unknown as EarlyStanding)?.lookupKey, JSON.stringify(wrong)).toBe(plan.lookupKey);
+        expect(checkoutOfferFor(plan, wrong as unknown as EarlyStanding, TERMS_DAY)?.lookupKey, JSON.stringify(wrong)).toBe(plan.lookupKey);
       }
     });
 
     it("an early user's yes to the early words: Stripe is asked for the founders' price, and the yes is stored at its cents with its words", async () => {
       const fake = fakeBilling();
-      const offer = checkoutOfferFor(plan, IN_FREE_MONTH)!;
+      const offer = checkoutOfferFor(plan, IN_FREE_MONTH, TERMS_DAY)!;
       const outcome = await startCheckoutFor(fake.deps, press({ lookupKey: plan.lookupKey, wordsVersion: offer.version, early: IN_FREE_MONTH }));
       expect(outcome).toEqual({ kind: "go", url: fake.stripe.sessions[0].url });
       expect(fake.stripe.sessions).toHaveLength(1);
@@ -687,7 +800,7 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
 
     it("an early user's yes to the normal words is sent back the early words, unticked: nothing is asked or written", async () => {
       const fake = fakeBilling();
-      const offer = checkoutOfferFor(plan, IN_FREE_MONTH)!;
+      const offer = checkoutOfferFor(plan, IN_FREE_MONTH, TERMS_DAY)!;
       expect(await startCheckoutFor(fake.deps, press({ lookupKey: plan.lookupKey, early: IN_FREE_MONTH }))).toEqual({
         kind: "words-changed",
         words: offer.words,
@@ -699,8 +812,8 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
     });
 
     it("the free month's words are not the words after it: a yes to either is sent back by an account that stands at the other", async () => {
-      const inMonth = checkoutOfferFor(plan, IN_FREE_MONTH)!;
-      const after = checkoutOfferFor(plan, AFTER_FREE_MONTH)!;
+      const inMonth = checkoutOfferFor(plan, IN_FREE_MONTH, TERMS_DAY)!;
+      const after = checkoutOfferFor(plan, AFTER_FREE_MONTH, TERMS_DAY)!;
       expect(inMonth.version).not.toBe(after.version);
       for (const [standing, sent, own] of [
         [AFTER_FREE_MONTH, inMonth, after],
@@ -720,7 +833,7 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
     });
 
     it("nobody is sold half price by sending an early version: not a stranger, not an early user past the 60 days, not one whose launch is still to come", async () => {
-      const earlyVersions = [checkoutOfferFor(plan, IN_FREE_MONTH)!.version, checkoutOfferFor(plan, AFTER_FREE_MONTH)!.version];
+      const earlyVersions = [checkoutOfferFor(plan, IN_FREE_MONTH, TERMS_DAY)!.version, checkoutOfferFor(plan, AFTER_FREE_MONTH, TERMS_DAY)!.version];
       for (const early of [undefined, null, AFTER_60, standingAt(-1)]) {
         for (const wordsVersion of earlyVersions) {
           const fake = fakeBilling();
@@ -729,8 +842,8 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
           const ended = early?.halfPriceEndedAt ?? null;
           expect(await startCheckoutFor(fake.deps, press({ lookupKey: plan.lookupKey, wordsVersion, early }))).toEqual({
             kind: "words-changed",
-            words: agreementWords(plan.lookupKey),
-            version: AGREEMENT_WORDS_VERSION,
+            words: agreementWords(plan.lookupKey, TERMS_DAY),
+            version: NORMAL_VERSION,
             why: ended === null ? "words" : "price",
             halfPriceEndedAt: ended === null ? null : ended.toISOString(),
           });
@@ -740,13 +853,13 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
         const fake = fakeBilling();
         expect((await startCheckoutFor(fake.deps, press({ lookupKey: plan.lookupKey, early }))).kind).toBe("go");
         expect(fake.stripe.sessions[0].params.line_items).toEqual([{ price: `price_fake_${plan.lookupKey}`, quantity: 1 }]);
-        expect(fake.store.consents[0]).toMatchObject({ amountCents: plan.cents, wordsVersion: AGREEMENT_WORDS_VERSION, words: agreementText(plan.lookupKey) });
+        expect(fake.store.consents[0]).toMatchObject({ amountCents: plan.cents, wordsVersion: NORMAL_VERSION, words: agreementText(plan.lookupKey, TERMS_DAY) });
       }
     });
 
     it("an early user can still name only the four plans: a founders' key as the plan is an unknown plan", async () => {
       const fake = fakeBilling();
-      const offer = checkoutOfferFor(plan, IN_FREE_MONTH)!;
+      const offer = checkoutOfferFor(plan, IN_FREE_MONTH, TERMS_DAY)!;
       expect(await startCheckoutFor(fake.deps, press({ lookupKey: founders(plan).lookupKey, wordsVersion: offer.version, early: IN_FREE_MONTH }))).toEqual({ kind: "unknown-plan" });
       expectUntouched(fake);
     });
@@ -757,7 +870,7 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
       ["nothing", () => null],
     ])("Stripe's founders' price reads %s: nothing is agreed to on record and nothing is sold", async (_name, wrong) => {
       const fake = fakeBilling();
-      const offer = checkoutOfferFor(plan, IN_FREE_MONTH)!;
+      const offer = checkoutOfferFor(plan, IN_FREE_MONTH, TERMS_DAY)!;
       const price = fake.stripe.prices.find((one) => one.lookupKey === founders(plan).lookupKey)!;
       price.unit_amount = wrong(founders(plan).cents);
       expect(await startCheckoutFor(fake.deps, press({ lookupKey: plan.lookupKey, wordsVersion: offer.version, early: IN_FREE_MONTH }))).toEqual({ kind: "price-mismatch" });
@@ -771,7 +884,7 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
     const customerId = fake.stripe.addCustomer(USER);
     fake.store.addRow(USER, { stripeCustomerId: customerId });
     fake.stripe.addSubscription(customerId);
-    const offer = checkoutOfferFor(OFFERED_PLANS[0], AFTER_FREE_MONTH)!;
+    const offer = checkoutOfferFor(OFFERED_PLANS[0], AFTER_FREE_MONTH, TERMS_DAY)!;
     expect(await startCheckoutFor(fake.deps, press({ wordsVersion: offer.version, early: AFTER_FREE_MONTH }))).toEqual({ kind: "have-plan", unlocked: true });
     expect(fake.store.consents).toEqual([]);
     expect(fake.stripe.sessions).toEqual([]);
@@ -779,7 +892,7 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
 
   it("the limit of starts in an hour counts an early user's starts too", async () => {
     const fake = fakeBilling();
-    const offer = checkoutOfferFor(OFFERED_PLANS[0], IN_FREE_MONTH)!;
+    const offer = checkoutOfferFor(OFFERED_PLANS[0], IN_FREE_MONTH, TERMS_DAY)!;
     const go = () => startCheckoutFor(fake.deps, press({ wordsVersion: offer.version, early: IN_FREE_MONTH }));
     for (let n = 0; n < MAX_CONSENTS_AN_HOUR; n += 1) expect((await go()).kind, `press ${n + 1}`).toBe("go");
     expect(await go()).toEqual({ kind: "too-many" });
@@ -793,7 +906,7 @@ describe("a price that changed under an open window is said to be the price (Pha
   const standingAt = (days: number) => earlyStanding(record(), new Date(LAUNCH.getTime() + days * DAY));
   const ENDED_AT = new Date(LAUNCH.getTime() + HALF_PRICE_DAYS * DAY);
   /** The two early versions of a plan's words: in the free month, and after it. */
-  const earlyVersions = (plan: OfferedPlan) => [checkoutOfferFor(plan, standingAt(10))!.version, checkoutOfferFor(plan, standingAt(40))!.version];
+  const earlyVersions = (plan: OfferedPlan) => [checkoutOfferFor(plan, standingAt(10), TERMS_DAY)!.version, checkoutOfferFor(plan, standingAt(40), TERMS_DAY)!.version];
 
   it.each(OFFERED_PLANS.map((plan) => [plan.lookupKey, plan] as const))(
     "%s: the early words sent after the 60 days ended are answered with why set to price, the day they ended, the normal words, and nothing stored or asked",
@@ -803,8 +916,8 @@ describe("a price that changed under an open window is said to be the price (Pha
           const fake = fakeBilling();
           expect(await startCheckoutFor(fake.deps, press({ lookupKey: plan.lookupKey, wordsVersion, early: standingAt(days) })), `${days} days`).toEqual({
             kind: "words-changed",
-            words: agreementWords(plan.lookupKey),
-            version: AGREEMENT_WORDS_VERSION,
+            words: agreementWords(plan.lookupKey, TERMS_DAY),
+            version: NORMAL_VERSION,
             why: "price",
             halfPriceEndedAt: ENDED_AT.toISOString(),
           });
@@ -818,7 +931,7 @@ describe("a price that changed under an open window is said to be the price (Pha
     const plan = OFFERED_PLANS[0];
     const justBefore = earlyStanding(record(), new Date(ENDED_AT.getTime() - 1000))!;
     const before = fakeBilling();
-    const offer = checkoutOfferFor(plan, justBefore)!;
+    const offer = checkoutOfferFor(plan, justBefore, TERMS_DAY)!;
     expect((await startCheckoutFor(before.deps, press({ wordsVersion: offer.version, early: justBefore }))).kind).toBe("go");
     expect(before.store.consents[0].amountCents).toBe(foundersCents(plan.tier, plan.interval));
 
@@ -836,8 +949,8 @@ describe("a price that changed under an open window is said to be the price (Pha
     const fake = fakeBilling();
     expect(await startCheckoutFor(fake.deps, press({ lookupKey: OFFERED_PLANS[0].lookupKey, wordsVersion: version(), early: standingAt(70) }))).toEqual({
       kind: "words-changed",
-      words: agreementWords(OFFERED_PLANS[0].lookupKey),
-      version: AGREEMENT_WORDS_VERSION,
+      words: agreementWords(OFFERED_PLANS[0].lookupKey, TERMS_DAY),
+      version: NORMAL_VERSION,
       why: "words",
       halfPriceEndedAt: null,
     });
@@ -867,11 +980,11 @@ describe("a plan started again by an early user (Phase 30, D-20)", () => {
     const early = standing(over, FAKE_START)!;
     expect(early.halfPriceUntil).not.toBeNull();
     for (const plan of OFFERED_PLANS) {
-      const offer = checkoutOfferFor(plan, early)!;
+      const offer = checkoutOfferFor(plan, early, TERMS_DAY)!;
       expect(offer.lookupKey).toBe(founders(plan).lookupKey);
       expect(offer.cents).toBe(founders(plan).cents);
       // And it is exactly the offer an early user who never had a plan is made on the same day.
-      expect(offer).toEqual(checkoutOfferFor(plan, standing({}, FAKE_START)));
+      expect(offer).toEqual(checkoutOfferFor(plan, standing({}, FAKE_START), TERMS_DAY));
     }
 
     // The press itself: Stripe still holds the ended plan, which does not stand in the way, and the price is the founders'.
@@ -879,7 +992,7 @@ describe("a plan started again by an early user (Phase 30, D-20)", () => {
     const customerId = fake.stripe.addCustomer(USER);
     fake.store.addRow(USER, { stripeCustomerId: customerId });
     fake.stripe.addSubscription(customerId, { status: "canceled" });
-    const offer = checkoutOfferFor(OFFERED_PLANS[0], early)!;
+    const offer = checkoutOfferFor(OFFERED_PLANS[0], early, TERMS_DAY)!;
     expect((await startCheckoutFor(fake.deps, press({ wordsVersion: offer.version, early }))).kind).toBe("go");
     expect(fake.stripe.sessions[0].params.line_items).toEqual([{ price: `price_fake_${founders(OFFERED_PLANS[0]).lookupKey}`, quantity: 1 }]);
     expect(fake.store.consents[0]).toMatchObject({ amountCents: founders(OFFERED_PLANS[0]).cents, wordsVersion: offer.version });
@@ -890,12 +1003,12 @@ describe("a plan started again by an early user (Phase 30, D-20)", () => {
     const early = standing(over, late)!;
     expect(early.halfPriceUntil).toBeNull();
     for (const plan of OFFERED_PLANS) {
-      expect(checkoutOfferFor(plan, early)).toMatchObject({ lookupKey: plan.lookupKey, cents: TIER_PRICE_CENTS[plan.tier][plan.interval], version: AGREEMENT_WORDS_VERSION });
+      expect(checkoutOfferFor(plan, early, TERMS_DAY)).toMatchObject({ lookupKey: plan.lookupKey, cents: TIER_PRICE_CENTS[plan.tier][plan.interval], version: NORMAL_VERSION });
     }
     const fake = fakeBilling();
     expect((await startCheckoutFor(fake.deps, press({ early }))).kind).toBe("go");
     expect(fake.stripe.sessions[0].params.line_items).toEqual([{ price: "price_fake_low_month", quantity: 1 }]);
-    expect(fake.store.consents[0]).toMatchObject({ amountCents: TIER_PRICE_CENTS.low.month, wordsVersion: AGREEMENT_WORDS_VERSION });
+    expect(fake.store.consents[0]).toMatchObject({ amountCents: TIER_PRICE_CENTS.low.month, wordsVersion: NORMAL_VERSION });
   });
 });
 
@@ -907,7 +1020,7 @@ describe("an account held for good is never sold a plan (Phase 30, D-21, T-30-08
   const inside = earlyStanding({ grantTier: null, grantEndsAt: null, foundingLaunchAt: LAUNCH }, FAKE_START)!;
 
   it.each(OFFERED_PLANS.map((plan) => [plan.lookupKey, plan] as const))("%s: answered as already having the plan, whatever version is sent, with no yes stored and no checkout made", async (_key, plan) => {
-    const versions = [AGREEMENT_WORDS_VERSION, checkoutOfferFor(plan, inside)!.version, checkoutOfferFor(plan, { ...inside, freeUntil: null })!.version, "an-older-version", undefined, null];
+    const versions = [NORMAL_VERSION, checkoutOfferFor(plan, inside, TERMS_DAY)!.version, checkoutOfferFor(plan, { ...inside, freeUntil: null }, TERMS_DAY)!.version, "an-older-version", undefined, null];
     for (const wordsVersion of versions) {
       for (const standing of [early, inside, null, undefined]) {
         const fake = fakeBilling();

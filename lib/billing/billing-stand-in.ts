@@ -51,7 +51,7 @@
 
 import { earlyStanding, paidStanding, type PaidStanding } from "@/lib/entitlements/reader";
 import type { PaidTierId } from "@/lib/entitlements/tier-table";
-import { AGREEMENT_WORDS_VERSION, offeredPlanOf, type PlanInterval } from "./billing-copy";
+import { offeredPlanOf, type PlanInterval } from "./billing-copy";
 import { PLAN_MARK_CHANGED, PLAN_MARK_WELCOME, safeReturnPath, withPlanMark, type ReturnPath } from "./return-path";
 
 export const BILLING_STAND_IN_ENV = "SHAPER_BILLING_STAND_IN";
@@ -238,9 +238,10 @@ export type BillingStandInCheckout = "unknown-plan" | "not-agreed" | "words-chan
  * shaper now. `billing-stand-in.test.ts` asks the real code the same questions and holds the answers equal.
  *
  * `offerVersion` is the version of the words the server worked out for the pretend shaper's own offer (Phase 30: an
- * early user inside the 60 days is shown the early user's words, and their version is another). The action hands it
- * in from the real road's own rule; this file knows no price, so it works none out. Left out, the words are this
- * build's normal ones, as for anyone who is not an early user.
+ * early user inside the 60 days is shown the early user's words, and their version is another; and every version is
+ * worked out with the day the Terms of Service are dated). The action hands it in from the real road's own rule; this
+ * file knows no price and reads no Terms, so it works none out. With no version handed in there are no words the
+ * server stands behind, and no press agrees to them.
  *
  * Then, as on the real road, what Stripe holds: with the `unfinished` choice the press is told the last payment was
  * never finished, and goes nowhere. Every other choice goes on.
@@ -250,11 +251,11 @@ export function billingStandInCheckout(input: {
   agreed: unknown;
   wordsVersion: unknown;
   choice?: BillingStandInChoice;
-  offerVersion?: string;
+  offerVersion: string | null | undefined;
 }): BillingStandInCheckout {
   if (offeredPlanOf(input.lookupKey) === null) return "unknown-plan";
   if (input.agreed !== true) return "not-agreed";
-  if (input.wordsVersion !== (input.offerVersion ?? AGREEMENT_WORDS_VERSION)) return "words-changed";
+  if (typeof input.offerVersion !== "string" || input.wordsVersion !== input.offerVersion) return "words-changed";
   if (input.choice === "unfinished") return "unfinished";
   return "go";
 }

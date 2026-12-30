@@ -23,6 +23,12 @@
  * as the plan is an unknown plan, as it always was. The words an early user is shown have a version of their own, so a
  * press that does not carry the version of the server's own offer is answered with the server's words, unticked.
  *
+ * **The words name the Terms of Service by their date (Phase 30, D-17).** Every action that builds the window's words,
+ * to show them or to check a yes against them, first reads the day on the Terms page's own Effective date line, on the
+ * server (`readTermsDay`), and hands it to the code that builds them. The browser sends nothing about it: no action
+ * gained a parameter. If the day cannot be read there are no words to agree to, so nothing is sold: the press is
+ * answered "try again" before any yes is stored and before Stripe is asked for a page.
+ *
  * **Payment is open only where the new rules are on.** Each action asks the one reader (`requireEntitlements`) and
  * goes on only when its answer is live, so with the go-live switch off or at interim these actions do nothing at all.
  * They also need a Stripe key that may be used here (`lib/billing/stripe-client.ts`); without one, payment is not open.
@@ -114,6 +120,7 @@ import { standInEarlyStanding, standInHeldForGood, standInPlanFacts } from "@/li
 import { entitlementsOrThrow, requireEntitlements, resolveEntitlements } from "@/lib/entitlements-server";
 import { paidStanding, type EarlyStanding } from "@/lib/entitlements/reader";
 import type { PaidTierId, TierId } from "@/lib/entitlements/tier-table";
+import { readTermsDay } from "@/lib/legal/read-document";
 import { peekVisitorWindow, recordVisitorHit, type VisitorWindowStore } from "@/lib/rate-limit/visitor-window";
 
 /** What starting a checkout answers. Only `go` sends the browser anywhere. */
@@ -315,11 +322,13 @@ async function standInCheckout(lookupKey: unknown, agreed: unknown, wordsVersion
   const origin = allowedOrigin((await headers()).get("origin"));
   if (origin === null) return { kind: "not-open" };
 
-  // The offer the server would make this pretend shaper now, for the plan pressed. Null for a plan nobody offers.
+  // The offer the server would make this pretend shaper now, for the plan pressed, in words that name the Terms by the
+  // day read from their own page. Null for a plan nobody offers, and with no day.
   const now = new Date();
   const plan = offeredPlanOf(lookupKey);
   const early = standInEarlyStanding(choice, held.tier, now);
-  const offer = plan === null ? null : checkoutOfferFor(plan, early);
+  const termsDay = await readTermsDay();
+  const offer = plan === null ? null : checkoutOfferFor(plan, early, termsDay);
 
   const said = billingStandInCheckout({ lookupKey, agreed, wordsVersion, choice, offerVersion: offer?.version });
   if (said === "unknown-plan" || plan === null) return { kind: "not-open" };
@@ -327,13 +336,14 @@ async function standInCheckout(lookupKey: unknown, agreed: unknown, wordsVersion
   // real road answers one, right after the plan is known and before the yes is looked at (D-21).
   if (standInHeldForGood(choice, held.tier, now)) return { kind: "have-plan", unlocked: true };
   if (said === "not-agreed") return { kind: "not-agreed" };
-  // The price list could not stand behind an offer: nothing is sold, as on the real road.
+  // No day to name the Terms by, or a price list that could not stand behind an offer: nothing is sold, as on the real
+  // road.
   if (offer === null) return { kind: "try-again" };
   switch (said) {
     case "unfinished":
       return { kind: "unfinished" };
     case "words-changed":
-      return wordsChanged(wordsChangedFor(plan, offer, early, wordsVersion));
+      return wordsChanged(wordsChangedFor(plan, offer, early, wordsVersion, termsDay));
     case "go":
       return { kind: "go", url: billingStandInAddress(origin, safeReturnPath(returnTo)) };
   }
@@ -444,10 +454,17 @@ async function standInPortal(page: unknown, returnTo: unknown): Promise<OpenPort
  * price, and where it stands is the reader's own answer for the pretend record (`standInEarlyStanding`). Every other
  * choice is on the normal prices with no standing, exactly as before there were early users. A pretend shaper held on
  * the top plan plays an account held for good, which is sold nothing: a plan it pays for is never moved (D-21).
+ * `termsDay` is the day the Terms are dated, read by the caller from their own page: the move's words name them by it.
  */
-function standInMoveUpOfferAt(choice: BillingStandInChoice, heldTier: TierId, timeZone: unknown, now: Date): ReturnType<typeof moveUpOfferOf> {
+function standInMoveUpOfferAt(
+  choice: BillingStandInChoice,
+  heldTier: TierId,
+  timeZone: unknown,
+  now: Date,
+  termsDay: string | null,
+): ReturnType<typeof moveUpOfferOf> {
   const pretend = pretendMoveUpPlans(billingStandInFacts(choice, now), billingStandInLaunch(choice, now) === null ? "normal" : "founders");
-  const offer = moveUpOfferOf(pretend.plans, pretend.prices, zoneOf(timeZone), standInEarlyStanding(choice, heldTier, now));
+  const offer = moveUpOfferOf(pretend.plans, pretend.prices, termsDay, zoneOf(timeZone), standInEarlyStanding(choice, heldTier, now));
   // Held on the top plan for good: a plan the pretend shaper pays for is never moved, and with no plan there is
   // nothing to move, exactly as on the real road.
   if (offer.kind !== "buy" && standInHeldForGood(choice, heldTier, now)) return { kind: "your-plan", standing: "not-good" };
@@ -472,8 +489,10 @@ async function standInMoveUpOffer(timeZone: unknown): Promise<MoveUpOfferResult>
   }
   if (!held.live || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
 
-  const offer = standInMoveUpOfferAt(choice, held.tier, timeZone, new Date());
+  const offer = standInMoveUpOfferAt(choice, held.tier, timeZone, new Date(), await readTermsDay());
   if (offer.kind === "move-up") return { kind: "move-up", words: offer.words, wordsVersion: offer.wordsVersion };
+  // The plan could move, and there is no day to name the Terms by: no words, so nothing is offered.
+  if (offer.kind === "no-terms-day") return { kind: "try-again" };
   return { kind: offer.kind };
 }
 
@@ -498,7 +517,9 @@ async function standInMoveUp(agreed: unknown, wordsVersion: unknown, returnTo: u
   if (origin === null) return { kind: "not-open" };
 
   if (agreed !== true) return { kind: "not-agreed" };
-  const offer = standInMoveUpOfferAt(choice, held.tier, timeZone, new Date());
+  const offer = standInMoveUpOfferAt(choice, held.tier, timeZone, new Date(), await readTermsDay());
+  // No day to name the Terms by: there are no words to agree to, so nothing is started, as on the real road.
+  if (offer.kind === "no-terms-day") return { kind: "try-again" };
   if (offer.kind !== "move-up") return { kind: "your-plan" };
   // A stand-in's words only ever differ as words: the suite cannot make the 60 days end under an open window.
   if (wordsVersion !== offer.wordsVersion) {
@@ -539,12 +560,17 @@ export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVe
       // the server read them. Never the browser's word.
       early: buyer.early,
       heldForGood: buyer.heldForGood,
+      // The day the Terms of Service are dated, read on the server from their own page: the words name them by it.
+      termsDay: await readTermsDay(),
     });
     switch (outcome.kind) {
       case "go":
         return { kind: "go", url: outcome.url };
       case "have-plan":
         return { kind: "have-plan", unlocked: outcome.unlocked };
+      case "no-terms-day":
+        console.error("billing: the Terms' day could not be read, so there were no words to agree to and nothing was sold");
+        return { kind: "try-again" };
       case "not-agreed":
       case "too-many":
       case "unfinished":
@@ -722,7 +748,7 @@ export async function moveUpOffer(timeZone: unknown): Promise<MoveUpOfferResult>
   try {
     const offer = await moveUpOfferFor(
       { billing: deps, moveUp },
-      { clerkUserId: userId, timeZone: zoneOf(timeZone), early: buyer.early, heldForGood: buyer.heldForGood },
+      { clerkUserId: userId, timeZone: zoneOf(timeZone), early: buyer.early, heldForGood: buyer.heldForGood, termsDay: await readTermsDay() },
     );
     switch (offer.kind) {
       case "move-up":
@@ -730,6 +756,9 @@ export async function moveUpOffer(timeZone: unknown): Promise<MoveUpOfferResult>
       case "buy":
       case "your-plan":
         return { kind: offer.kind };
+      case "no-terms-day":
+        console.error("billing: the Terms' day could not be read, so there were no words to show and no move up was offered");
+        return { kind: "try-again" };
       case "price-mismatch":
         console.error("billing: Stripe's price for a plan is not the app's own figure for it, so no move up was offered");
         return { kind: "try-again" };
@@ -781,6 +810,8 @@ export async function startMoveUp(agreed: unknown, wordsVersion: unknown, return
         // The server's own read of the caller's record for this request, never anything the browser sent.
         early: buyer.early,
         heldForGood: buyer.heldForGood,
+        // The day the Terms of Service are dated, read on the server from their own page.
+        termsDay: await readTermsDay(),
       },
     );
     switch (outcome.kind) {
@@ -795,6 +826,9 @@ export async function startMoveUp(agreed: unknown, wordsVersion: unknown, return
       case "your-plan":
         // No plan to move, or one that can't move from here: Your plan says how things stand.
         return { kind: "your-plan" };
+      case "no-terms-day":
+        console.error("billing: the Terms' day could not be read, so there were no words to agree to and no move up was started");
+        return { kind: "try-again" };
       case "price-mismatch":
         console.error("billing: Stripe's price for a plan is not the app's own figure for it, so no move up was started");
         return { kind: "try-again" };

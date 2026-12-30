@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest";
 import { lastWholeDayText } from "@/lib/entitlements/founding";
 import { earlyStanding, heldForGood, type EarlyStanding } from "@/lib/entitlements/reader";
 import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+import { LEGAL_DOCUMENTS, termsEffectiveDay } from "@/lib/legal/documents";
 import { fakeBilling, type FakeBilling, type FakeRow, type FakeSubscription } from "./__fixtures__/fake-billing";
-import { AGREEMENT_WORDS_VERSION, agreementText, agreementWords, moveUpText, moveUpWords, moveUpWordsVersion, OFFERED_PLANS, type OfferedPlan } from "./billing-copy";
+import { agreementWordsVersion, agreementText, agreementWords, moveUpText, moveUpWords, moveUpWordsVersion, OFFERED_PLANS, type OfferedPlan } from "./billing-copy";
 import { checkoutOfferFor, startCheckoutFor } from "./checkout";
 import { EARLY_COPY, earlyAgreementText, earlyMoveUpText, earlyMoveUpVersion, earlyMoveUpWords, type EarlyMoveUpInput } from "./early-copy";
 import { foundersCents } from "./founders-guard";
@@ -38,6 +39,12 @@ const ORIGIN = "https://www.shaperassistant.com";
 const ZONE = "America/Los_Angeles";
 const DAY = 24 * 60 * 60 * 1000;
 const TOP_TIER = "high";
+
+/**
+ * The day the Terms of Service are dated, read from the real Terms page the way the server reads it and handed to each
+ * door the way the action hands it (Phase 30, D-17). Never typed here.
+ */
+const TERMS_DAY = termsEffectiveDay(readFileSync(fileURLToPath(new URL(`../../${LEGAL_DOCUMENTS.terms.file}`, import.meta.url)), "utf8"))!;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Who comes to the door
@@ -220,15 +227,17 @@ const NOTHING = { price: null, setup: null, cents: null, words: null, yeses: 0, 
  * A press on Continue to Payment for a plan. With nothing else said, the browser sends what an honest window sends:
  * the plan's own name, a yes, and the version of the words the server showed this account.
  */
-async function buys(at: Door, plan: OfferedPlan, sent: { lookupKey?: unknown; wordsVersion?: unknown } = {}) {
+async function buys(at: Door, plan: OfferedPlan, sent: { lookupKey?: unknown; wordsVersion?: unknown; termsDay?: string | null } = {}) {
   const onRecord = at.onRecord();
+  const termsDay = "termsDay" in sent ? (sent.termsDay ?? null) : TERMS_DAY;
   const answer = await startCheckoutFor(at.billing.deps, {
     clerkUserId: USER,
     lookupKey: "lookupKey" in sent ? sent.lookupKey : plan.lookupKey,
     agreed: true,
-    wordsVersion: "wordsVersion" in sent ? sent.wordsVersion : checkoutOfferFor(plan, onRecord.early)?.version,
+    wordsVersion: "wordsVersion" in sent ? sent.wordsVersion : checkoutOfferFor(plan, onRecord.early, TERMS_DAY)?.version,
     origin: ORIGIN,
     returnPath: "/pricing",
+    termsDay,
     ...onRecord,
   });
   return { answer, ...sold(at) };
@@ -238,9 +247,10 @@ async function buys(at: Door, plan: OfferedPlan, sent: { lookupKey?: unknown; wo
  * A press on the higher plan's button, then on the move-up window's own. With nothing else said, the browser sends
  * back the version of the words the server showed.
  */
-async function movesUp(at: Door, sent: { wordsVersion?: unknown } = {}) {
+async function movesUp(at: Door, sent: { wordsVersion?: unknown; termsDay?: string | null } = {}) {
   const onRecord = at.onRecord();
-  const offer = await moveUpOfferFor(at.deps, { clerkUserId: USER, timeZone: ZONE, ...onRecord });
+  const termsDay = "termsDay" in sent ? (sent.termsDay ?? null) : TERMS_DAY;
+  const offer = await moveUpOfferFor(at.deps, { clerkUserId: USER, timeZone: ZONE, termsDay, ...onRecord });
   const answer = await startMoveUpFor(at.deps, {
     clerkUserId: USER,
     agreed: true,
@@ -248,6 +258,7 @@ async function movesUp(at: Door, sent: { wordsVersion?: unknown } = {}) {
     origin: ORIGIN,
     returnPath: "/",
     timeZone: ZONE,
+    termsDay,
     ...onRecord,
   });
   return { offer, answer, ...sold(at) };
@@ -274,6 +285,7 @@ const halfMove = (interval: (typeof INTERVALS)[number], renewsOn: string): Early
   cents: halfCents(HIGHER(interval)),
   usualCents: usualCents(HIGHER(interval)),
   halfPriceLastDay: null,
+  termsDay: TERMS_DAY,
 });
 
 /** What the late move's words are made from: the usual price, and the last whole day half price could be started. */
@@ -283,6 +295,7 @@ const lateMove = (interval: (typeof INTERVALS)[number], renewsOn: string, ended:
   cents: usualCents(HIGHER(interval)),
   usualCents: usualCents(HIGHER(interval)),
   halfPriceLastDay: lastWholeDayText(ended, ZONE),
+  termsDay: TERMS_DAY,
 });
 
 /** Every pairing of an account with one of the four plans a browser may name. */
@@ -340,7 +353,7 @@ describe("a first purchase (FOUND-02, D-02)", () => {
       price: halfKey(plan),
       setup: null,
       cents: halfCents(plan),
-      words: earlyAgreementText({ lookupKey: plan.lookupKey, earlyCents: halfCents(plan), usualCents: usualCents(plan), freeMonth: false }),
+      words: earlyAgreementText({ lookupKey: plan.lookupKey, earlyCents: halfCents(plan), usualCents: usualCents(plan), freeMonth: false, termsDay: TERMS_DAY }),
       yeses: 1,
       checkouts: 1,
       pages: 0,
@@ -358,7 +371,7 @@ describe("a first purchase (FOUND-02, D-02)", () => {
       price: plan.lookupKey,
       setup: null,
       cents: usualCents(plan),
-      words: agreementText(plan.lookupKey),
+      words: agreementText(plan.lookupKey, TERMS_DAY),
       yeses: 1,
       checkouts: 1,
       pages: 0,
@@ -376,7 +389,7 @@ describe("start paying now, in the free month (D-06, D-11)", () => {
       price: halfKey(plan),
       setup: null,
       cents: halfCents(plan),
-      words: earlyAgreementText({ lookupKey: plan.lookupKey, earlyCents: halfCents(plan), usualCents: usualCents(plan), freeMonth: true }),
+      words: earlyAgreementText({ lookupKey: plan.lookupKey, earlyCents: halfCents(plan), usualCents: usualCents(plan), freeMonth: true, termsDay: TERMS_DAY }),
       yeses: 1,
       checkouts: 1,
       pages: 0,
@@ -437,13 +450,13 @@ describe("a move up from the lower plan (D-10)", () => {
       const at = door(who);
       const plan = await holds(at, lookupKeyFor("normal", "low", interval));
       const moved = await movesUp(at);
-      expect(moved.offer).toMatchObject({ kind: "move-up", words: moveUpWords(interval, renewalDay(plan)), wordsVersion: moveUpWordsVersion(interval, renewalDay(plan)) });
+      expect(moved.offer).toMatchObject({ kind: "move-up", words: moveUpWords(interval, renewalDay(plan), TERMS_DAY), wordsVersion: moveUpWordsVersion(interval, renewalDay(plan), TERMS_DAY) });
       expect(moved).toMatchObject({
         answer: { kind: "go", url: expect.any(String) },
         price: lookupKeyFor("normal", "high", interval),
         setup: `bpc_move-up-${interval}`,
         cents: usualCents(HIGHER(interval)),
-        words: moveUpText(interval, renewalDay(plan)),
+        words: moveUpText(interval, renewalDay(plan), TERMS_DAY),
         yeses: 1,
         checkouts: 0,
         pages: 1,
@@ -506,7 +519,7 @@ describe("a plan that has ended is started again (FOUND-04, D-20)", () => {
   it.each(rows([LATE, GIFT_ENDED_LATE]))("%s: the usual price, for either plan", async (_says, who, ending, plan) => {
     const at = await withEndedPlan(who, ending);
     expect(at.onRecord().early?.halfPriceUntil).toBeNull();
-    expect(await buys(at, plan)).toMatchObject({ answer: { kind: "go" }, price: plan.lookupKey, cents: usualCents(plan), words: agreementText(plan.lookupKey), yeses: 1, checkouts: 1 });
+    expect(await buys(at, plan)).toMatchObject({ answer: { kind: "go" }, price: plan.lookupKey, cents: usualCents(plan), words: agreementText(plan.lookupKey, TERMS_DAY), yeses: 1, checkouts: 1 });
     expect(at.billing.stripe.activePricesAsked.filter(isFoundersLookupKey)).toEqual([]);
   });
 
@@ -559,7 +572,7 @@ describe("a second purchase with any live plan (T-30-35)", () => {
         // With the words the server showed this account, the answer is that they have a plan already.
         expect(await buys(at, plan), `${who.says}, ${planSays(plan)}`).toEqual({ answer: { kind: "have-plan", unlocked: true }, ...NOTHING });
         // With any other words it is the server's own words back. Either way no second plan is sold, at either price.
-        for (const wordsVersion of [AGREEMENT_WORDS_VERSION, checkoutOfferFor(plan, door(INSIDE).onRecord().early)?.version, "an-older-version"]) {
+        for (const wordsVersion of [agreementWordsVersion(TERMS_DAY), checkoutOfferFor(plan, door(INSIDE).onRecord().early, TERMS_DAY)?.version, "an-older-version"]) {
           const again = await buys(at, plan, { wordsVersion });
           expect(["have-plan", "words-changed"], `${who.says}, ${planSays(plan)}`).toContain(again.answer.kind);
           expect(again).toMatchObject(NOTHING);
@@ -571,7 +584,7 @@ describe("a second purchase with any live plan (T-30-35)", () => {
 
 describe("an account held on the top plan for good is sold nothing at any door (D-21)", () => {
   it.each(withEachPlan(HELD))("%s: answered as already having the plan, whatever words are sent, and nothing exists afterwards", async (_says, who, plan) => {
-    const versions = [AGREEMENT_WORDS_VERSION, checkoutOfferFor(plan, door(INSIDE).onRecord().early)?.version, checkoutOfferFor(plan, door(FREE_MONTH).onRecord().early)?.version, undefined];
+    const versions = [agreementWordsVersion(TERMS_DAY), checkoutOfferFor(plan, door(INSIDE).onRecord().early, TERMS_DAY)?.version, checkoutOfferFor(plan, door(FREE_MONTH).onRecord().early, TERMS_DAY)?.version, undefined];
     for (const wordsVersion of versions) {
       const at = door(who);
       expect(await buys(at, plan, { wordsVersion })).toEqual({ answer: { kind: "have-plan", unlocked: true }, ...NOTHING });
@@ -587,7 +600,7 @@ describe("an account held on the top plan for good is sold nothing at any door (
       const plan = await holds(at, lookupKeyFor(set, "low", interval));
       const day = renewalDay(plan);
       const ended = at.onRecord().early?.halfPriceEndedAt ?? new Date(at.billing.clock.peek().getTime() - DAY);
-      for (const wordsVersion of [undefined, moveUpWordsVersion(interval, day), earlyMoveUpVersion(halfMove(interval, day)), earlyMoveUpVersion(lateMove(interval, day, ended))]) {
+      for (const wordsVersion of [undefined, moveUpWordsVersion(interval, day, TERMS_DAY), earlyMoveUpVersion(halfMove(interval, day)), earlyMoveUpVersion(lateMove(interval, day, ended))]) {
         const sent = wordsVersion === undefined ? {} : { wordsVersion };
         expect(await movesUp(at, sent)).toEqual({ offer: { kind: "your-plan", standing: "not-good" }, answer: { kind: "your-plan", standing: "not-good" }, ...NOTHING });
       }
@@ -657,7 +670,7 @@ describe("anything a browser can send (D-03, T-30-25, T-30-27)", () => {
   ])("%s sent as the plan is no plan at all, for anyone: nothing is asked of Stripe and nothing is stored", async (_name, value) => {
     for (const who of EVERYONE) {
       const at = door(who);
-      expect(await buys(at, OFFERED_PLANS[0], { lookupKey: value(), wordsVersion: AGREEMENT_WORDS_VERSION }), who.says).toEqual({ answer: { kind: "unknown-plan" }, ...NOTHING });
+      expect(await buys(at, OFFERED_PLANS[0], { lookupKey: value(), wordsVersion: agreementWordsVersion(TERMS_DAY) }), who.says).toEqual({ answer: { kind: "unknown-plan" }, ...NOTHING });
       expect(at.billing.calls).toEqual([]);
     }
   });
@@ -665,15 +678,15 @@ describe("anything a browser can send (D-03, T-30-25, T-30-27)", () => {
   it.each(withEachPlan(NOT_OWED))("%s and sends the early user's words' version: answered with the usual words, and sold nothing at half price", async (_says, who, plan) => {
     for (const early of [door(FREE_MONTH).onRecord().early, door(INSIDE).onRecord().early]) {
       const at = door(who);
-      const answered = await buys(at, plan, { wordsVersion: checkoutOfferFor(plan, early)!.version });
-      expect(answered).toMatchObject({ answer: { kind: "words-changed", words: agreementWords(plan.lookupKey), version: AGREEMENT_WORDS_VERSION }, ...NOTHING });
+      const answered = await buys(at, plan, { wordsVersion: checkoutOfferFor(plan, early, TERMS_DAY)!.version });
+      expect(answered).toMatchObject({ answer: { kind: "words-changed", words: agreementWords(plan.lookupKey, TERMS_DAY), version: agreementWordsVersion(TERMS_DAY) }, ...NOTHING });
       expect(at.billing.stripe.activePricesAsked).toEqual([]);
     }
   });
 
   it("only an early user whose own 60 days have ended is told the price changed, with the moment they ended; a stranger is told nothing about a day", async () => {
     const plan = OFFERED_PLANS[0];
-    const earlyVersion = checkoutOfferFor(plan, door(INSIDE).onRecord().early)!.version;
+    const earlyVersion = checkoutOfferFor(plan, door(INSIDE).onRecord().early, TERMS_DAY)!.version;
     for (const who of [LATE, GIFT_ENDED_LATE]) {
       const at = door(who);
       expect((await buys(at, plan, { wordsVersion: earlyVersion })).answer, who.says).toMatchObject({
@@ -689,9 +702,9 @@ describe("anything a browser can send (D-03, T-30-25, T-30-27)", () => {
 
   it.each(withEachPlan(OWED))("%s and sends the usual words' version, or another plan's: answered with the words for the half price it is owed, and nothing is sold until those are agreed to", async (_says, who, plan) => {
     const other = OFFERED_PLANS.find((one) => one.lookupKey !== plan.lookupKey)!;
-    for (const wordsVersion of [AGREEMENT_WORDS_VERSION, checkoutOfferFor(other, door(who).onRecord().early)!.version, "", null, 7]) {
+    for (const wordsVersion of [agreementWordsVersion(TERMS_DAY), checkoutOfferFor(other, door(who).onRecord().early, TERMS_DAY)!.version, "", null, 7]) {
       const at = door(who);
-      const offer = checkoutOfferFor(plan, at.onRecord().early)!;
+      const offer = checkoutOfferFor(plan, at.onRecord().early, TERMS_DAY)!;
       expect(await buys(at, plan, { wordsVersion })).toMatchObject({ answer: { kind: "words-changed", words: offer.words, version: offer.version, why: "words" }, ...NOTHING });
     }
   });
@@ -708,7 +721,7 @@ describe("anything a browser can send (D-03, T-30-25, T-30-27)", () => {
       ] as const) {
         const at = door(who);
         const plan = await holds(at, lookupKeyFor(set, "low", interval));
-        const offer = await moveUpOfferFor(at.deps, { clerkUserId: USER, timeZone: ZONE, ...at.onRecord() });
+        const offer = await moveUpOfferFor(at.deps, { clerkUserId: USER, timeZone: ZONE, termsDay: TERMS_DAY, ...at.onRecord() });
         if (offer.kind !== "move-up") throw new Error(`${who.says} was offered no move up`);
         const answered = await movesUp(at, { wordsVersion: earlyMoveUpVersion(halfMove(interval, renewalDay(plan))) });
         expect(answered, who.says).toMatchObject({ answer: { kind: "words-changed", words: offer.words, wordsVersion: offer.wordsVersion }, ...NOTHING });
@@ -724,7 +737,7 @@ describe("anything a browser can send (D-03, T-30-25, T-30-27)", () => {
       const at = door(INSIDE);
       const plan = await holds(at, lookupKeyFor("founders", "low", interval));
       const said = halfMove(interval, renewalDay(plan));
-      expect(await movesUp(at, { wordsVersion: moveUpWordsVersion(interval, renewalDay(plan)) })).toMatchObject({
+      expect(await movesUp(at, { wordsVersion: moveUpWordsVersion(interval, renewalDay(plan), TERMS_DAY) })).toMatchObject({
         answer: { kind: "words-changed", words: earlyMoveUpWords(said), wordsVersion: earlyMoveUpVersion(said), why: "words", halfPriceEndedAt: null },
         ...NOTHING,
       });
@@ -734,7 +747,7 @@ describe("anything a browser can send (D-03, T-30-25, T-30-27)", () => {
   it("across every row of this table, no account that is not owed half price was ever sold one", async () => {
     for (const who of [...NOT_OWED, ...HELD]) {
       for (const plan of OFFERED_PLANS) {
-        const versions = [undefined, AGREEMENT_WORDS_VERSION, checkoutOfferFor(plan, door(INSIDE).onRecord().early)?.version, checkoutOfferFor(plan, door(FREE_MONTH).onRecord().early)?.version];
+        const versions = [undefined, agreementWordsVersion(TERMS_DAY), checkoutOfferFor(plan, door(INSIDE).onRecord().early, TERMS_DAY)?.version, checkoutOfferFor(plan, door(FREE_MONTH).onRecord().early, TERMS_DAY)?.version];
         for (const wordsVersion of versions) {
           const at = door(who);
           const bought = await buys(at, plan, wordsVersion === undefined ? {} : { wordsVersion });
@@ -743,6 +756,55 @@ describe("anything a browser can send (D-03, T-30-25, T-30-27)", () => {
           expect(at.billing.stripe.activePricesAsked.filter(isFoundersLookupKey)).toEqual([]);
         }
       }
+    }
+  });
+});
+
+describe("the Terms of Service are named by their date at every door, and with no date nothing is sold (Phase 30, D-17, D-18)", () => {
+  const TERMS_LINE = `Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`;
+  /** Each account that can move up from the lower plan, with the price list its plan is on. */
+  const MOVERS = INTERVALS.flatMap((interval) => ([[STRANGER, "normal"], [INSIDE, "founders"], [LATE, "founders"]] as const).map(([who, set]) => [who.says, interval, who, set] as const));
+
+  it.each(withEachPlan([...OWED, ...NOT_OWED]))("%s: the yes is kept with the line that names the Terms by their date, and with the sentence that the plan renews", async (_says, who, plan) => {
+    const bought = await buys(door(who), plan);
+    expect(bought.answer.kind).toBe("go");
+    const lines = bought.words!.split("\n");
+    expect(lines.at(-2)).toBe(TERMS_LINE);
+    expect(lines.at(-1)).toBe("I agree that my plan renews until I cancel, and I ask for it to start now.");
+  });
+
+  it.each(MOVERS)("%s, moving up from the lower plan by the %s: the same line, and the sentence names the higher plan", async (_says, interval, who, set) => {
+    const at = door(who);
+    await holds(at, lookupKeyFor(set, "low", interval));
+    const moved = await movesUp(at);
+    expect(moved.answer.kind).toBe("go");
+    const lines = moved.words!.split("\n");
+    expect(lines.at(-2)).toBe(TERMS_LINE);
+    expect(lines.at(-1)).toBe(`I agree that my ${TIER_NAMES.high} plan renews until I cancel, and I ask for it to start now.`);
+  });
+
+  it.each(withEachPlan([...OWED, ...NOT_OWED]))("%s, with no date on the Terms page: nothing is agreed, nothing is asked of Stripe", async (_says, who, plan) => {
+    for (const termsDay of [null, "", "[NOTICE DAY]"]) {
+      // Whatever version the press carries, the honest one for the real day included.
+      for (const wordsVersion of [checkoutOfferFor(plan, door(who).onRecord().early, TERMS_DAY)!.version, agreementWordsVersion(TERMS_DAY), "an-older-version"]) {
+        expect(await buys(door(who), plan, { termsDay, wordsVersion })).toEqual({ answer: { kind: "no-terms-day" }, ...NOTHING });
+      }
+    }
+  });
+
+  it.each(MOVERS)("%s, moving up from the lower plan by the %s, with no date on the Terms page: no words are offered, nothing is agreed, no page is opened", async (_says, interval, who, set) => {
+    for (const termsDay of [null, "", "[NOTICE DAY]"]) {
+      const at = door(who);
+      const plan = await holds(at, lookupKeyFor(set, "low", interval));
+      for (const wordsVersion of [moveUpWordsVersion(interval, renewalDay(plan), TERMS_DAY), earlyMoveUpVersion(halfMove(interval, renewalDay(plan))), "an-older-version"]) {
+        expect(await movesUp(at, { termsDay, wordsVersion })).toEqual({ offer: { kind: "no-terms-day" }, answer: { kind: "no-terms-day" }, ...NOTHING });
+      }
+    }
+  });
+
+  it.each(HELD.map((who) => [who.says, who] as const))("%s is still sold nothing, with a date or without one", async (_says, who) => {
+    for (const termsDay of [TERMS_DAY, null]) {
+      for (const plan of OFFERED_PLANS) expect((await buys(door(who), plan, { termsDay })).answer).toEqual({ kind: "have-plan", unlocked: true });
     }
   });
 });

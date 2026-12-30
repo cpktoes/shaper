@@ -2,12 +2,13 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { RACK_COPY, rackHeadingFor, type RackKind } from "../components/setup/rack-config";
-import { AGREEMENT_WORDS_VERSION, BILLING_COPY, agreementWords, offeredLookupKey, type PlanInterval } from "../lib/billing/billing-copy";
+import { BILLING_COPY, agreementWords, agreementWordsVersion, offeredLookupKey, termsLineText, type PlanInterval } from "../lib/billing/billing-copy";
 import { BILLING_STAND_IN_TO, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
 import { PLAN_CHANNEL, PLAN_CHECK_EVERY_MS, PLAN_RETURN_PATH_KEY } from "../lib/billing/plan-return-rules";
 import { HOME_PATH, PLAN_MARK, PLAN_MARK_WELCOME } from "../lib/billing/return-path";
 import { lockTierOf } from "../lib/entitlements/lock";
 import { LIMITS, TIER_NAMES, type PaidTierId, type TierId } from "../lib/entitlements/tier-table";
+import { TERMS_ROUTE } from "../lib/legal/documents";
 import { NOT_FOUND_COPY } from "../lib/error-pages/copy";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { RACK_STAND_IN_ROUTE } from "../lib/models/rack-stand-in";
@@ -22,7 +23,16 @@ import { practiceCounts } from "./helpers/limits";
 import { storedOpenBoard } from "./helpers/open-board";
 import { asShaper, asVisitor } from "./helpers/plan";
 import { freshPracticeRack } from "./helpers/practice-rack";
+import { termsDay } from "./helpers/terms";
 import { tierView } from "./helpers/tier";
+
+/**
+ * The day the Terms of Service are dated, read from the real Terms page with the app's own reader (Phase 30, D-17):
+ * every window names the Terms by it, and every version is worked out with it. Never typed here.
+ */
+const TERMS_DAY = termsDay();
+/** The version of the normal first-plan words, as the server works it out with that day. */
+const NORMAL_VERSION = agreementWordsVersion(TERMS_DAY)!;
 
 /**
  * Buying a plan, walked in a browser on a computer, an iPhone and an Android phone (Phase 29, BILL-02, BILL-03,
@@ -78,7 +88,7 @@ async function openPricing(page: Page): Promise<void> {
 /** Presses a plan's Choose and waits for its window, in the page's own words. */
 async function openWindow(page: Page, tier: PaidTierId, interval: PlanInterval = "month") {
   const lookupKey = offeredLookupKey(tier, interval);
-  const words = agreementWords(lookupKey)!;
+  const words = agreementWords(lookupKey, TERMS_DAY)!;
   await choose(page, tier).click();
   await expect(agreement(page)).toBeVisible();
   await expect(agreement(page)).toHaveAttribute("data-agreement", lookupKey);
@@ -251,6 +261,13 @@ test.describe("buying a plan (plan 29-11)", () => {
     const { lookupKey, words } = await openWindow(page, LOW);
     await expect(page.getByRole("dialog", { name: words.title })).toBeVisible();
     await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
+    await expect(agreement(page).locator("[data-agreement-terms]")).toHaveText(termsLineText(words.terms));
+    // The Terms' own name in that line is a link that opens them in a new tab, which can't reach back into this one.
+    const termsLink = agreement(page).locator("[data-agreement-terms-link]");
+    await expect(termsLink).toHaveText(words.terms.link);
+    await expect(termsLink).toHaveAttribute("href", TERMS_ROUTE);
+    await expect(termsLink).toHaveAttribute("target", "_blank");
+    await expect(termsLink).toHaveAttribute("rel", "noopener noreferrer");
     await expect(agreement(page).locator("label")).toHaveText(words.tick);
     await expect(go(page)).toHaveText(words.go);
     await expect(page.locator("[data-agreement-cancel]")).toHaveText(words.cancel);
@@ -285,7 +302,7 @@ test.describe("buying a plan (plan 29-11)", () => {
     await expect(standInPage(page)).toBeVisible(SERVER);
     expect(presses, "one press reached the server").toHaveLength(1);
     // What the server was sent: the plan by its name on the list, the yes, the words' version and a page. No price.
-    expect(JSON.parse(presses[0])).toEqual([lookupKey, true, AGREEMENT_WORDS_VERSION, HOME_PATH]);
+    expect(JSON.parse(presses[0])).toEqual([lookupKey, true, NORMAL_VERSION, HOME_PATH]);
     // Dimmed at the press, both of them, never live again, and still dimmed as the browser left, with nothing said.
     const seen = JSON.parse((await page.evaluate((key) => window.sessionStorage.getItem(key), SEEN_KEY)) ?? "[]") as string[];
     expect([...seen].sort()).toEqual(["go dimmed", 'left with go dimmed, tick dimmed, said ""', "tick dimmed"]);
@@ -412,9 +429,9 @@ test.describe("buying a plan (plan 29-11)", () => {
       async (route) => {
         const request = route.request();
         const body = request.postData() ?? "";
-        if (isServerCall(request) && rewritten === 0 && body.includes(AGREEMENT_WORDS_VERSION)) {
+        if (isServerCall(request) && rewritten === 0 && body.includes(NORMAL_VERSION)) {
           rewritten += 1;
-          await route.continue({ postData: body.replace(AGREEMENT_WORDS_VERSION, "words-from-an-older-page") });
+          await route.continue({ postData: body.replace(NORMAL_VERSION, "words-from-an-older-page") });
           return;
         }
         await route.continue();
@@ -432,6 +449,7 @@ test.describe("buying a plan (plan 29-11)", () => {
     await expect(agreement(page)).toHaveAttribute("data-agreement", lookupKey);
     await expect(page.getByRole("dialog", { name: words.title })).toBeVisible();
     await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
+    await expect(agreement(page).locator("[data-agreement-terms]")).toHaveText(termsLineText(words.terms));
     await expect(agreement(page).locator("label")).toHaveText(words.tick);
 
     // Read again and ticked again, it goes on.
@@ -622,7 +640,7 @@ test.describe("back where they were, and other tabs and devices (plan 29-11)", (
     await tick(page).check();
     const presses: string[] = [];
     page.on("request", (request) => {
-      if (isServerCall(request) && (request.postData() ?? "").includes(AGREEMENT_WORDS_VERSION)) presses.push(request.postData() ?? "");
+      if (isServerCall(request) && (request.postData() ?? "").includes(NORMAL_VERSION)) presses.push(request.postData() ?? "");
     });
     await go(page).click();
     await expect(standInPage(page)).toBeVisible(SERVER);

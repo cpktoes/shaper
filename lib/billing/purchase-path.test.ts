@@ -4,8 +4,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { earlyStanding, entitlementsFor, type AccountRecord, type Entitlements } from "@/lib/entitlements/reader";
 import { FEATURE_IDS, LIMITS, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+import { LEGAL_DOCUMENTS, termsEffectiveDay } from "@/lib/legal/documents";
 import { fakeBilling } from "./__fixtures__/fake-billing";
-import { AGREEMENT_WORDS_VERSION, agreementText, agreementWords, offeredPlanOf } from "./billing-copy";
+import { agreementText, agreementWords, agreementWordsVersion, offeredPlanOf } from "./billing-copy";
 import { checkoutOfferFor, startCheckoutFor } from "./checkout";
 import { EARLY_COPY, earlyAgreementText } from "./early-copy";
 import { foundersCents } from "./founders-guard";
@@ -22,10 +23,17 @@ import { syncForOwner, syncFromStripe } from "./sync";
  */
 
 const USER = "user_test_shaper";
+
+/**
+ * The day the Terms of Service are dated, read from the real Terms page as the server reads it, and the version of the
+ * normal words built with it (Phase 30, D-17). The day is never typed here.
+ */
+const TERMS_DAY = termsEffectiveDay(readFileSync(fileURLToPath(new URL(`../../${LEGAL_DOCUMENTS.terms.file}`, import.meta.url)), "utf8"))!;
+const NORMAL_VERSION = agreementWordsVersion(TERMS_DAY)!;
 const NOW_ISH = (fake: ReturnType<typeof fakeBilling>) => fake.clock.peek();
 
 function press(fake: ReturnType<typeof fakeBilling>, lookupKey = "low_month") {
-  return startCheckoutFor(fake.deps, { clerkUserId: USER, lookupKey, agreed: true, wordsVersion: AGREEMENT_WORDS_VERSION, origin: "http://localhost:3000", returnPath: "/" });
+  return startCheckoutFor(fake.deps, { clerkUserId: USER, lookupKey, agreed: true, wordsVersion: NORMAL_VERSION, origin: "http://localhost:3000", returnPath: "/", termsDay: TERMS_DAY });
 }
 
 /** What an answer comes to, as plain values that can be compared. */
@@ -145,7 +153,7 @@ describe("one purchase by an early user, from the press to the reader (Phase 30,
   /** A press as the action makes it: the plan's normal name, a yes, a version, and the standing the server read. */
   function earlyPress(fake: ReturnType<typeof fakeBilling>, launchedAt: Date | null, wordsVersion: string, lookupKey = "low_month") {
     const early = earlyStanding(recordOf(fake, launchedAt), NOW_ISH(fake));
-    return startCheckoutFor(fake.deps, { clerkUserId: USER, lookupKey, agreed: true, wordsVersion, origin: "http://localhost:3000", returnPath: "/", early });
+    return startCheckoutFor(fake.deps, { clerkUserId: USER, lookupKey, agreed: true, wordsVersion, origin: "http://localhost:3000", returnPath: "/", early, termsDay: TERMS_DAY });
   }
 
   it("ten days into the free month an early user starts paying for the lower plan by the month: the early price, their own words on record, and the lower plan once paid", async () => {
@@ -158,9 +166,9 @@ describe("one purchase by an early user, from the press to the reader (Phase 30,
     expect(ask(recordOf(fake, launchedAt), "on", true, NOW_ISH(fake)).tier).toBe("low");
 
     // The window they were shown: the early user's words for this plan, with the charged-today line.
-    const offer = checkoutOfferFor(LOW_MONTH, before)!;
+    const offer = checkoutOfferFor(LOW_MONTH, before, TERMS_DAY)!;
     expect(offer.words.lines).toContain(EARLY_COPY.chargedToday);
-    expect(offer.version).not.toBe(AGREEMENT_WORDS_VERSION);
+    expect(offer.version).not.toBe(NORMAL_VERSION);
 
     // The press: the browser names the plan by its normal name. The server picks the founders' price.
     const outcome = await earlyPress(fake, launchedAt, offer.version);
@@ -178,7 +186,7 @@ describe("one purchase by an early user, from the press to the reader (Phase 30,
       interval: "month",
       amountCents: foundersCents("low", "month"),
       wordsVersion: offer.version,
-      words: earlyAgreementText({ lookupKey: "low_month", earlyCents: foundersCents("low", "month")!, usualCents: TIER_PRICE_CENTS.low.month, freeMonth: true }),
+      words: earlyAgreementText({ lookupKey: "low_month", earlyCents: foundersCents("low", "month")!, usualCents: TIER_PRICE_CENTS.low.month, freeMonth: true, termsDay: TERMS_DAY }),
     });
     expect(fake.store.consents[0].amountCents * 2).toBe(TIER_PRICE_CENTS.low.month);
 
@@ -209,9 +217,9 @@ describe("one purchase by an early user, from the press to the reader (Phase 30,
   ] as const)("the same press from %s never ends on a founders' price: the early version is sent back, and the normal words are sold at the normal price", async (_what, launchDays) => {
     // The early version an early user inside the 60 days would send, in the free month and after it.
     const reference = fakeBilling();
-    const inside = (daysAgo: number) => checkoutOfferFor(LOW_MONTH, earlyStanding({ grantTier: null, grantEndsAt: null, foundingLaunchAt: new Date(NOW_ISH(reference).getTime() - daysAgo * DAY) }, NOW_ISH(reference)))!;
+    const inside = (daysAgo: number) => checkoutOfferFor(LOW_MONTH, earlyStanding({ grantTier: null, grantEndsAt: null, foundingLaunchAt: new Date(NOW_ISH(reference).getTime() - daysAgo * DAY) }, NOW_ISH(reference)), TERMS_DAY)!;
     const earlyVersions = [inside(10).version, inside(40).version];
-    expect(earlyVersions).not.toContain(AGREEMENT_WORDS_VERSION);
+    expect(earlyVersions).not.toContain(NORMAL_VERSION);
 
     for (const wordsVersion of earlyVersions) {
       const fake = fakeBilling();
@@ -221,8 +229,8 @@ describe("one purchase by an early user, from the press to the reader (Phase 30,
       expect(ended === null).toBe(launchDays !== -70);
       expect(await earlyPress(fake, launchedAt, wordsVersion)).toEqual({
         kind: "words-changed",
-        words: agreementWords("low_month"),
-        version: AGREEMENT_WORDS_VERSION,
+        words: agreementWords("low_month", TERMS_DAY),
+        version: NORMAL_VERSION,
         why: ended === null ? "words" : "price",
         halfPriceEndedAt: ended === null ? null : ended.toISOString(),
       });
@@ -232,9 +240,9 @@ describe("one purchase by an early user, from the press to the reader (Phase 30,
 
     const fake = fakeBilling();
     const launchedAt = launchDays === null ? null : new Date(NOW_ISH(fake).getTime() + launchDays * DAY);
-    expect((await earlyPress(fake, launchedAt, AGREEMENT_WORDS_VERSION)).kind).toBe("go");
+    expect((await earlyPress(fake, launchedAt, NORMAL_VERSION)).kind).toBe("go");
     expect(fake.stripe.sessions[0].params.line_items).toEqual([{ price: fakePrice("low_month"), quantity: 1 }]);
-    expect(fake.store.consents[0]).toMatchObject({ amountCents: TIER_PRICE_CENTS.low.month, wordsVersion: AGREEMENT_WORDS_VERSION, words: agreementText("low_month") });
+    expect(fake.store.consents[0]).toMatchObject({ amountCents: TIER_PRICE_CENTS.low.month, wordsVersion: NORMAL_VERSION, words: agreementText("low_month", TERMS_DAY) });
     // No checkout this fake has ever made for them names a founders' price.
     for (const session of fake.stripe.sessions) {
       const price = fake.stripe.prices.find((one) => one.id === session.params.line_items[0].price)!;
@@ -245,8 +253,8 @@ describe("one purchase by an early user, from the press to the reader (Phase 30,
   it("an early user inside the 60 days is never sold the normal price by an old page: the normal version is sent back with the early words", async () => {
     const fake = fakeBilling();
     const launchedAt = new Date(NOW_ISH(fake).getTime() - 40 * DAY);
-    const offer = checkoutOfferFor(LOW_MONTH, earlyStanding(recordOf(fake, launchedAt), NOW_ISH(fake)))!;
-    expect(await earlyPress(fake, launchedAt, AGREEMENT_WORDS_VERSION)).toEqual({ kind: "words-changed", words: offer.words, version: offer.version, why: "words", halfPriceEndedAt: null });
+    const offer = checkoutOfferFor(LOW_MONTH, earlyStanding(recordOf(fake, launchedAt), NOW_ISH(fake)), TERMS_DAY)!;
+    expect(await earlyPress(fake, launchedAt, NORMAL_VERSION)).toEqual({ kind: "words-changed", words: offer.words, version: offer.version, why: "words", halfPriceEndedAt: null });
     expect(offer.words.lines).not.toContain(EARLY_COPY.chargedToday);
     expect(fake.store.consents).toEqual([]);
     expect(fake.stripe.sessions).toEqual([]);

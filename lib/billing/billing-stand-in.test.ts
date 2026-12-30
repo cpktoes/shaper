@@ -4,8 +4,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { FREE_MONTH_STRIP_DAYS, foundingDates } from "@/lib/entitlements/founding";
 import { CARD_GRACE_DAYS, PAID_SLACK_DAYS, earlyStanding, paidStanding } from "@/lib/entitlements/reader";
+import { LEGAL_DOCUMENTS, termsEffectiveDay } from "@/lib/legal/documents";
 import { fakeBilling } from "./__fixtures__/fake-billing";
-import { AGREEMENT_WORDS_VERSION, OFFERED_PLANS } from "./billing-copy";
+import { OFFERED_PLANS, agreementWordsVersion } from "./billing-copy";
 import {
   BILLING_STAND_IN_CHOICES,
   BILLING_STAND_IN_COOKIE,
@@ -42,6 +43,16 @@ import { PRICES } from "./stripe-catalog";
  * 3. The source of the three files that carry it: each reads the build's own word for where it is running, the
  *    actions take the stand-in only for a caller with no session, and nothing a browser loads can reach it.
  */
+
+/**
+ * The day the Terms of Service are dated, read from the real Terms page as the server reads it, and the version of the
+ * normal words built with it: what the action hands the stand-in for a shaper who is not an early user (Phase 30,
+ * D-17). The day is never typed here.
+ */
+const TERMS_DAY = termsEffectiveDay(readFileSync(fileURLToPath(new URL(`../../${LEGAL_DOCUMENTS.terms.file}`, import.meta.url)), "utf8"))!;
+const NORMAL_VERSION = agreementWordsVersion(TERMS_DAY)!;
+/** The stand-in's checks for a shaper who is not an early user: the version the server stands behind is the normal one. */
+const standIn = (press: Omit<Parameters<typeof billingStandInCheckout>[0], "offerVersion">) => billingStandInCheckout({ ...press, offerVersion: NORMAL_VERSION });
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), "utf8");
@@ -354,7 +365,7 @@ describe("the six early users: when each one's launch moment was (Phase 30, plan
 });
 
 describe("a press under the stand-in by an early user is checked as a real one is (Phase 30)", () => {
-  const ASKED = { clerkUserId: "user_test_early", origin: "http://localhost:3292", returnPath: "/" } as const;
+  const ASKED = { clerkUserId: "user_test_early", origin: "http://localhost:3292", returnPath: "/", termsDay: TERMS_DAY } as const;
   const NOW = new Date("2027-01-10T12:00:00.000Z");
   /** The pretend shaper's standing, with no grant, and the offer the real road's own rule makes them for a plan. */
   const standingOf = (choice: BillingStandInChoice) =>
@@ -364,14 +375,14 @@ describe("a press under the stand-in by an early user is checked as a real one i
     for (const choice of ["early-free", "early-last-week", "early-after-free"] as const) {
       for (const plan of OFFERED_PLANS) {
         const early = standingOf(choice);
-        const offer = checkoutOfferFor(plan, early)!;
-        expect(offer.version, `${choice} ${plan.lookupKey}`).not.toBe(AGREEMENT_WORDS_VERSION);
+        const offer = checkoutOfferFor(plan, early, TERMS_DAY)!;
+        expect(offer.version, `${choice} ${plan.lookupKey}`).not.toBe(NORMAL_VERSION);
 
         const yes = { lookupKey: plan.lookupKey, agreed: true, wordsVersion: offer.version };
         expect(billingStandInCheckout({ ...yes, choice, offerVersion: offer.version })).toBe("go");
         expect((await startCheckoutFor(fakeBilling().deps, { ...ASKED, ...yes, early })).kind).toBe("go");
 
-        const stale = { ...yes, wordsVersion: AGREEMENT_WORDS_VERSION };
+        const stale = { ...yes, wordsVersion: NORMAL_VERSION };
         expect(billingStandInCheckout({ ...stale, choice, offerVersion: offer.version })).toBe("words-changed");
         expect((await startCheckoutFor(fakeBilling().deps, { ...ASKED, ...stale, early })).kind).toBe("words-changed");
       }
@@ -382,15 +393,15 @@ describe("a press under the stand-in by an early user is checked as a real one i
     const inside = standingOf("early-free");
     for (const plan of OFFERED_PLANS) {
       const early = standingOf("early-after-60");
-      const offer = checkoutOfferFor(plan, early)!;
-      expect(offer.version).toBe(AGREEMENT_WORDS_VERSION);
+      const offer = checkoutOfferFor(plan, early, TERMS_DAY)!;
+      expect(offer.version).toBe(NORMAL_VERSION);
       expect(offer.lookupKey).toBe(plan.lookupKey);
 
-      const yes = { lookupKey: plan.lookupKey, agreed: true, wordsVersion: AGREEMENT_WORDS_VERSION };
+      const yes = { lookupKey: plan.lookupKey, agreed: true, wordsVersion: NORMAL_VERSION };
       expect(billingStandInCheckout({ ...yes, choice: "early-after-60", offerVersion: offer.version })).toBe("go");
       expect((await startCheckoutFor(fakeBilling().deps, { ...ASKED, ...yes, early })).kind).toBe("go");
 
-      const earlyVersion = checkoutOfferFor(plan, inside)!.version;
+      const earlyVersion = checkoutOfferFor(plan, inside, TERMS_DAY)!.version;
       const late = { ...yes, wordsVersion: earlyVersion };
       expect(billingStandInCheckout({ ...late, choice: "early-after-60", offerVersion: offer.version })).toBe("words-changed");
       expect((await startCheckoutFor(fakeBilling().deps, { ...ASKED, ...late, early })).kind).toBe("words-changed");
@@ -398,7 +409,7 @@ describe("a press under the stand-in by an early user is checked as a real one i
   });
 
   it("the plan and the tick are still said first, whatever version is expected", () => {
-    const offerVersion = checkoutOfferFor(OFFERED_PLANS[0], standingOf("early-free"))!.version;
+    const offerVersion = checkoutOfferFor(OFFERED_PLANS[0], standingOf("early-free"), TERMS_DAY)!.version;
     expect(billingStandInCheckout({ lookupKey: "nothing", agreed: true, wordsVersion: offerVersion, choice: "early-free", offerVersion })).toBe("unknown-plan");
     expect(billingStandInCheckout({ lookupKey: PRICES.find((price) => price.set === "founders")!.lookupKey, agreed: true, wordsVersion: offerVersion, choice: "early-free", offerVersion })).toBe(
       "unknown-plan",
@@ -408,13 +419,13 @@ describe("a press under the stand-in by an early user is checked as a real one i
 });
 
 describe("a press under the stand-in is checked as a real press is", () => {
-  const ASKED = { clerkUserId: "user_test_shaper", origin: "http://localhost:3292", returnPath: "/" } as const;
-  const good = { lookupKey: "low_month", agreed: true, wordsVersion: AGREEMENT_WORDS_VERSION };
+  const ASKED = { clerkUserId: "user_test_shaper", origin: "http://localhost:3292", returnPath: "/", termsDay: TERMS_DAY } as const;
+  const good = { lookupKey: "low_month", agreed: true, wordsVersion: NORMAL_VERSION };
 
   it("each of the four plans on offer, ticked, under this build's words, goes on", async () => {
     for (const plan of OFFERED_PLANS) {
       const press = { ...good, lookupKey: plan.lookupKey };
-      expect(billingStandInCheckout(press), plan.lookupKey).toBe("go");
+      expect(standIn(press), plan.lookupKey).toBe("go");
       expect((await startCheckoutFor(fakeBilling().deps, { ...ASKED, ...press })).kind, plan.lookupKey).toBe("go");
     }
   });
@@ -435,15 +446,35 @@ describe("a press under the stand-in is checked as a real press is", () => {
     const fake = fakeBilling();
     const real = await startCheckoutFor(fake.deps, { ...ASKED, ...press });
     expect(real.kind).not.toBe("go");
-    expect(billingStandInCheckout(press)).toBe(real.kind);
+    expect(standIn(press)).toBe(real.kind);
     // The real code refused before it asked Stripe for anything, so there is nothing more for a stand-in to copy.
     expect(fake.calls).toEqual([]);
+  });
+
+  it("with no version the server stands behind there is nothing to agree to: no press goes on, whatever version it carries (Phase 30, D-17)", () => {
+    for (const offerVersion of [null, undefined, 7 as unknown as string]) {
+      for (const wordsVersion of [NORMAL_VERSION, undefined, null, "", "old"]) {
+        expect(billingStandInCheckout({ ...good, wordsVersion, offerVersion })).toBe("words-changed");
+        expect(billingStandInCheckout({ ...good, wordsVersion, offerVersion, choice: "unfinished" })).toBe("words-changed");
+      }
+      // The plan and the tick are still said first.
+      expect(billingStandInCheckout({ ...good, lookupKey: "nothing", offerVersion })).toBe("unknown-plan");
+      expect(billingStandInCheckout({ ...good, agreed: false, offerVersion })).toBe("not-agreed");
+    }
+  });
+
+  it("a version built with another day's Terms is older words, on both roads (Phase 30, D-17)", async () => {
+    const yesterday = agreementWordsVersion("March 2, 2027");
+    expect(yesterday).not.toBe(NORMAL_VERSION);
+    const press = { ...good, wordsVersion: yesterday };
+    expect(standIn(press)).toBe("words-changed");
+    expect((await startCheckoutFor(fakeBilling().deps, { ...ASKED, ...press })).kind).toBe("words-changed");
   });
 });
 
 describe("a press while the last payment was never finished (29-REVIEW WR-02)", () => {
-  const ASKED = { clerkUserId: "user_test_shaper", origin: "http://localhost:3292", returnPath: "/" } as const;
-  const good = { lookupKey: "low_month", agreed: true, wordsVersion: AGREEMENT_WORDS_VERSION };
+  const ASKED = { clerkUserId: "user_test_shaper", origin: "http://localhost:3292", returnPath: "/", termsDay: TERMS_DAY } as const;
+  const good = { lookupKey: "low_month", agreed: true, wordsVersion: NORMAL_VERSION };
 
   it("the unfinished choice answers a good press as the real code answers one whose only plan Stripe has not closed", async () => {
     const fake = fakeBilling();
@@ -452,17 +483,17 @@ describe("a press while the last payment was never finished (29-REVIEW WR-02)", 
     fake.stripe.addSubscription(customerId, { status: "incomplete", latest_invoice: { status: "open", created: 0 } });
     const real = await startCheckoutFor(fake.deps, { ...ASKED, ...good });
     expect(real.kind).toBe("unfinished");
-    expect(billingStandInCheckout({ ...good, choice: "unfinished" })).toBe(real.kind);
+    expect(standIn({ ...good, choice: "unfinished" })).toBe(real.kind);
   });
 
   it("the plan, the tick and the words are still said first, in the real order", () => {
-    expect(billingStandInCheckout({ ...good, lookupKey: "nothing", choice: "unfinished" })).toBe("unknown-plan");
-    expect(billingStandInCheckout({ ...good, agreed: false, choice: "unfinished" })).toBe("not-agreed");
-    expect(billingStandInCheckout({ ...good, wordsVersion: "old", choice: "unfinished" })).toBe("words-changed");
+    expect(standIn({ ...good, lookupKey: "nothing", choice: "unfinished" })).toBe("unknown-plan");
+    expect(standIn({ ...good, agreed: false, choice: "unfinished" })).toBe("not-agreed");
+    expect(standIn({ ...good, wordsVersion: "old", choice: "unfinished" })).toBe("words-changed");
   });
 
   it("every other choice that can press goes on as it always did", () => {
-    for (const choice of CHOICES.filter((one) => one !== "unfinished")) expect(billingStandInCheckout({ ...good, choice }), choice).toBe("go");
+    for (const choice of CHOICES.filter((one) => one !== "unfinished")) expect(standIn({ ...good, choice }), choice).toBe("go");
   });
 });
 

@@ -5,9 +5,10 @@
  * The window is the same window every buyer gets (`lib/billing/billing-copy.ts`), with three things said differently:
  * the price is the early user's, with the usual one beside it; half price lasts as long as the plan keeps running; and,
  * only while the free month is still what the shaper is on, that paying starts the charge today and ends the free month
- * today. Every other sentence (that the plan renews, how to cancel, the refund, when it starts), the words beside the
- * box and both buttons are the normal window's own, read from it and never typed a second time, so a change made there
- * is made here too.
+ * today. Every other sentence (that the plan renews, how to cancel, the refund, when it starts), the line that names
+ * the Terms of Service by their date, the words beside the box and both buttons are the normal window's own, read from
+ * it and never typed a second time, so a change made there is made here too. That is how these words carry the terms
+ * line and the renewing sentence beside the box (D-17, D-18): the day the Terms are dated arrives with the prices.
  *
  * **These words are evidence, like the normal ones (D-15).** What is ticked is stored with the account: the words
  * themselves (`earlyAgreementText`), the price really charged, and the words' version. The version is worked out from
@@ -16,8 +17,8 @@
  * server only takes a yes whose version is the one it would show this account now, so a press can never be charged a
  * price it did not read (`lib/billing/checkout.ts`).
  *
- * No sentence a shaper agrees to at a first purchase carries a date, so those words and their version are the same in
- * every time zone.
+ * The one date a first purchase's words carry is the day the Terms of Service are dated, a text read from their own
+ * page and the same for everybody, so those words and their version are the same in every time zone.
  *
  * **Moving up (plan 30-04, D-10).** An early user whose lower plan is at half price moves up through the same window
  * every move up uses, with one line said differently (`earlyMoveUpWords`). Inside the 60 days the higher plan is at
@@ -38,7 +39,8 @@
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
-import { agreementWords, moveUpWords, offeredPlanOf, wordsMark, type AgreementWords, type PlanInterval } from "./billing-copy";
+import { isTermsDay } from "@/lib/legal/documents";
+import { agreementTextOf, agreementWords, moveUpWords, offeredPlanOf, wordsMark, type AgreementWords, type PlanInterval } from "./billing-copy";
 
 /** What the early user's words for one plan are made from. One object, so a later line needs no new parameter. */
 export interface EarlyAgreementInput {
@@ -50,6 +52,8 @@ export interface EarlyAgreementInput {
   usualCents: number;
   /** True only while the free month is what the shaper is on. Anything but exactly true leaves the sentence out. */
   freeMonth: boolean;
+  /** The day the Terms of Service are dated, as their own page writes it. Not a day, and nothing can be said. */
+  termsDay: string | null | undefined;
 }
 
 /** After a price: how often it is paid. The pricing page's own two words, typed once there. */
@@ -92,16 +96,17 @@ function isPrice(cents: unknown): cents is number {
 
 /**
  * The agreement window's words for an early user starting one plan, in the shape the normal window's are, or null when
- * they can't be said truthfully: no such plan is on offer, a price is not a whole number of cents, or the early price is
- * not exactly half the usual one (the price line says "half", so it is only ever written when that is so).
+ * they can't be said truthfully: no such plan is on offer, the Terms' day is not a day, a price is not a whole number
+ * of cents, or the early price is not exactly half the usual one (the price line says "half", so it is only ever
+ * written when that is so).
  *
  * In order: the title, the price, that it renews, that half price lasts while the plan runs, the charged-today line (the
- * free month only), then how to cancel, the refund and when it starts.
+ * free month only), then how to cancel, the refund and when it starts; under them the normal window's own terms line.
  */
 export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords | null {
   const plan = offeredPlanOf(input.lookupKey);
   if (plan === null) return null;
-  const normal = agreementWords(plan.lookupKey);
+  const normal = agreementWords(plan.lookupKey, input.termsDay);
   if (normal === null) return null;
   if (!isPrice(input.earlyCents) || !isPrice(input.usualCents) || input.earlyCents * 2 !== input.usualCents) return null;
 
@@ -117,6 +122,7 @@ export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords 
       ...(input.freeMonth === true ? [EARLY_COPY.chargedToday] : []),
       ...rest,
     ],
+    terms: normal.terms,
     tick: normal.tick,
     go: normal.go,
     cancel: normal.cancel,
@@ -124,18 +130,19 @@ export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords 
 }
 
 /**
- * The words an early user agreed to for one plan, as one text: the title, each line and the tick box's label, a line
- * each. This is what is stored with their yes. Null when the words can't be said (see `earlyAgreementWords`).
+ * The words an early user agreed to for one plan, as one text: the title, each line, the terms line and the tick box's
+ * label, a line each, put together as every window's are. This is what is stored with their yes. Null when the words
+ * can't be said (see `earlyAgreementWords`).
  */
 export function earlyAgreementText(input: EarlyAgreementInput): string | null {
   const words = earlyAgreementWords(input);
-  return words === null ? null : [words.title, ...words.lines, words.tick].join("\n");
+  return words === null ? null : agreementTextOf(words);
 }
 
 /**
  * The version of one set of early words: the mark of that very text, worked out as the normal words' version is. It
- * changes with a word, either price, the plan and the free-month sentence, so a yes can only ever be given to the words
- * the server would show that account at that moment. Null when the words can't be said.
+ * changes with a word, either price, the plan, the free-month sentence and the day the Terms are dated, so a yes can
+ * only ever be given to the words the server would show that account at that moment. Null when the words can't be said.
  */
 export function earlyAgreementVersion(input: EarlyAgreementInput): string | null {
   const text = earlyAgreementText(input);
@@ -157,6 +164,8 @@ export interface EarlyMoveUpInput {
    * half price could be started, already written out in the shaper's own time zone.
    */
   halfPriceLastDay: string | null;
+  /** The day the Terms of Service are dated, as their own page writes it. Not a day, and nothing can be said. */
+  termsDay: string | null | undefined;
 }
 
 /** A day that can be written into a sentence: some text, not only spaces. */
@@ -174,16 +183,16 @@ function isDayText(day: unknown): day is string {
  * - after them (`halfPriceLastDay` a day, and `cents` exactly `usualCents`): the normal move's words whole, with one
  *   sentence before the price that says on which day half price could last be started.
  *
- * Every other line, the title, the words beside the box and both buttons are the normal move's own (`moveUpWords`),
- * read from it. The price sentence is found in those words by the usual price it names, so `usualCents` must be the
+ * Every other line, the title, the terms line, the words beside the box and both buttons are the normal move's own
+ * (`moveUpWords`), read from it. The price sentence is found in those words by the usual price it names, so `usualCents` must be the
  * price the normal move names for that period: with any other figure there is no such sentence and nothing is said.
  */
 export function earlyMoveUpWords(input: EarlyMoveUpInput): AgreementWords | null {
-  if (!isDayText(input.renewsOn) || !isPrice(input.cents) || !isPrice(input.usualCents)) return null;
+  if (!isDayText(input.renewsOn) || !isPrice(input.cents) || !isPrice(input.usualCents) || !isTermsDay(input.termsDay)) return null;
   const period = A[input.interval];
   if (period === undefined) return null;
 
-  const normal = moveUpWords(input.interval, input.renewsOn);
+  const normal = moveUpWords(input.interval, input.renewsOn, input.termsDay);
   // The one sentence that names what the plan costs from the renewal day on: "... is <usual> <period>, plus tax ...".
   const usualSaid = `${priceText(input.usualCents)} ${period},`;
   const priceLines = normal.lines.filter((line) => line.includes(usualSaid));
@@ -191,7 +200,7 @@ export function earlyMoveUpWords(input: EarlyMoveUpInput): AgreementWords | null
   const at = normal.lines.indexOf(priceLines[0]);
   const before = normal.lines.slice(0, at);
   const after = normal.lines.slice(at + 1);
-  const said = { title: normal.title, tick: normal.tick, go: normal.go, cancel: normal.cancel };
+  const said = { title: normal.title, terms: normal.terms, tick: normal.tick, go: normal.go, cancel: normal.cancel };
 
   if (input.halfPriceLastDay !== null) {
     // After the 60 days: the usual price is the price, and the day half price ended is said first.
@@ -212,19 +221,19 @@ export function earlyMoveUpWords(input: EarlyMoveUpInput): AgreementWords | null
 }
 
 /**
- * The words an early user agreed to for a move up, as one text: the title, each line and the tick box's label, a line
- * each. This is what is stored with their yes. Null when the words can't be said (see `earlyMoveUpWords`).
+ * The words an early user agreed to for a move up, as one text: the title, each line, the terms line and the tick box's
+ * label, a line each. This is what is stored with their yes. Null when the words can't be said (see `earlyMoveUpWords`).
  */
 export function earlyMoveUpText(input: EarlyMoveUpInput): string | null {
   const words = earlyMoveUpWords(input);
-  return words === null ? null : [words.title, ...words.lines, words.tick].join("\n");
+  return words === null ? null : agreementTextOf(words);
 }
 
 /**
  * The version of one set of an early user's move-up words: the mark of that very text, worked out as the normal move's
- * version is. It changes with a word, either price, the period, the renewal day and the day half price ended, so a yes
- * can only ever be given to the words the server would show that account at that moment. Null when the words can't be
- * said.
+ * version is. It changes with a word, either price, the period, the renewal day, the day half price ended and the day
+ * the Terms are dated, so a yes can only ever be given to the words the server would show that account at that moment.
+ * Null when the words can't be said.
  */
 export function earlyMoveUpVersion(input: EarlyMoveUpInput): string | null {
   const text = earlyMoveUpText(input);
