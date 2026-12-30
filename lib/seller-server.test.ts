@@ -294,27 +294,28 @@ describe("sellerLine: the one action that answers a payment window's question", 
   });
 });
 
-describe("a live site with no seller to show sells nothing", () => {
+describe("a live site sells with neither setting there (D-25): no outcome of either action speaks of who is selling", () => {
   const press = () => startCheckout(offeredLookupKey("low", "month"), true, "any-version", "/", "America/Los_Angeles");
   const move = () => startMoveUp(true, "any-version", "/", "America/Los_Angeles");
 
-  it("startCheckout with the answer missing: try again, before any yes is stored or any page of Stripe's is made", async () => {
+  it("startCheckout on a built site with neither setting: it goes on, and nothing is logged", async () => {
     signedIn();
     request.origin = LIVE_ORIGIN;
     settings(LIVE_SITE);
-    expect(await press()).toEqual({ kind: "try-again" });
-    expect(stripe.startCheckoutFor).not.toHaveBeenCalled();
-    expect(errorLog.mock.calls.map((call: unknown[]) => call.join(" "))).toEqual(["billing: the seller's name and address are not set on this site, so nothing was sold"]);
+    expect(await press()).toEqual({ kind: "go", url: "https://stripe.example.test/pay" });
+    expect(stripe.startCheckoutFor).toHaveBeenCalledTimes(1);
+    expect(logged()).toBe("[]");
   });
 
-  it("startMoveUp with the answer missing: try again, before any yes is stored or any page of Stripe's is made", async () => {
-    signedIn();
-    request.origin = LIVE_ORIGIN;
-    settings({ ...LIVE_SITE, name: MADE_UP_NAME });
-    expect(await move()).toEqual({ kind: "try-again" });
-    expect(stripe.startMoveUpFor).not.toHaveBeenCalled();
-    expect(errorLog.mock.calls.map((call: unknown[]) => call.join(" "))).toEqual(["billing: the seller's name and address are not set on this site, so no move up was started"]);
-    expect(logged()).not.toContain("Example");
+  it("startMoveUp on a built site with one setting or neither: it goes on, and nothing is logged", async () => {
+    for (const values of [LIVE_SITE, { ...LIVE_SITE, name: MADE_UP_NAME }]) {
+      signedIn();
+      request.origin = LIVE_ORIGIN;
+      settings(values);
+      expect(await move()).toEqual({ kind: "go", url: "https://stripe.example.test/move-up" });
+    }
+    expect(stripe.startMoveUpFor).toHaveBeenCalledTimes(2);
+    expect(logged()).toBe("[]");
   });
 
   it("with the seller set, on the live site and on a development copy, both go on exactly as before", async () => {

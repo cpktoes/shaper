@@ -121,7 +121,7 @@ const UNDER: Partial<Record<string, string>> = {
 /** One window as it is read, from its title to the words beside the box. */
 const windowLines = (words: AgreementWords | null): string[] => {
   if (words === null) throw new Error("a window on this page can't be built");
-  return [words.title, ...words.lines, termsLineText(words.terms), words.tick];
+  return [words.title, ...words.lines, termsLineText(words.terms), words.copyByEmail, words.tick];
 };
 
 /** When an early user's window is opened: in the free month, in its last two hours, or after it. */

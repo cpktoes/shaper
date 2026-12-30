@@ -366,31 +366,15 @@ describe("the billing actions: who is answered, what is logged, and what is coun
     expect(sellerLine.match(/\bdeps\b/g)).toEqual(["deps", "deps"]);
   });
 
-  it.each([
-    ["startCheckout", "startCheckoutFor(", "nothing was sold"],
-    ["startMoveUp", "startMoveUpFor(", "no move up was started"],
-  ])("%s refuses on a site with no seller to show, before anything is stored, counted or asked of Stripe", (name, sells, ending) => {
+  it.each([["startCheckout"], ["startMoveUp"]])("%s no longer refuses on a site with no seller to show (D-25): its text asks nothing about one", (name) => {
     const body = functionText(actions, name);
-    const refusal = body.indexOf('if (sellerAnswer().kind === "missing")');
-    expect(refusal, name).toBeGreaterThan(body.indexOf("allowedOrigin("));
-    expect(refusal, name).toBeLessThan(body.indexOf(sells));
-    const counted = body.indexOf("countedFor(");
-    if (counted >= 0) expect(refusal, name).toBeLessThan(counted);
-    // One fixed sentence, then try again.
-    const said = new RegExp(`if \\(sellerAnswer\\(\\)\\.kind === "missing"\\) \\{\\s*console\\.error\\("billing: the seller's name and address are not set on this site, so ${ending}"\\);\\s*return \\{ kind: "try-again" \\};\\s*\\}`);
-    expect(body, name).toMatch(said);
-    expect(body.match(/sellerAnswer\(\)/g), name).toHaveLength(1);
+    expect(body, name).not.toMatch(/sellerAnswer|seller/i);
   });
 
-  it("the reader's answer is used four times in the file and is never handed to a log, to the words or to Stripe", () => {
-    expect(actions.match(/sellerAnswer\(\)/g)).toHaveLength(4);
-    // Each use is a bare return or a look at which kind it is: never a value read out of it.
-    expect(actions.match(/(?:return |if \()sellerAnswer\(\)[^\n]*/g)).toEqual([
-      "return sellerAnswer();",
-      'if (sellerAnswer().kind === "missing") {',
-      'if (sellerAnswer().kind === "missing") {',
-      "return sellerAnswer();",
-    ]);
+  it("the reader's answer is used twice in the file, by the action that answers a window and its stand-in, and is never handed to a log, to the words or to Stripe", () => {
+    expect(actions.match(/sellerAnswer\(\)/g)).toHaveLength(2);
+    // Each use is a bare return: never a value read out of it.
+    expect(actions.match(/(?:return |if \()sellerAnswer\(\)[^\n]*/g)).toEqual(["return sellerAnswer();", "return sellerAnswer();"]);
     expect(actions).not.toMatch(/sellerAnswer\(\)\.(?:name|address)/);
     // No log call anywhere in the file is handed anything of the seller's.
     for (const call of actions.match(/console\.\w+\([^;]*\);/g) ?? []) expect(call).not.toMatch(/sellerAnswer|\.name\b|\.address\b/);

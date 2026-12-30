@@ -5,8 +5,8 @@
  * The window is the same window every buyer gets (`lib/billing/billing-copy.ts`), with two things said differently:
  * the price is the early user's, with the usual one beside it and that half price lasts as long as the plan keeps
  * running; and when the first payment is. Every other sentence (that the plan renews, where to cancel, the refund),
- * the line that names the Terms of Service by their date and both buttons are the normal window's own, read from it and
- * never typed a second time, so a change made there is made here too. That is how these words carry the terms line and
+ * the line that names the Terms of Service by their date, the line on getting a copy by email (D-25) and both buttons
+ * are the normal window's own, read from it and never typed a second time, so a change made there is made here too. That is how these words carry the terms line and
  * the renewing sentence beside the box (D-17, D-18): the day the Terms are dated arrives with the prices.
  *
  * **A plan bought in the free month is first paid for the day the free month ends (plan 30-11, D-24).** While that day
@@ -214,6 +214,7 @@ export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords 
     title: normal.title,
     lines: [`${priceWords(input.earlyCents, plan.interval)} ${EARLY_COPY.halfTheUsual(priceText(input.usualCents))}`, ...whenPaid, ...rest],
     terms: normal.terms,
+    copyByEmail: normal.copyByEmail,
     tick: startsLater ? EARLY_COPY.startOnDay(later) : normal.tick,
     go: normal.go,
     cancel: normal.cancel,
@@ -221,8 +222,8 @@ export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords 
 }
 
 /**
- * The words an early user agreed to for one plan, as one text: the title, each line, the terms line and the tick box's
- * label, a line each, put together as every window's are. This is what is stored with their yes. Null when the words
+ * The words an early user agreed to for one plan, as one text: the title, each line, the terms line, the copy-by-email
+ * line and the tick box's label, a line each, put together as every window's are. This is what is stored with their yes. Null when the words
  * can't be said (see `earlyAgreementWords`).
  */
 export function earlyAgreementText(input: EarlyAgreementInput): string | null {
@@ -274,7 +275,7 @@ function isDayText(day: unknown): day is string {
  * - after them (`halfPriceLastDay` a day, and `cents` exactly `usualCents`): the normal move's words whole, with one
  *   line before the renewal line that says which day was the last for half price.
  *
- * Every other line, the title, the terms line, the words beside the box and both buttons are the normal move's own
+ * Every other line, the title, the terms line, the copy-by-email line, the words beside the box and both buttons are the normal move's own
  * (`moveUpWords`), read from it. The normal move's second line must be the renewal line for `usualCents`, word for
  * word, so `usualCents` must be the price the normal move names for that period: with any other figure nothing is said.
  */
@@ -286,7 +287,7 @@ export function earlyMoveUpWords(input: EarlyMoveUpInput): AgreementWords | null
   // The normal move's lines are what is paid today, then the renewal day with its price, then the rest.
   const [today, usualRenewal, ...rest] = normal.lines;
   if (today === undefined || usualRenewal !== moveUpRenewalWords(input.interval, input.renewsOn, input.usualCents) || rest.length === 0) return null;
-  const said = { title: normal.title, terms: normal.terms, tick: normal.tick, go: normal.go, cancel: normal.cancel };
+  const said = { title: normal.title, terms: normal.terms, copyByEmail: normal.copyByEmail, tick: normal.tick, go: normal.go, cancel: normal.cancel };
 
   if (input.halfPriceLastDay !== null) {
     // After the 60 days: the usual price is the price, and the day half price ended is said first.
@@ -303,8 +304,8 @@ export function earlyMoveUpWords(input: EarlyMoveUpInput): AgreementWords | null
 }
 
 /**
- * The words an early user agreed to for a move up, as one text: the title, each line, the terms line and the tick box's
- * label, a line each. This is what is stored with their yes. Null when the words can't be said (see `earlyMoveUpWords`).
+ * The words an early user agreed to for a move up, as one text: the title, each line, the terms line, the
+ * copy-by-email line and the tick box's label, a line each. This is what is stored with their yes. Null when the words can't be said (see `earlyMoveUpWords`).
  */
 export function earlyMoveUpText(input: EarlyMoveUpInput): string | null {
   const words = earlyMoveUpWords(input);

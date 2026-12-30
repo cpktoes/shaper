@@ -46,10 +46,8 @@
  * nothing, decides who may be answered by the same checks `startCheckout` makes before it sells (who is asking, that
  * payment is open, that there is a key, that the site is the app's own), reads the caller's own record once, asks
  * nothing of Stripe, writes nothing and is counted against no limit: the reads of a plan that a shaper coming back from
- * paying needs are theirs alone. A copy of the site whose settings are not there says so in development and goes on
- * working; a production build without them sells nothing: `startCheckout` and `startMoveUp` answer "try again" before
- * any yes is stored. The seller is no part of the stored words or their version, so a changed address asks nobody to
- * agree again.
+ * paying needs are theirs alone. Neither `startCheckout` nor `startMoveUp` asks whether the two settings are there:
+ * a site without them sells like any other (D-25, which takes the rest of this paragraph away with the window's line).
  *
  * **Payment is open only where the new rules are on.** Each action asks the one reader (`requireEntitlements`) and
  * goes on only when its answer is live, so with the go-live switch off or at interim these actions do nothing at all.
@@ -640,13 +638,6 @@ export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVe
   const origin = allowedOrigin((await headers()).get("origin"));
   if (origin === null) return { kind: "not-open" };
 
-  // A built site that has no seller to show sells nothing (D-19): its window says try again where the box would be,
-  // and a press that reaches here anyway is refused before any yes is stored and before Stripe is asked for a page.
-  if (sellerAnswer().kind === "missing") {
-    console.error("billing: the seller's name and address are not set on this site, so nothing was sold");
-    return { kind: "try-again" };
-  }
-
   try {
     const outcome = await startCheckoutFor(deps, {
       clerkUserId: userId,
@@ -909,13 +900,6 @@ export async function startMoveUp(agreed: unknown, wordsVersion: unknown, return
 
   const origin = allowedOrigin((await headers()).get("origin"));
   if (origin === null) return { kind: "not-open" };
-
-  // A built site that has no seller to show sells nothing (D-19), as at a first purchase: refused before any yes is
-  // stored, before Stripe is asked for a page, and before the press is counted.
-  if (sellerAnswer().kind === "missing") {
-    console.error("billing: the seller's name and address are not set on this site, so no move up was started");
-    return { kind: "try-again" };
-  }
 
   // One account, so many asks of Stripe in a while.
   if (!countedFor(moveUpAsks, userId, MOVE_UP_ASK_LIMIT)) return { kind: "too-many" };
