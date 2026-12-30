@@ -13,7 +13,7 @@ import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { priceText } from "../lib/pricing/price-text";
 import { PRICING_COPY } from "../lib/pricing/pricing-copy";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
-import { billingStandIn, builtOnce, standInNowHolds, standInPage, standInPaid } from "./helpers/billing";
+import { billingStandIn, builtOnce, paidAndReadAgain, standInNowHolds, standInPage } from "./helpers/billing";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { asEarlyUser, type EarlyChoice } from "./helpers/early";
 import { asShaper } from "./helpers/plan";
@@ -197,13 +197,14 @@ test.describe("an early user buys a plan (plan 30-02, rewritten by plan 30-13 fo
 
     // Stripe took the card and charged nothing: from now on it holds the lower plan by the month, not yet charged.
     await standInNowHolds(page, "early-waiting-good");
-    await standInPaid(page).click();
+    const readAgain = await paidAndReadAgain(page);
     await expect(page).toHaveURL((url) => url.pathname === HOME_PATH, SERVER);
     // The note says which day the plan starts, and that nothing is paid until then. Never just that they are on it.
     await expect(planNote(page)).toBeVisible(SERVER);
     await expect(planNote(page)).toContainText(EARLY_USER_COPY.note.startsOn(TIER_NAMES[LOW], day));
     await expect(planNote(page)).not.toContainText(BILLING_COPY.onPlan(TIER_NAMES[LOW]));
     await expect(agreement(page)).toHaveCount(0);
+    await readAgain();
 
     // The card is still theirs. It no longer says the plan is free through a day, and no button on the page buys.
     await openPricing(page);
@@ -271,12 +272,13 @@ test.describe("an early user buys a plan (plan 30-02, rewritten by plan 30-13 fo
 
     // Stripe took the card and charged nothing: from now on it holds the higher plan by the year, not yet charged.
     await standInNowHolds(page, "early-waiting-epic");
-    await standInPaid(page).click();
+    const readAgain = await paidAndReadAgain(page);
     await expect(page).toHaveURL((url) => url.pathname === HOME_PATH, SERVER);
     // The note says the plan is open, and when its first payment is.
     await expect(planNote(page)).toBeVisible(SERVER);
     await expect(planNote(page)).toContainText(EARLY_USER_COPY.note.openNow(TIER_NAMES[HIGH], day));
     await expect(planNote(page)).not.toContainText(BILLING_COPY.onPlan(TIER_NAMES[HIGH]));
+    await readAgain();
 
     // The higher card is theirs now, at the price they will pay, and nothing on the page buys or says a plan is free.
     await openPricing(page);

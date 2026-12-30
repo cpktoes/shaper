@@ -1,10 +1,11 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import {
   BILLING_STAND_IN_COOKIE,
   BILLING_STAND_IN_ROUTE,
   billingStandInStanding,
   type BillingStandInChoice,
 } from "../../lib/billing/billing-stand-in";
+import { PLAN_MARK } from "../../lib/billing/return-path";
 import { tierView } from "./tier";
 
 /**
@@ -49,6 +50,32 @@ export async function standInNowHolds(page: Page, choice: BillingStandInChoice):
 export const standInPage = (page: Page) => page.locator("[data-billing-stand-in]");
 export const standInPaid = (page: Page) => page.locator("[data-billing-stand-in-paid]");
 export const standInBack = (page: Page) => page.locator("[data-billing-stand-in-back]");
+
+/**
+ * Presses Paid, and gives back a wait for the page they land on to have read itself again for the new plan.
+ *
+ * Coming back, the page takes Stripe's mark off its address and then asks the server for itself once more, just as the
+ * note appears. A test that types another address in the middle of that is not a shaper pressing a link: Safari's engine
+ * drops the read, Next answers a dropped read by loading the page whole, and the test is sent back to the page it left
+ * (seen on the iPhone profile, 2026-12-30). So wait for the reads to finish before a `goto`.
+ */
+export async function paidAndReadAgain(page: Page): Promise<() => Promise<void>> {
+  const open = new Set<Request>();
+  let quietSince = Date.now();
+  page.on("request", (request) => {
+    if (request.headers()["rsc"] !== undefined) open.add(request);
+  });
+  const over = (request: Request) => {
+    if (open.delete(request)) quietSince = Date.now();
+  };
+  page.on("requestfinished", over);
+  page.on("requestfailed", over);
+  await standInPaid(page).click();
+  return async () => {
+    await expect(page).toHaveURL((url) => !url.searchParams.has(PLAN_MARK), { timeout: 90_000 });
+    await expect.poll(() => open.size === 0 && Date.now() - quietSince > 750, { timeout: 90_000 }).toBe(true);
+  };
+}
 
 /** True for an address on the stand-in's page. */
 export const onStandInPage = (url: URL) => url.pathname === BILLING_STAND_IN_ROUTE;

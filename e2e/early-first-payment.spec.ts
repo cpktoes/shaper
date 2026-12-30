@@ -12,7 +12,7 @@ import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { priceText } from "../lib/pricing/price-text";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
-import { builtOnce, openYourPlan, standInNowHolds, standInPage, standInPaid, yourPlan } from "./helpers/billing";
+import { builtOnce, openYourPlan, paidAndReadAgain, standInNowHolds, standInPage, yourPlan } from "./helpers/billing";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { asEarlyUser, type EarlyChoice } from "./helpers/early";
 import { termsDay } from "./helpers/terms";
@@ -165,7 +165,7 @@ test.describe("a plan bought in the free month is first paid for the day the fre
     // Stripe took the card and charged nothing: from now on it holds the lower plan by the month, not yet charged.
     await standInNowHolds(page, "early-waiting-good");
     expect(billingStandInFacts("early-waiting-good", new Date()).paidPeriodEnd).toEqual(foundingDates(billingStandInLaunch("early-last-week", new Date()))!.freeUntil);
-    await standInPaid(page).click();
+    const readAgain = await paidAndReadAgain(page);
     await expect(page).toHaveURL((url) => url.pathname === HOME_PATH, SERVER);
 
     // The note: which day the plan starts, and that nothing is paid until then. Never just that they are on the plan.
@@ -174,6 +174,7 @@ test.describe("a plan bought in the free month is first paid for the day the fre
     await expect(planNote(page)).toContainText(note);
     await expect(planNote(page)).not.toContainText(BILLING_COPY.onPlan(TIER_NAMES[LOW]));
     await expect(agreement(page)).toHaveCount(0);
+    await readAgain();
 
     // Your plan: the plan's name, the early price, and when the first payment is, in place of a renewal's day.
     await openYourPlan(page);
