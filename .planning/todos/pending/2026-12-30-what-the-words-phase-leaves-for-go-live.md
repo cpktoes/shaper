@@ -22,21 +22,22 @@ source: Phase 31, plan 31-02 (that phase's D-05, D-06, D-11, D-14). The setting 
 # What the words phase leaves for go-live
 
 This page says which days are filled in, by whom and when. **Go-live day** is the day the new terms, the new privacy page
-and the note on the site go live, with plans still off. **Launch day** is about a week later, when plans start.
+and the note on the site go live, with plans still off. **Launch day** is a few days later, when plans start.
 
 ## The days
 
-Nothing is chosen yet. Launch day is yours to pick; Jan 12, 2027 is suggested. Fill in the last column as you go.
+Launch day is Monday, January 4, 2027 (your word, 2026-12-30). The other days are planned from it, in
+`.planning/phases/32-test-money-run-through-and-go-live/32-CONTEXT.md` (D-06). The day the pages go up is the day they really do.
 
 | Day | Where it goes | Who fills it in | How it is worked out | Your day |
 |---|---|---|---|---|
-| Launch day | One setting on Vercel, `SHAPER_LAUNCH_DAY`, written `YYYY-MM-DD` | You, for Production, on go-live day | You pick it: about a week after go-live day, and on the 1st to the 27th of a month | __________ |
-| Notice day | The top of the terms | An agent, with the command below, on go-live day | It is go-live day itself | __________ |
-| New privacy day | The top of the privacy page | The same command | The day after the notice day. Nobody types it | __________ |
-| New-terms day | The top of the terms, and the note on the site | The same command | The notice day plus 15, or later | __________ |
-| Email day | Your own calendar | You | From the notice day plus 1, to the new-terms day minus 14, and before launch day | __________ |
-| Last free day | Nowhere: the app works it out | Nobody types it | The day before launch day's date in the next month | __________ |
-| Half-price day | Nowhere: the app works it out | Nobody types it | Launch day plus 59 | __________ |
+| Launch day | One setting on Vercel, `SHAPER_LAUNCH_DAY`, written `YYYY-MM-DD` | You, for Production, on go-live day | You pick it: about a week after go-live day, and on the 1st to the 27th of a month | Jan 4, 2027 |
+| Notice day | The top of the terms | An agent, with the command below, on go-live day | It is go-live day itself | Jan 1, 2027 (planned) |
+| New privacy day | The top of the privacy page | The same command | The day after the notice day. Nobody types it | Jan 2, 2027 (planned) |
+| New-terms day | The top of the terms, and the note on the site | The same command | The notice day plus 15, or later | Jan 17, 2027 (planned) |
+| Email day | Your own calendar | You | From the notice day plus 1, to the new-terms day minus 14, and before launch day | Jan 2, 2027 (planned; Jan 3 at the latest) |
+| Last free day | Nowhere: the app works it out | Nobody types it | The day before launch day's date in the next month | Feb 3, 2027 |
+| Half-price day | Nowhere: the app works it out | Nobody types it | Launch day plus 59 | Mar 4, 2027 |
 
 With no launch day set, the pricing page and the FAQ stay "not found" and there is no note on the site. A day that is not
 written right counts as none, and leaves a line in the server's log. A day that has passed counts as one: the pages then say

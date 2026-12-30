@@ -28,6 +28,7 @@ still off (`SHAPER_TIERS_LIVE=interim`), about a week before launch day.
     which is the first day the email may go. Today's page says a change is posted before it takes effect, so the note on the site is a day's notice.
     One short sentence on the page's dated line names the policy that applies until then. The command works the day out; nobody types it.
 - **D-06: About a week between the notice and launch.** The new terms reach an existing account 14 days after the notice, or on buying if sooner.
+  **Changed by him 2026-12-30: launch day is Monday, January 4, 2027,** so the notice is two or three days (32-CONTEXT D-01).
 - **D-07: The pricing page opens to be read before launch,** so the email can link to it (ROADMAP point 5): plans, prices, board limits, the side-by-side
   table, the day plans start where the buying buttons will be, and the early user's offer. Nothing can be bought. One server setting holds the day; with
   none, the page stays "not found". On launch day it becomes the ordinary page by itself.

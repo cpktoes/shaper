@@ -1,0 +1,45 @@
+# Phase 32: Test Money Run-Through and Go-Live - Context
+
+**Gathered:** 2026-12-30
+**Status:** Ready for planning
+
+<domain>
+The last phase of v1.8. The paying path is proven with Stripe's test money on a production build, the live Stripe account and the live site are set up, the
+new pages go up, the email goes out, and plans are switched on for every shaper on **Monday, January 4, 2027**. LAUNCH-01 and LAUNCH-02.
+</domain>
+
+<decisions>
+## Decisions the founder made
+- **D-01: Launch day is Monday, January 4, 2027** (2026-12-30: "I'd prefer Jan 4th for launch day"). It replaces the suggested January 12, and 31-CONTEXT D-06's
+  "about a week" between the notice and launch: the notice is now two or three days.
+- **D-02: The new sentences, the payment windows, the pricing page and the pictures are approved** (2026-12-30: "all seemed good to me").
+- **D-03: The connection file he wrote by hand is gone from the project folder** (2026-12-30). He writes a new one for the production steps.
+- **D-04: He types every production command, sets every setting in Vercel, Stripe, Clerk and Resend, types every test card, presses send on the email and
+  gives the word for the push.** No agent does any of these.
+- **D-05: His own account holds EPIC for nothing and is never charged.** The first real purchase is made from a separate new account, then refunded in full.
+
+### Defaults he was not asked about
+- **D-06: The days, worked back from January 4.** Thursday Dec 31: both test-money sittings (the first can start at 12:40 PM Pacific) and the Phase 31 walk.
+  Friday Jan 1: migrations 0023 and 0024, then the push with the new pages (the notice day). Saturday Jan 2: the email. Monday Jan 4, between 4 in the morning
+  and 4 in the afternoon Pacific: mark the early users, switch on, the real purchase and the refund. One day of slack: the pages on Jan 2 and the email on Jan 3
+  still keep January 4. The new-terms day leaves room for that: January 17.
+- **D-07: Nothing public names January 4 until the pages go up.** Until then a slip costs nothing. After the email it can't be moved quietly. So the pages go up
+  only when the sittings, the built-site run and the reruns are clean.
+- **D-08: Only what charging needs is built.** The two safeguards on the live catalogue run (WR-02, WR-03), IN-06 (a payment that names nobody we know tells the
+  founder) and UF-10 (a wrong key must not empty a shaper's plan). IN-07, AFTER-01 to AFTER-07, the newsletter and the postal address stay after launch.
+- **D-09: As few sittings for him as can be.** What Phase 29's sittings and Phase 30's two already prove is not walked again. What LAUNCH-01 still needs is folded
+  into Phase 30's sittings, or into one more short one.
+</decisions>
+
+<canonical_refs>
+- `.planning/ROADMAP.md` Phase 32; `.planning/REQUIREMENTS.md` LAUNCH-01, LAUNCH-02
+- `.planning/todos/pending/2026-12-28-what-the-paying-phase-leaves-for-go-live.md`
+- `.planning/todos/pending/2026-12-30-what-the-early-users-phase-leaves-for-go-live.md`
+- `.planning/todos/pending/2026-12-30-what-the-words-phase-leaves-for-go-live.md`
+- `.planning/todos/pending/2026-12-21-safeguards-before-the-live-stripe-catalogue-run.md`
+- `.planning/todos/pending/2026-12-21-switch-off-the-hand-made-live-stripe-product-at-go-live.md`
+- `.planning/todos/pending/2026-12-21-repeat-the-california-test-checkout-on-or-after-2027-01-01.md`
+- `.planning/phases/29-paying-checkout-managing-a-plan-and-the-emails/29-WALK.md`, `29-SANDBOX.md`, `29-REVIEW.md` (IN-06), `29-SECURITY.md` (UF-10)
+- `.planning/phases/30-the-founders-reward/30-WALK.md`; Phase 31's `31-WALK.md` and `31-SEND-SHEET.md`
+- `.planning/phases/25-one-tier-table-behind-every-check/25-GO-LIVE-CHECKLIST.md`
+</canonical_refs>
