@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_DEV_PORT,
   HIDDEN_SIGNING_VALUE,
+  LOCAL_SITTING_ENV,
   LONG_LINE_LEFT_OUT,
   NPM_DEV_SCRIPT,
+  NPM_START_SCRIPT,
   PRINT_SECRET_ARGS,
   START_LINE_FROM_VERCEL,
   STRIPE_WEBHOOK_PATH,
@@ -315,6 +317,25 @@ describe("readDevOptions: the script knows --dry-run and nothing else", () => {
   });
 });
 
+describe("readDevOptions: --built, the second option", () => {
+  it("--built asks for the built app, with or without --dry-run, in either order", () => {
+    expect(readDevOptions(["--built"])).toEqual({ status: "ok", dryRun: false, built: true });
+    expect(readDevOptions(["--dry-run", "--built"])).toEqual({ status: "ok", dryRun: true, built: true });
+    expect(readDevOptions(["--built", "--dry-run"])).toEqual({ status: "ok", dryRun: true, built: true });
+  });
+
+  it.each([[["--built", "--live"]], [["--live", "--built"]], [["--built", "live"]]])("still never goes live (%j)", (args) => {
+    const options = readDevOptions(args);
+    expect(options.status === "refused" && options.reason).toMatch(/never goes live/);
+  });
+
+  it.each([["--build"], ["built"], ["--built=1"], ["--BUILT"]])("refuses %s, and names both options it knows", (word) => {
+    const options = readDevOptions([word]);
+    expect(options.status === "refused" && options.reason).toContain(`Unknown option ${word}.`);
+    expect(options.status === "refused" && options.reason).toContain("--dry-run and --built");
+  });
+});
+
 describe("liveKeySettingIn: a live key anywhere in the settings", () => {
   it("answers the name of the setting that holds one, and never the key", () => {
     expect(liveKeySettingIn({ A: "1", SOME_SETTING: LIVE_KEY })).toBe("SOME_SETTING");
@@ -383,6 +404,7 @@ function rig(overrides: Partial<DevForwardDeps> = {}, more: { env?: DevEnv; prin
   const app = fakeChild();
   const toolCalls: { tool: string; args: readonly string[]; env: DevEnv }[] = [];
   let appEnv: DevEnv | null = null;
+  let appScript: string | null = null;
   let interrupt!: () => void;
   const interrupted = new Promise<void>((done) => (interrupt = done));
   let appIsUp!: (up: boolean) => void;
@@ -418,9 +440,14 @@ function rig(overrides: Partial<DevForwardDeps> = {}, more: { env?: DevEnv; prin
       toolCalls.push({ tool: path, args, env: toolSettings });
       return tool.child;
     },
-    startApp: (appSettings) => {
+    buildReady: () => {
+      did.push("look for the build");
+      return true;
+    },
+    startApp: (appSettings, script) => {
       did.push("start the app");
       appEnv = appSettings;
+      appScript = script;
       return app.child;
     },
     appUp: () => appUp,
@@ -430,7 +457,7 @@ function rig(overrides: Partial<DevForwardDeps> = {}, more: { env?: DevEnv; prin
     say: (line) => said.push(line),
     ...overrides,
   };
-  return { deps, said, did, tool, app, toolCalls, appEnv: () => appEnv, interrupt, appIsUp, readyWaitOver, env };
+  return { deps, said, did, tool, app, toolCalls, appEnv: () => appEnv, appScript: () => appScript, interrupt, appIsUp, readyWaitOver, env };
 }
 
 /** No line the founder is shown may hold the value, whole or in part. */
@@ -759,6 +786,98 @@ describe("runDevForward: a real start, with made-up programs", () => {
   });
 });
 
+describe("runDevForward with --built: the built app in place of the developer's", () => {
+  /** The one line said when there is nothing to start. */
+  const NO_BUILD = "There is no finished build in this folder. Make one first (the walk sheet has the line), then type the same line again. Nothing was started.";
+
+  it("starts the built app's program with the same port and settings, the value among them, in the same order", async () => {
+    const { deps, did, appScript, appEnv, env, interrupt } = rig({ args: ["--built"] });
+    const run = runDevForward(deps);
+    await settle();
+    expect(did).toEqual(["look for the tool", "look for the build", "ask about the port", "ask for the value", "start the tool", "start the app"]);
+    expect(appScript()).toBe(NPM_START_SCRIPT);
+    // One setting more than the developer's app gets: the one that lets a built app come back from Stripe to this Mac.
+    expect(appEnv()).toEqual({ ...env, [SECRET_NAME]: VALUE, PORT: "3000", [LOCAL_SITTING_ENV]: "1" });
+    interrupt();
+    expect(await run).toBe(0);
+  });
+
+  it("without --built the developer's program is started, no build is looked for and the sitting's setting is not handed over", async () => {
+    const { deps, did, said, appScript, appEnv, interrupt } = rig();
+    const run = runDevForward(deps);
+    await settle();
+    expect(appScript()).toBe(NPM_DEV_SCRIPT);
+    expect(appEnv()).not.toHaveProperty(LOCAL_SITTING_ENV);
+    expect(did).not.toContain("look for the build");
+    interrupt();
+    await run;
+    expect(said.join("\n")).not.toMatch(/built app/);
+  });
+
+  it("the value is on no command line and in nothing the founder is shown", async () => {
+    const { deps, said, toolCalls, appScript, tool, app, interrupt } = rig({ args: ["--built"] });
+    const run = runDevForward(deps);
+    await settle();
+    tool.print(`> Ready! Your webhook signing secret is ${VALUE}\n`);
+    app.print(`the app printed ${VALUE} by mistake\n`);
+    interrupt();
+    await run;
+    expect(appScript()).not.toContain("whsec");
+    for (const call of toolCalls) expect(JSON.stringify(call)).not.toContain("whsec");
+    expectNothingSecret(said);
+  });
+
+  it("with no finished build it says one plain line, and neither program is run or started", async () => {
+    const { deps, said, did } = rig({ args: ["--built"], buildReady: () => false });
+    expect(await runDevForward(deps)).toBe(1);
+    expect(did).toEqual(["look for the tool"]);
+    expect(said).toEqual([NO_BUILD]);
+  });
+
+  it("when the app is up it first says this is the built app, then the usual line, unchanged", async () => {
+    const readyLines = async (args: string[]) => {
+      const { deps, said, tool, appIsUp, interrupt } = rig({ args });
+      const run = runDevForward(deps);
+      await settle();
+      tool.print("> Ready!\n");
+      appIsUp(true);
+      await settle();
+      const lines = said.slice(said.indexOf("stripe: > Ready!") + 1);
+      interrupt();
+      await run;
+      return lines;
+    };
+    const usual = "Ready: the app is up at http://localhost:3000 and Stripe's test messages reach it. Ctrl-C here stops both.";
+    expect(await readyLines([])).toEqual([usual]);
+    expect(await readyLines(["--built"])).toEqual(["This is the built app, the way the live site runs it.", usual]);
+  });
+
+  it.each([[["--built"]], [["--built", "--dry-run"]]])("a live key in its settings still stops it first (%j)", async (args) => {
+    const { deps, said, did } = rig({ args }, { env: { HOME, PATH: "/usr/bin", STRIPE_SECRET_KEY: LIVE_KEY } });
+    expect(await runDevForward(deps)).toBe(1);
+    expect(did).toEqual([]);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/live Stripe key/);
+  });
+
+  it("a dry run says which app it would start, and says whether there is a build", async () => {
+    const lines = async (args: string[], ready = true) => {
+      const { deps, said, did } = rig({ args, buildReady: () => ready });
+      expect(await runDevForward(deps)).toBe(0);
+      expect(did).toEqual(["look for the tool"]);
+      return said.join("\n");
+    };
+    expect(await lines(["--dry-run"])).toContain("3. Start the app the way npm run dev does (next dev) on port 3000");
+    expect(await lines(["--dry-run"])).not.toMatch(/build/);
+    const built = await lines(["--dry-run", "--built"]);
+    expect(built).toContain("3. Start the built app the way npm run start does (next start) on port 3000");
+    expect(built).toContain("The build: there is a finished one in this folder.");
+    expect(built).toContain(`${LOCAL_SITTING_ENV} set to 1, so payments can come back to this Mac.`);
+    expect(await lines(["--dry-run"])).not.toContain(LOCAL_SITTING_ENV);
+    expect(await lines(["--dry-run", "--built"], false)).toContain("The build: there is none in this folder yet, so a real start would stop here. Make one first (the walk sheet has the line).");
+  });
+});
+
 describe("the start script itself (scripts/stripe-dev.ts), read as text", () => {
   const source = readFileSync(resolve(process.cwd(), "scripts/stripe-dev.ts"), "utf8");
   const helper = readFileSync(resolve(process.cwd(), "lib/billing/dev-forward.ts"), "utf8");
@@ -814,6 +933,21 @@ describe("the start script itself (scripts/stripe-dev.ts), read as text", () => 
     expect(pkg.scripts.dev).toBe(NPM_DEV_SCRIPT);
     expect(NPM_DEV_SCRIPT).toBe("next dev");
     expect(source).toMatch(/NPM_DEV_SCRIPT/);
+  });
+
+  it("with --built, starts the app the way npm run start does", () => {
+    const pkg = JSON.parse(readFileSync(resolve(process.cwd(), "package.json"), "utf8")) as { scripts: Record<string, string> };
+    expect(pkg.scripts.start).toBe(NPM_START_SCRIPT);
+    expect(NPM_START_SCRIPT).toBe("next start");
+    expect(source).toMatch(/NPM_START_SCRIPT/);
+  });
+
+  it("looks for the file Next writes when a build is finished, in the folder Next builds into", () => {
+    // `next start` refuses to start without this same file. A change of Next's own name for it is caught here.
+    const constants = readFileSync(resolve(process.cwd(), "node_modules/next/dist/shared/lib/constants.js"), "utf8");
+    expect(constants).toContain("const BUILD_ID_FILE = 'BUILD_ID';");
+    expect(readFileSync(resolve(process.cwd(), "next.config.ts"), "utf8")).not.toMatch(/distDir/);
+    expect(source).toContain('join(PROJECT_FOLDER, ".next", "BUILD_ID")');
   });
 
   it("the script's header shows the whole line: the plans' switch set to 1, then the part the helper quotes", () => {

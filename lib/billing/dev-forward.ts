@@ -33,6 +33,18 @@ export const DEFAULT_DEV_PORT = 3000;
 /** What `npm run dev` runs. A test holds this to package.json, so the script is looked at the day that changes. */
 export const NPM_DEV_SCRIPT = "next dev";
 
+/** What `npm run start` runs: the build already in the folder, served the way the live site is. Held to package.json too. */
+export const NPM_START_SCRIPT = "next start";
+
+/**
+ * The setting that lets a built app on this Mac send a shaper to Stripe's page and back (`localSittingOpen` in
+ * `return-path.ts`). Handed to the built app alone, in memory, as `1`. It does nothing on Vercel.
+ */
+export const LOCAL_SITTING_ENV = "SHAPER_LOCAL_SITTING";
+
+/** The two programs the app can be started with. There is no third. */
+export type AppScript = typeof NPM_DEV_SCRIPT | typeof NPM_START_SCRIPT;
+
 /**
  * The line the founder types, from the Vercel command on. The whole line starts with the plans' own switch set to 1 in
  * front of this. That switch is named in code by two files only (`lib/entitlements/switch-source.test.ts`), so it is
@@ -259,9 +271,13 @@ export function listenArgs(port: number): string[] {
 }
 
 /** What the script was asked to do, or why it refuses before doing anything. */
-export type DevOptions = { status: "ok"; dryRun: boolean } | { status: "refused"; reason: string };
+export type DevOptions =
+  /** `built` is there only when the built app was asked for (Phase 32, D-09). */
+  { status: "ok"; dryRun: boolean; built?: true } | { status: "refused"; reason: string };
 
 const DRY_RUN_OPTION = "--dry-run";
+const BUILT_OPTION = "--built";
+const KNOWN_OPTIONS: readonly string[] = [DRY_RUN_OPTION, BUILT_OPTION];
 const NOTHING_STARTED = "Nothing was started.";
 
 /** An argument as it may be repeated back: anything shaped like a secret taken out, on one line, cut short. */
@@ -270,21 +286,21 @@ function repeatedBackSafely(argument: string): string {
 }
 
 /**
- * Reads the script's own arguments. It knows `--dry-run` and nothing else. Anything that asks for live in any
+ * Reads the script's own arguments. It knows `--dry-run` and `--built`, in either order, and nothing else. Anything that asks for live in any
  * spelling is refused in its own words, wherever it stands; anything else unknown is refused by name.
  */
 export function readDevOptions(args: readonly string[]): DevOptions {
   if (args.some((arg) => /^-*live/i.test(arg))) {
     return { status: "refused", reason: `This script never goes live: it only ever starts the app with test money. ${NOTHING_STARTED}` };
   }
-  const unknown = args.find((arg) => arg !== DRY_RUN_OPTION);
+  const unknown = args.find((arg) => !KNOWN_OPTIONS.includes(arg));
   if (unknown !== undefined) {
     return {
       status: "refused",
-      reason: `Unknown option ${repeatedBackSafely(unknown)}. This script knows only ${DRY_RUN_OPTION}. ${NOTHING_STARTED}`,
+      reason: `Unknown option ${repeatedBackSafely(unknown)}. This script knows only ${KNOWN_OPTIONS.join(" and ")}. ${NOTHING_STARTED}`,
     };
   }
-  return { status: "ok", dryRun: args.includes(DRY_RUN_OPTION) };
+  return { status: "ok", dryRun: args.includes(DRY_RUN_OPTION), ...(args.includes(BUILT_OPTION) ? { built: true as const } : {}) };
 }
 
 /** The name of a setting that holds a live Stripe key, or null when none does. Never the key. */
@@ -339,8 +355,10 @@ export interface DevForwardDeps {
   printSecret(tool: string, args: readonly string[], env: DevEnv): Promise<PrintedSecret>;
   /** Starts Stripe's tool listening. */
   startTool(tool: string, args: readonly string[], env: DevEnv): DevChild;
-  /** Starts the app the way `npm run dev` does, with these settings. */
-  startApp(env: DevEnv): DevChild;
+  /** True when this project's folder holds a finished build. Looks only; asked only when the built app is wanted. */
+  buildReady(): boolean;
+  /** Starts the app with these settings and this program: the developer's app or the built one. */
+  startApp(env: DevEnv, script: AppScript): DevChild;
   /** Settles true once the app answers on its port, or false when it gave up or `stillWanted` said no. */
   appUp(port: number, stillWanted: () => boolean): Promise<boolean>;
   /** Waits this long. */
@@ -355,19 +373,37 @@ function loginLine(tool: string | null, home: string | undefined): string {
   return `${tool === null ? TOOL_HOME_SHOWN : shownPath(tool, home)} login --new-session`;
 }
 
-/** What a dry run says: everything a real start would do, in order. */
-function dryRunLines(port: number, tool: string | null, home: string | undefined, secretName: string): string[] {
+/** What is said when the built app is asked for and there is none. */
+const MAKE_A_BUILD = "Make one first (the walk sheet has the line)";
+
+/**
+ * What a dry run says: everything a real start would do, in order. `buildReady` is whether a finished build is in the
+ * folder, or null when the developer's app is the one that would start.
+ */
+function dryRunLines(port: number, tool: string | null, home: string | undefined, secretName: string, buildReady: boolean | null): string[] {
   const found =
     tool === null
       ? `Stripe's tool: not found on this Mac yet. It is looked for on the PATH, then at ${TOOL_HOME_SHOWN}.`
       : `Stripe's tool: found at ${shownPath(tool, home)}.`;
+  const build =
+    buildReady === null
+      ? []
+      : [
+          buildReady
+            ? "The build: there is a finished one in this folder."
+            : `The build: there is none in this folder yet, so a real start would stop here. ${MAKE_A_BUILD}.`,
+        ];
+  const sitting = buildReady === null ? "" : `, and ${LOCAL_SITTING_ENV} set to 1, so payments can come back to this Mac`;
+  const app =
+    buildReady === null ? `Start the app the way npm run dev does (${NPM_DEV_SCRIPT})` : `Start the built app the way npm run start does (${NPM_START_SCRIPT})`;
   return [
     "Dry run: nothing was started, Stripe's tool was not run and the port was not touched.",
     found,
+    ...build,
     "A real start would do these four things, in this order:",
     `1. Ask Stripe's tool for its signing value (${TOOL_NAME} ${PRINT_SECRET_ARGS.join(" ")}) and keep the answer in memory only.`,
     `2. Start Stripe's tool listening and passing each test message on to ${forwardAddress(port)}.`,
-    `3. Start the app the way npm run dev does (${NPM_DEV_SCRIPT}) on port ${port}, with the signing value in its settings as ${secretName}.`,
+    `3. ${app} on port ${port}, with the signing value in its settings as ${secretName}${sitting}.`,
     "4. Stop both when either one ends, or on Ctrl-C.",
     "The signing value is never shown, never written to a file and never put on a command line.",
   ];
@@ -379,7 +415,7 @@ function dryRunLines(port: number, tool: string | null, home: string | undefined
  *
  * In order: read the arguments; refuse a live flag, a live key or a port that is not one; a dry run says what would
  * happen and stops there. Then, before anything is started: the tool must be installed, a test key must have reached
- * the script, and the port must be free. Then the tool is asked for its signing value, the tool is started listening,
+ * the script, the build must be there when the built app is asked for, and the port must be free. Then the tool is asked for its signing value, the tool is started listening,
  * and the app is started with the value in its settings. When either ends, the other is stopped.
  */
 export async function runDevForward(deps: DevForwardDeps): Promise<number> {
@@ -412,7 +448,7 @@ export async function runDevForward(deps: DevForwardDeps): Promise<number> {
   const tool = deps.findTool(toolPlaces(deps.env));
 
   if (options.dryRun) {
-    for (const line of dryRunLines(port, tool, home, deps.secretName)) say(line);
+    for (const line of dryRunLines(port, tool, home, deps.secretName, options.built ? deps.buildReady() : null)) say(line);
     return 0;
   }
 
@@ -425,6 +461,10 @@ export async function runDevForward(deps: DevForwardDeps): Promise<number> {
     say(
       `No Stripe test key reached this script, so the app could not take a test payment. ${NOTHING_STARTED} Type the line whole, as the walk sheet has it: it needs "${START_LINE_FROM_VERCEL}" in it.`,
     );
+    return 1;
+  }
+  if (options.built && !deps.buildReady()) {
+    say(`There is no finished build in this folder. ${MAKE_A_BUILD}, then type the same line again. ${NOTHING_STARTED}`);
     return 1;
   }
   if (await deps.portTaken(port)) {
@@ -479,13 +519,15 @@ export async function runDevForward(deps: DevForwardDeps): Promise<number> {
 
   const appLines = lineHider(() => known);
   const showAppLine = (line: string) => say(`app: ${line}`);
-  const appChild = deps.startApp(devServerEnv(devServerEnv(deps.env, "PORT", String(port)), deps.secretName, value));
+  const forApp = devServerEnv(devServerEnv(deps.env, "PORT", String(port)), deps.secretName, value);
+  const appChild = options.built ? deps.startApp(devServerEnv(forApp, LOCAL_SITTING_ENV, "1"), NPM_START_SCRIPT) : deps.startApp(forApp, NPM_DEV_SCRIPT);
   appChild.onOutput((chunk) => appLines.take(chunk).forEach(showAppLine));
 
   let over = false;
   void Promise.all([deps.appUp(port, () => !over), Promise.race([toolSaidReady, deps.pause(TOOL_READY_WAIT_MS)])])
     .then(([up]) => {
       if (up && !over) {
+        if (options.built) say("This is the built app, the way the live site runs it.");
         say(`Ready: the app is up at http://localhost:${port} and Stripe's test messages reach it. Ctrl-C here stops both.`);
       }
     })

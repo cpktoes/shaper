@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
 import {
   HOME_PATH,
@@ -10,10 +10,13 @@ import {
   PLAN_MARK_WELCOME,
   RETURN_PATHS,
   allowedOrigin,
+  localSittingOpen,
   planMarkOf,
   safeReturnPath,
   withPlanMark,
 } from "./return-path";
+import { LOCAL_SITTING_ENV } from "./dev-forward";
+import { keyPlace } from "./stripe-client";
 
 /**
  * Where a shaper lands after Stripe's page (Phase 29, threat T-29-03): only ever one of the app's own pages on the
@@ -124,10 +127,66 @@ describe("allowedOrigin: the site a shaper is sent back to", () => {
     }
   });
 
-  it("the build is read in the literal form Next writes in when it builds, never through a variable", () => {
+  // Phase 32 (plan 32-05): the two other settings are read here too, each once and by its whole name. Next writes in
+  // only NODE_ENV when it builds; these two are looked up in the server's own settings on every press.
+  it("the build is read in the literal form Next writes in when it builds, and only the sitting's two settings beside it", () => {
     const source = readFileSync(resolve(process.cwd(), "lib/billing/return-path.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(source).toMatch(/productionBuild: boolean = process\.env\.NODE_ENV === "production"/);
-    expect(source.match(/process\.env/g)).toHaveLength(1);
+    expect(source).toContain(`localSitting: boolean = localSittingOpen(process.env.${LOCAL_SITTING_ENV}, process.env.VERCEL_ENV)`);
+    expect(source.match(/process\.env/g)).toHaveLength(3);
+  });
+
+  describe("a sitting with test money on the built app (Phase 32, plan 32-05): closed unless everything is right", () => {
+    const LOCAL = "http://localhost:3000";
+    afterEach(() => void vi.unstubAllEnvs());
+
+    it.each([[undefined], [""], ["development"]])("open with the setting exactly 1 and Vercel's word for the place %j", (place) => {
+      expect(localSittingOpen("1", place)).toBe(true);
+    });
+
+    it.each([["production"], ["preview"], ["Production"], ["development "], ["staging"], ["1"]])(
+      "closed on Vercel and anywhere it can't name (%j), whatever the setting says",
+      (place) => {
+        expect(localSittingOpen("1", place)).toBe(false);
+      },
+    );
+
+    it.each([[undefined], [""], ["0"], ["true"], ["TRUE"], ["yes"], ["01"], ["1 "], [" 1"], ["1\n"], ["11"]])("closed with the setting %j", (setting) => {
+      for (const place of [undefined, "", "development"]) expect(localSittingOpen(setting, place)).toBe(false);
+    });
+
+    it("a production build takes this Mac's address only in a sitting, and still only that one form of it", () => {
+      expect(allowedOrigin(LOCAL, true, true)).toBe(LOCAL);
+      expect(allowedOrigin(LOCAL, true, false)).toBeNull();
+      expect(allowedOrigin(LIVE_ORIGIN, true, true)).toBe(LIVE_ORIGIN);
+      for (const wrong of ["https://localhost:3000", "http://localhost", "http://127.0.0.1:3000", "http://localhost.evil.example:3000", "http://localhost:3000/pricing", "https://evil.example"]) {
+        expect(allowedOrigin(wrong, true, true), wrong).toBeNull();
+      }
+    });
+
+    it("left to itself in a production build, it reads the two settings at each press, and any one wrong means the live site only", () => {
+      vi.stubEnv("NODE_ENV", "production");
+      const at = (setting: string | undefined, place: string | undefined) => {
+        vi.stubEnv(LOCAL_SITTING_ENV, setting);
+        vi.stubEnv("VERCEL_ENV", place);
+        expect(allowedOrigin(LIVE_ORIGIN)).toBe(LIVE_ORIGIN);
+        return allowedOrigin(LOCAL);
+      };
+      expect(at(undefined, undefined)).toBeNull();
+      expect(at("1", undefined)).toBe(LOCAL);
+      expect(at("1", "development")).toBe(LOCAL);
+      expect(at("1", "production")).toBeNull();
+      expect(at("1", "preview")).toBeNull();
+      expect(at("0", "development")).toBeNull();
+      expect(at(undefined, "development")).toBeNull();
+    });
+
+    it("wherever a sitting can be open, the app uses no live key: only a test key is ever taken there", () => {
+      for (const place of [undefined, "", "development", "preview", "production"]) {
+        if (localSittingOpen("1", place)) expect(keyPlace("live", place), String(place)).toBe(false);
+      }
+      expect(keyPlace("test", "development")).toBe(true);
+    });
   });
 
   it.each([

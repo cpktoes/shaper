@@ -206,35 +206,94 @@ export function repeatedBack(argument: string): string {
 
 /** What the catalogue script was asked to do, or why it refuses before doing anything. */
 export type CatalogOptions =
-  | { status: "ok"; check: boolean; describe: boolean; live: boolean }
+  | {
+      status: "ok";
+      check: boolean;
+      describe: boolean;
+      live: boolean;
+      /** The Stripe account's id as typed after `--account`. Left out when none was typed. */
+      account?: string;
+    }
   | { status: "refused"; reason: string };
 
-const KNOWN_OPTIONS = ["--check", "--describe", "--live"];
+const ACCOUNT_OPTION = "--account";
+const KNOWN_OPTIONS = ["--check", "--describe", "--live", ACCOUNT_OPTION];
+
+/** A Stripe account's id as it may be typed: its beginning, then letters and digits only. */
+const ACCOUNT_ID = /^acct_[A-Za-z0-9]{1,64}$/;
 
 /**
- * Reads the script's command-line options. It knows exactly `--check` (read only), `--describe` (print the catalogue with no
- * key and no request) and `--live` (allow a live key). Anything else is refused by name, so a mistyped `--check` can never
- * turn a check into a run that writes. `--describe` stands alone: it is refused beside either other option.
+ * Reads the script's command-line options. It knows `--check` (read only), `--describe` (print the catalogue with no key and
+ * no request), `--live` (allow a live key) and `--account`, the only one with a value: the next word, the id of the Stripe
+ * account the run is meant for (Phase 32, D-08). Anything else is refused by name, so a mistyped `--check` can never turn a
+ * check into a run that writes. `--describe` stands alone: it is refused beside any other option.
  */
 export function readCatalogOptions(args: readonly string[]): CatalogOptions {
-  const unknown = args.find((arg) => !KNOWN_OPTIONS.includes(arg));
-  if (unknown !== undefined) {
+  const refused = (what: string): CatalogOptions => ({ status: "refused", reason: `${what} Nothing was read or changed.` });
+  const flags: string[] = [];
+  let account: string | undefined;
+  for (let at = 0; at < args.length; at += 1) {
+    const arg = args[at];
+    if (!KNOWN_OPTIONS.includes(arg)) {
+      return refused(`Unknown option ${repeatedBack(arg)}. This script knows only ${KNOWN_OPTIONS.join(", ")}.`);
+    }
+    if (arg !== ACCOUNT_OPTION) {
+      flags.push(arg);
+      continue;
+    }
+    if (account !== undefined) return refused(`${ACCOUNT_OPTION} was given twice.`);
+    at += 1;
+    const typed = args[at];
+    if (typed === undefined) return refused(`${ACCOUNT_OPTION} needs the Stripe account's id after it.`);
+    if (!ACCOUNT_ID.test(typed)) return refused(`${repeatedBack(typed)} is not a Stripe account's id, which starts acct_.`);
+    account = typed;
+  }
+  const check = flags.includes("--check");
+  const describe = flags.includes("--describe");
+  const live = flags.includes("--live");
+  if (describe && (check || live || account !== undefined)) {
+    return refused("--describe only prints the catalogue and uses no key, so it can't be combined with any other option.");
+  }
+  return { status: "ok", check, describe, live, ...(account === undefined ? {} : { account }) };
+}
+
+/** The longest account name shown. */
+const LONGEST_ACCOUNT_NAME = 80;
+
+/** Text from Stripe as it may be shown: plain printable characters only, so it can't move the cursor or hide a line. */
+function plainCharacters(text: string): string {
+  return text.replace(/[^\x20-\x7e]/g, "").trim();
+}
+
+/**
+ * Whose Stripe account a key belongs to, as the one line every run prints before it reads anything else (Phase 32, D-08).
+ * An account's id is not a secret. Its name is Stripe's data, so only plain characters of it are shown, and not many.
+ */
+export function accountLine(id: string, name: string | null | undefined): string {
+  const shown = plainCharacters(name ?? "").slice(0, LONGEST_ACCOUNT_NAME).trimEnd();
+  return `account: ${plainCharacters(id)} (${shown === "" ? "no name" : shown})`;
+}
+
+/**
+ * Whether a run may go on in the account the key belongs to (24-REVIEW WR-03). A live run needs the account typed, so a live
+ * key of another business can't make this catalogue there; and an account that was typed must be the key's own, whatever the
+ * key. `actual` is the id Stripe itself answered with.
+ */
+export function accountUse(mode: StripeKeyMode, typed: string | undefined, actual: string): KeyUseVerdict {
+  if (typed === undefined) {
+    if (mode === "test") return { status: "ok" };
     return {
       status: "refused",
-      reason: `Unknown option ${repeatedBack(unknown)}. This script knows only ${KNOWN_OPTIONS.join(", ")}. Nothing was read or changed.`,
+      reason: "A live run needs --account and then the account's id, copied from the live Stripe dashboard. Nothing was changed.",
     };
   }
-  const check = args.includes("--check");
-  const describe = args.includes("--describe");
-  const live = args.includes("--live");
-  if (describe && (check || live)) {
+  if (typed !== actual) {
     return {
       status: "refused",
-      reason:
-        "--describe only prints the catalogue and uses no key, so it can't be combined with --check or --live. Nothing was read or changed.",
+      reason: `This key belongs to the Stripe account ${plainCharacters(actual)}, not ${typed}. Nothing was changed.`,
     };
   }
-  return { status: "ok", check, describe, live };
+  return { status: "ok" };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -243,7 +302,7 @@ export function readCatalogOptions(args: readonly string[]): CatalogOptions {
 // The script turns what Stripe holds into the plain shapes below (no SDK type reaches this file), and `planCatalogue` decides
 // what must be done to make Stripe match the catalogue above. Stripe fixes a price's amount, currency, interval and tax
 // behaviour when the price is made, so a wrong price is never edited: a new price takes over its lookup key and the old one is
-// switched off. Nothing is ever deleted.
+// switched off. Nothing is ever deleted. With a live key not even that is done: a live price that differs stops the run.
 // ---------------------------------------------------------------------------------------------------------------------------
 
 /** A product as Stripe holds it. */
@@ -365,6 +424,10 @@ function priceInWords(found: ObservedPrice): string {
  *
  * `mode` is the mode of the key in use. Anything Stripe handed back from the other mode (live data under a test key, or test
  * data under a live key) is a problem, and so are two prices holding one lookup key: a plan with a problem has no actions.
+ *
+ * With a live key a price is never replaced (24-REVIEW WR-02): a plan stays on the price it was bought at, and once that
+ * price has lost its lookup key the shaper paying it can no longer move up in the app. So a live price that differs is a
+ * problem, and nothing here lets a run past it.
  */
 export function planCatalogue(observed: ObservedCatalogue, mode: StripeKeyMode): CataloguePlan {
   const live = mode === "live";
@@ -419,7 +482,11 @@ export function planCatalogue(observed: ObservedCatalogue, mode: StripeKeyMode):
       continue;
     }
     const differences = priceDifferences(holder, wanted);
-    if (differences.length > 0) {
+    if (differences.length > 0 && live) {
+      problems.push(
+        `differs: price ${wanted.lookupKey} (${holder.id}) is ${differences.join(", ")}. A live price is never replaced by this command, because shapers may be paying it. Nothing was changed.`,
+      );
+    } else if (differences.length > 0) {
       priceActions.push({ kind: "create-price", ...wanted, replaces: holder.id, differences });
       if (holder.active) switchOffs.push({ kind: "deactivate-price", priceId: holder.id, lookupKey: wanted.lookupKey });
     } else if (!holder.active) {
@@ -438,8 +505,8 @@ export function planCatalogue(observed: ObservedCatalogue, mode: StripeKeyMode):
     );
 
   return {
-    actions: [...productActions, ...priceActions, ...switchOffs],
-    problems: [],
+    actions: problems.length > 0 ? [] : [...productActions, ...priceActions, ...switchOffs],
+    problems,
     extras,
     asExpected: { products: productsAsExpected, prices: pricesAsExpected },
   };
