@@ -19,8 +19,19 @@
  * started, or moved up to, at half price. Which sentence, and whether there is one, is the model's. Its days are written in
  * the shaper's own time zone, which only their browser knows, so its room is there from the first draw and its words are
  * shown once the page is awake: nothing on the page moves, and no other place's day is ever read.
+ *
+ * **The page to be read (Phase 31, D-07, D-13).** Before plans start the server may hand this three lines as plain
+ * words (`toRead`). Then the line that says when plans start and the early users' line stand above the cards, where an
+ * early user's own sentence stands on the ordinary page; each paid card is told its start line, which it draws in
+ * place of its button; and no plan is marked as the reader's and no Manage Your Plan line is drawn, whatever else was
+ * handed in. Everything else is the ordinary page, from the same model. The words and their days are worked out on the
+ * server, the same for every reader, so they are there from the first draw.
+ *
+ * Under the tax line, on both forms of the page, one link goes to the plan questions and answers (Phase 31, D-10). Its
+ * words and its address are handed in by the server, from `lib/faq/faq-links.ts`. That page is open whenever this one is.
  */
 
+import Link from "next/link";
 import { useState } from "react";
 import { ManageYourPlan } from "@/components/account/your-plan-page";
 import { PricingCard, useAwake } from "@/components/pricing/pricing-card";
@@ -58,14 +69,38 @@ function EarlyLine({ early, names }: { early: PricingEarly; names: { low: string
   );
 }
 
+/** The lines added to the page while it can only be read, each already written out by the server. */
+export interface PricingToRead {
+  /** Above the cards: when plans start, and that nothing can be bought. */
+  starts: string;
+  /** Under it: who is an early user and what they get. */
+  offer: string;
+  /** On each paid card, where its button will be. */
+  cardStarts: string;
+}
+
+/** The link under the plans to the questions and answers: where it goes and what it says. */
+export interface PricingFaqLink {
+  href: string;
+  words: string;
+}
+
 export function PricingView({
   model,
   currentTier,
+  faq,
+  toRead,
 }: {
   model: PricingModel;
   /** The signed-in shaper's plan, or null for a visitor and for a shaper whose plan could not be read. */
   currentTier: TierId | null;
+  /** The link to the plan questions and answers, under the tax line. */
+  faq: PricingFaqLink;
+  /** The page to be read's lines, before plans start. Left out on the ordinary page. */
+  toRead?: PricingToRead;
 }) {
+  // On the page to be read no plan is the reader's own, whoever is looking.
+  const ownTier = toRead ? null : currentTier;
   const { system } = useUnits();
   const [billing, setBilling] = useState<PricingInterval>("month");
   const roll = formatMark(LONG_SHEET_ROLL_WIDTH_MM, system);
@@ -105,17 +140,44 @@ export function PricingView({
         })}
       </div>
 
-      {model.early && <EarlyLine early={model.early} names={{ low, high }} />}
+      {toRead ? (
+        <div className="mb-[22px] flex max-w-[72ch] flex-col gap-1.5 text-base leading-normal text-surf-ink">
+          <p data-pricing-notice className="font-semibold">
+            {toRead.starts}
+          </p>
+          <p data-pricing-offer>{toRead.offer}</p>
+        </div>
+      ) : (
+        model.early && <EarlyLine early={model.early} names={{ low, high }} />
+      )}
       <ul data-pricing-cards className={cn(THREE_ACROSS, "gap-4")}>
         {model.cards.map((card) => (
-          <PricingCard key={card.tier} card={card} interval={billing} roll={roll} current={card.tier === currentTier} freeUntil={model.early?.freeUntil ?? null} />
+          <PricingCard
+            key={card.tier}
+            card={card}
+            interval={billing}
+            roll={roll}
+            current={card.tier === ownTier}
+            freeUntil={toRead ? null : (model.early?.freeUntil ?? null)}
+            startsLine={toRead?.cardStarts ?? null}
+          />
         ))}
       </ul>
       <p data-pricing-tax className="mt-3 text-[13px] text-surf-ink-muted">
         {PRICING_COPY.tax}
       </p>
+      <p className="mt-2">
+        {/* A text link in the line: 44 dots tall for a finger, with no change to the line a mouse sees. */}
+        <Link
+          href={faq.href}
+          data-pricing-faq
+          className="focus-ring-accent rounded-sm text-sm font-bold text-surf-accent-ink underline-offset-4 hover:underline coarse:inline-flex coarse:min-h-11 coarse:items-center"
+        >
+          {faq.words}
+        </Link>
+      </p>
       {/* Only for a shaper whose own plan is a paid one. A visitor, the free plan and an unreadable plan see no line. */}
-      {currentTier !== null && currentTier !== "free" && <ManageYourPlan className="mt-2" />}
+      {ownTier !== null && ownTier !== "free" && <ManageYourPlan className="mt-2" />}
 
       <div data-pricing-promises className={cn(THREE_ACROSS, "mt-[30px] mb-10 gap-5 max-shell:gap-3.5")}>
         {promises.map((promise) => (
