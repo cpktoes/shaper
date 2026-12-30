@@ -1,0 +1,286 @@
+# Going live: your one checklist
+
+Plans start on **Monday, January 4, 2027**. This page takes the place of the three "leaves for go-live" lists.
+
+**You** type every line for the real site, set every setting and give the word for each push. **An agent** does the rest, and never types a line that touches the real database or real money.
+
+- Work from top to bottom. Tick as you go.
+- If you see something other than what is written here, stop and ask. Nothing on this page is so urgent that you should guess.
+- A line that starts "Refusing" has changed nothing.
+- Never paste a key into a chat, an email or a page.
+- Dashboards change their words. If a button isn't there, stop and ask.
+
+Every Terminal line is typed in this folder:
+
+```bash
+cd ~/Code/shaper/.claude/worktrees/photo-trace-int
+```
+
+## Three things you'll do more than once
+
+**A. Make the key file.** You do this on Friday and again on Monday. It is a small file in Downloads, never in the project folder, because a build there could pick it up.
+
+For each line: paste it in Terminal and **don't press Return yet**. Go and copy the value on the website. Come back and press Return. The line takes whatever you copied last, so the order matters.
+
+1. Neon, the **production** branch, **Connect**, connection pooling **on**. Copy the connection string.
+
+   ```bash
+   printf 'DATABASE_URL="%s"\n' "$(pbpaste)" > ~/Downloads/live-keys.txt
+   ```
+
+2. The same place, connection pooling **off**.
+
+   ```bash
+   printf 'DATABASE_URL_UNPOOLED="%s"\n' "$(pbpaste)" >> ~/Downloads/live-keys.txt
+   ```
+
+3. Clerk, the **Production** instance, **API keys**, the secret key.
+
+   ```bash
+   printf 'CLERK_SECRET_KEY="%s"\n' "$(pbpaste)" >> ~/Downloads/live-keys.txt
+   ```
+
+4. Check it. This shows a number, never a key.
+
+   ```bash
+   grep -cE '="(postgres|sk_live_)' ~/Downloads/live-keys.txt
+   ```
+
+   You should see `3`. If not, delete the file with the next line and start again.
+
+   ```bash
+   rm ~/Downloads/live-keys.txt
+   ```
+
+**B. Add a setting in Vercel.** Open the project, then **Environment Variables**. Type the name and the value, choose **Production** only, and press **Save**. A setting does nothing until the next deploy.
+
+**C. Make a new deploy.** In Vercel, open **Deployments** and find the newest one marked **Production**. Press its three dots, **Redeploy**, and **Redeploy** again. Wait until it says **Ready**. It took about two minutes last time.
+
+## Done already
+
+- [x] **Vercel's paid plan.** You're on Pro (December 30).
+- [x] **No launch email.** Resend says signing up isn't a yes to email like this, and it could pause the account that carries your Contact page. The thank-you is in the app.
+
+## Any day from today
+
+All in Stripe's **live** dashboard. If the top says Sandbox or Test, switch first. About ten minutes.
+
+- [ ] **1. You: what happens when a card fails.** Billing, **Revenue recovery**, **Retries**, then **Manage** beside card payments. Three tries: 3, 5 and 7 days. After the first failure, leave the subscription past due. If all retries fail, **cancel the subscription** and leave the invoice past due.
+- [ ] **2. You: Stripe's emails to shapers.** Settings, Billing, **Subscriptions and emails**. Failed payments on, expiring cards on, the link to confirm a payment on, upcoming renewals **off**. If it offers a time for the yearly reminder, choose 30 days.
+- [ ] **3. You: refunds shapers ask Stripe for.** Settings, **Managed Payments**. Choose **Email me for approval**.
+- [ ] **4. You: the account's own number.** Settings, **Account**. Copy the ID that starts `acct_` into your notes. It isn't secret. You need it in step 21.
+
+You can't break anything here: nobody can buy yet. Don't make a live key yet. Stripe shows it once, and you want to use it that same minute.
+
+## Friday, January 1: the pages go up
+
+About 40 minutes of your time. Nobody can buy after this. Shapers can read the plans, the new terms and the day.
+
+- [ ] **5. An agent: everything is checked.** Thursday's two sittings came out clean, the payment code was reviewed, and every test passed. Don't start before it says so.
+- [ ] **6. You: make the key file** (A above).
+- [ ] **7. You: look at the real database.** This only reads.
+
+  ```bash
+  CHECK_ENV_FILE=~/Downloads/live-keys.txt npx --no-install tsx scripts/check-preference-columns.ts
+  ```
+
+  You should see `(6 of 19 columns)` on the `account_entitlements` line, `billing_consents missing`, and a number after `drizzle migrations recorded:`, most likely 23. **Write it down:** ______ It ends with an error. That is right for now.
+
+  If it already says `(19 of 19 columns)`, your file points at the practice copy. Stop.
+- [ ] **8. You: add what paying needs.** It only adds. Today's site keeps working.
+
+  ```bash
+  MIGRATE_ENV_FILE=~/Downloads/live-keys.txt npx --no-install drizzle-kit migrate
+  ```
+
+- [ ] **9. You: look again,** with the line from step 7. This is the proof.
+
+  You should see `(19 of 19 columns)` for `account_entitlements`, `(11 of 11 columns)` for `billing_consents`, `(5 of 5 columns)` for `plan_choices`, `(7 of 7 columns)` for `email_answers`, and a number **three higher** than the one you wrote down.
+
+  If one is missing, stop. **Nothing may be pushed until this reads right,** not even a private copy: private copies read the real database too.
+- [ ] **10. You: a first look at the early users.** It writes nothing.
+
+  ```bash
+  EARLY_ENV_FILE=~/Downloads/live-keys.txt npx --no-install tsx scripts/mark-early-users.ts --production --check --launch-at now
+  ```
+
+  You should see about 260 accounts, all of them made before the launch moment, `Already marked as early users: 0`, about a dozen EPIC plans from the old Pro tag, and these two lines:
+
+  ```
+  The site owner's own plan: EPIC, no end date, on 1 account. This run does not change it.
+  This was a look: nothing was written.
+  ```
+
+  If it says no account holds the site owner's own plan, stop and tell the agent. There is one more line to type before Monday.
+- [ ] **11. You: delete the key file.**
+
+  ```bash
+  rm ~/Downloads/live-keys.txt
+  ```
+
+- [ ] **12. You: the day, in Vercel** (B above). Name `SHAPER_LAUNCH_DAY`, value `2027-01-04`, Production only. If you see `SHAPER_SELLER_NAME` or `SHAPER_SELLER_ADDRESS` there, delete them. Nothing reads them.
+- [ ] **13. An agent: the dates on the terms and the privacy page.** The terms carry today, January 1, and say January 17 for accounts made before. The privacy page carries January 2. All tests run once more.
+- [ ] **14. You: a private copy.** Say `push the private copy`. Open the link the agent gives you, and one board. In Chrome choose View, Developer, **View Source**, press Command F and type `termsDay`.
+
+  You should see January 1, 2027 beside it, on the home page and on the board's page. If it says `null`, stop: no plan could be sold from that page. Don't save or delete anything there. It uses the real database.
+- [ ] **15. You: say `push`.** An agent puts it live and tells you when it's up.
+- [ ] **16. You: look at www.shaperassistant.com.** Ten minutes.
+  - Terms: January 1, and January 17 for accounts made before.
+  - Privacy: January 2, and it says the older policy applies until then.
+  - Pricing: "Starts Jan 4, 2027", and no button that buys.
+  - The FAQ opens, and the foot of the home page links to it and to Pricing.
+  - Signed in: the strip says plans start on January 4, and **What Changes** opens. The line about the new terms is there too.
+  - Your designs open as before, and one saves.
+
+  If a day is wrong or a page is missing, tell the agent. It can put the last version back, and the additions to the database can stay.
+
+**If Friday slips to Saturday,** the agent fills in Saturday's date and January 17 still works. If it slips to Sunday, the new terms' day becomes January 18. If the pages aren't up by Sunday night, launch day moves. Nobody outside has been told January 4 before they go up, so that costs nothing.
+
+## Saturday or Sunday: the keys, the prices and the second push
+
+About 40 minutes. Do 17 to 22 in one go. It waits until after Friday's push because the address Stripe calls doesn't exist before then. It comes before Monday so that Monday only turns switches. With plans still off, the live key opens nothing.
+
+- [ ] **17. You: tell Stripe where to send its messages.** Live dashboard, **Webhooks**, **Create an event destination** (or Add destination). Choose:
+  - **Your account**
+  - **Snapshot**, not Thin. If it asks for a version, choose `2026-12-16.endive`. If that isn't offered, stop and ask.
+  - exactly these eight: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `charge.dispute.created`
+  - **Webhook endpoint**, with this address. The `www` matters.
+
+    ```
+    https://www.shaperassistant.com/api/webhooks/stripe
+    ```
+
+- [ ] **18. You: its signing secret, into Vercel.** On the page you just made, press **Reveal secret**. It starts `whsec_`. Add it as `STRIPE_WEBHOOK_SECRET`, Production only (B above).
+- [ ] **19. You: get ready for the live key.** Stripe shows it once. In Vercel, start a new setting named `STRIPE_SECRET_KEY`, Production only, and leave the value empty. In Terminal, paste this and **don't press Return**:
+
+  ```bash
+  printf 'STRIPE_SECRET_KEY=%s\n' "$(pbpaste)" > ~/Downloads/stripe-key.txt
+  ```
+
+- [ ] **20. You: make the live key.** Live dashboard, **API keys**, **Create secret key**. Choose the one for your own site, with full access, and name it `Shaper Assistant site`. Copy it. Press Return in Terminal. Paste it in Vercel and press **Save**.
+
+  It must start `sk_live_`. If you lose it, make another and delete the first.
+- [ ] **21. You: make the prices in Stripe.** Look first. Put your own number after `--account`.
+
+  ```bash
+  CATALOG_ENV_FILE=~/Downloads/stripe-key.txt npx --no-install tsx scripts/stripe-catalog.ts --live --check --account acct_YOURS
+  ```
+
+  You should see `key: sk_live (live mode)`, then `account: acct_` with your number and Shaper Assistant. It lists everything as missing and ends with an error. That is right for now. If the account isn't yours, stop.
+
+  Then the same line without `--check`:
+
+  ```bash
+  CATALOG_ENV_FILE=~/Downloads/stripe-key.txt npx --no-install tsx scripts/stripe-catalog.ts --live --account acct_YOURS
+  ```
+
+  You should see it end like this, and then say that your key file is deleted:
+
+  ```
+  products: 2 of 2 as expected
+  prices: 8 of 8 as expected
+  portal setups: 7 of 7 as expected
+  catalogue as expected: 2 products, 8 prices, 7 portal setups; livemode true on every object
+  ```
+
+  If it stops halfway, it is safe to run again. If it still doesn't end like this, keep the page open and ask. It prints the line that deletes the file.
+- [ ] **22. You: put the old product away.** Live dashboard, **Product catalogue**, "Shaper Assistant subscription" at $6.00 a month. Choose **Archive**, not Delete. The two new ones stay.
+- [ ] **23. You: look at the choose-a-plan window.** Ten minutes, on this Mac, with `32-WINDOW-LOOK.md`. An agent starts the app.
+- [ ] **24. You: say `push` for the second push.** It carries that window, switched off, and the email choice in App Default Settings. If it isn't ready, don't wait for it: make a new deploy instead (C above). Plans can start without the window.
+- [ ] **25. You and an agent: the keys are in place.** The agent sends one blank message to the address in step 17. In Vercel, open **Logs** and look for `Stripe webhook`.
+
+  You should see: `refused, the request carried no signature`. That is the good answer. If it says `this server has no Stripe key it may use or no signing secret`, a setting is missing, is misspelled or isn't for Production. Mend it and make a new deploy.
+
+  Then open the site signed in. Pricing still has no button that buys.
+
+## Monday, January 4: plans start
+
+Start **after 4 AM and before 2 PM Pacific**. It takes about an hour, and steps 28 to 33 must be done by 4 PM. An agent stays with you.
+
+- [ ] **26. You: make the key file again** (A above).
+- [ ] **27. You: look at who will be marked.** It writes nothing.
+
+  ```bash
+  EARLY_ENV_FILE=~/Downloads/live-keys.txt npx --no-install tsx scripts/mark-early-users.ts --production --check --launch-at now --promised-launch-day 2027-01-04
+  ```
+
+  You should see what Friday's look showed, with your own plan's line the same, and two days: the free month's last whole day is February 3, and the last day for half price is March 4. If not, stop here. Nothing has changed.
+- [ ] **28. You: mark the early users.** The same line without `--check`.
+
+  ```bash
+  EARLY_ENV_FILE=~/Downloads/live-keys.txt npx --no-install tsx scripts/mark-early-users.ts --production --launch-at now --promised-launch-day 2027-01-04
+  ```
+
+  You should see about 260 accounts marked, about a dozen old EPIC plans ended, and last: `Read back from the record: everything is as it should be.` If it fails, nothing was written. Run it again. **Write down the time:** ____________
+- [ ] **29. You: turn plans on.** In Vercel, edit `SHAPER_TIERS_LIVE` from `interim` to `1`, Production only, and save. Then make a new deploy (C above).
+- [ ] **30. You: is it on?** When it says Ready, open Pricing signed out. You should see buttons that choose a plan, and no "Starts Jan 4". If nothing changed after five minutes, check that the value is exactly `1`.
+- [ ] **31. You: take in anyone who signed up in between.** Do this at once. Look, run, then read back.
+
+  ```bash
+  EARLY_ENV_FILE=~/Downloads/live-keys.txt npx --no-install tsx scripts/mark-early-users.ts --production --check --move-launch-to now --promised-launch-day 2027-01-04
+  ```
+
+  ```bash
+  EARLY_ENV_FILE=~/Downloads/live-keys.txt npx --no-install tsx scripts/mark-early-users.ts --production --move-launch-to now --promised-launch-day 2027-01-04
+  ```
+
+  ```bash
+  EARLY_ENV_FILE=~/Downloads/live-keys.txt npx --no-install tsx scripts/mark-early-users.ts --production --check --promised-launch-day 2027-01-04
+  ```
+
+  You should see the launch moment move a few minutes later, the same two last days, and at the end `Read back from the record: everything is as it should be.` If it refuses, step 28 still stands. Stop and ask.
+- [ ] **32. You: delete the key file.**
+
+  ```bash
+  rm ~/Downloads/live-keys.txt
+  ```
+
+- [ ] **33. You: turn the choose-a-plan window on.** Add `SHAPER_PLAN_CHOICE` in Vercel, value `1`, Production only, then make a new deploy. Skip this if the second push didn't go out. It comes after step 31 because each account is asked once, and somebody who signed up in those minutes must be asked as an early user.
+
+  You should see nothing yourself: your own account is never asked.
+- [ ] **34. You: clear the old Pro tags.** Nothing waits for this, so any day will do. In Clerk, **Production**, open each account that has the tag, about a dozen. Under **Public metadata**, delete only `"plan": "pro"`. On your own account, leave `"role": "founder"`. If you miss one, nothing happens.
+
+### Buy one yourself, for real
+
+On your phone, with your computer beside it. Use a **new** account, never your own, and a real card.
+
+- [ ] **35. You: sign up on your phone.** Did the code reach your inbox, or spam? Write it down: ____________
+- [ ] **36. You: sign in to the same new account on your computer,** and open a board. One Long Sheet has a padlock.
+- [ ] **37. You: buy the EPIC plan by the month, on the phone.** The window or the pricing page takes you there. It is $15.00 a month, plus tax if there is any. This account pays the normal price: it is new.
+
+  You should see: the EPIC plan opens on the phone. On the computer, click on another window and back. The padlock is gone.
+
+  If you were charged and nothing opened, tell the agent at once. Then look at Stripe, **Webhooks**, your address, **Event deliveries**. "Failed" there most often means the signing secret in Vercel is wrong. Copy it again, make a new deploy, and press **Resend** on the failed ones.
+- [ ] **38. You: check three things.**
+  - Stripe, **Event deliveries**: every message says Delivered.
+  - The receipt in your inbox: the price, that it renews, how to cancel, and the refund rule. If one is missing, tell the agent. The plan for an email of our own is written and waits for that. You decide whether selling goes on meanwhile.
+  - support@: a note about the new plan. Write down the tax: ____________
+- [ ] **39. You: give yourself a full refund.** Live dashboard, **Payments**, the three dots beside it, **Refund payment**, the full amount, **Refund**.
+
+  You should see: the padlock comes back on both screens, Your plan says the plan has ended, and a second note reaches support@. Stripe keeps its fee, a dollar or two.
+
+  A new Stripe account has no settled money yet, so the refund may say **Pending**. We can't know this before the day. If the padlock isn't back in five minutes, cancel the plan in the app so it can't renew, and look again each day until the refund has gone through.
+- [ ] **40. You: say `launched`.** An agent writes it all down.
+
+## Turning it back
+
+If something is badly wrong with plans on, edit `SHAPER_TIERS_LIVE` back to `interim` and make a new deploy. It takes about two minutes.
+
+- Every signed-in shaper has the EPIC features free again, as before Monday. Nobody can buy.
+- **Anyone who has bought is still being charged by Stripe.** Their features work, but Your plan is closed, so they can't cancel in the app. Cancel or refund them by hand in Stripe the same day, and write to them.
+- The early users keep their marks and their days. Before you turn plans on again on a later day, ask the agent. The free month may need to move, and that isn't safe once somebody has paid.
+
+If only the window is wrong, delete `SHAPER_PLAN_CHOICE` and make a new deploy. Plans stay on.
+
+## The month after
+
+- [ ] **Every day for the first week:** look at support@ and at Stripe's failed payments.
+- [ ] **Stripe asks you about a refund:** answer within 48 hours, or it may give it by itself.
+- [ ] **A note says "two plans on one account":** end the GOOD plan in Stripe before February 4. If you don't, both are charged.
+- [ ] **A full refund ends the whole plan.** To let somebody keep it, refund only a part.
+- [ ] **Somebody asks for a copy of what they agreed to:** send it within five days.
+- [ ] **January 17:** the new terms reach everyone. Nothing to do.
+- [ ] **Thursday, February 4, an hour after the time in step 28:** the first GOOD payments, all at once. Look in Stripe for payments that failed and for anyone charged twice.
+- [ ] **February 18:** a card that failed on February 4 reaches its last day. Look at one such account, if there is one.
+- [ ] **March 4:** the last day for half price. A shaper who hasn't opened the app by then will have missed it, because there was no email.
+- [ ] **Early March:** the 30 days for an early user to come back at half price should be built by now. An agent's.
