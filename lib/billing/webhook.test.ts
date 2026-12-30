@@ -470,6 +470,29 @@ describe("when the read of Stripe fails, Stripe is asked to send the message aga
     expect(logs).toEqual([{ level: "error", line: "Stripe webhook: invoice.paid, the plan could not be read or written; answering 500 so Stripe sends the message again" }]);
     expectNothingLeaked(text, logs, [CUSTOMER, EMAIL, "could not write"]);
   });
+
+  // 29-SECURITY UF-10 (Phase 32, plan 32-02).
+  it("joined to the real read, over a live plan whose customer Stripe does not know: 500, and the record is as it was", async () => {
+    const { deps, logs, fake, customerId, row } = wired();
+    fake.stripe.addSubscription(customerId);
+    expect((await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: customerId })), deps)).status).toBe(200);
+    const before = structuredClone(row());
+    expect(before).toMatchObject({ paidTier: "low", paidStatus: "active" });
+    logs.length = 0;
+    fake.notes.length = 0;
+
+    fake.stripe.loseCustomer(customerId);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const response = await handleStripeWebhook(signedRequest(payloadOf("customer.subscription.updated", { customer: customerId })), deps);
+    logged.mockRestore();
+    expect(response.status).toBe(500);
+    const text = await response.text();
+    expect(text).toBe(STRIPE_WEBHOOK_BODIES.failed);
+    expect(row()).toEqual(before);
+    expect(fake.notes).toEqual([]);
+    expect(logs).toEqual([{ level: "error", line: "Stripe webhook: customer.subscription.updated, the plan could not be read or written; answering 500 so Stripe sends the message again" }]);
+    expectNothingLeaked(text, logs, [customerId, USER]);
+  });
 });
 
 // 30-REVIEW CR-01. A read that could not end the lower plan used to be answered 200, so Stripe never sent the

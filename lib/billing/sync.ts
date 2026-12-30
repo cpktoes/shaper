@@ -57,7 +57,14 @@
  * A note never holds up or fails a plan change. Each one is tried in its own guard, what it answers is never read, and
  * a note that throws changes neither what was written nor what this function answers.
  *
- * A customer Stripe no longer has reads as a customer with no plan.
+ * **A customer Stripe does not know reads as a customer with no plan only where the record holds no live plan**
+ * (29-SECURITY UF-10; Phase 32, plan 32-02). "No such customer" is what Stripe says of a customer that was deleted, and
+ * it is also exactly what it says to a key of the wrong kind or of another Stripe account. So when the first list comes
+ * back empty and the record holds a live plan, Stripe is asked whether it knows the customer at all, and when it does
+ * not, the read stops there: one fixed line is logged and one fixed sentence is thrown, with nothing written, nobody
+ * told and no plan ended. A customer the founder really deleted at Stripe while the record held a live plan is refused
+ * too, on purpose, because the read cannot tell that from a wrong key. The stored plan then runs out by itself at its
+ * paid-for time, by the reader's own rule.
  *
  * What the stored facts mean for a shaper is not decided here: `paidStanding` in `lib/entitlements/reader.ts` is the
  * one rule, and the answer carries what it says so a caller can tell a plan in force from one waiting on a payment.
@@ -277,6 +284,11 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
   // claims to be fresher than it is.
   const fetchedAt = deps.now();
   let subscriptions = await deps.stripe.listSubscriptions(stripeCustomerId);
+  // An empty list over a live record: is there no plan, or does this key not see the customer? See the header.
+  if (subscriptions.length === 0 && isLiveStatus(before.paidStatus) && !(await deps.stripe.customerExists(stripeCustomerId))) {
+    console.error("billing: a plan was not read, because Stripe does not know this customer and the record holds a live plan; nothing was changed");
+    throw new Error("plan not read: Stripe does not know this customer, and the record holds a live plan");
+  }
   // What the rule for a plan bought in the free month needs: the account's own launch moment, its free month's end,
   // and the stamp above as the time of the read.
   const dates = foundingDates(before.foundingLaunchAt);
