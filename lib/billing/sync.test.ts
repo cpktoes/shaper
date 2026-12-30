@@ -1393,7 +1393,9 @@ describe("the lower plan gives way to the top one, when both wait for their firs
       const afterTheDay = await syncFromStripe(late.fake.deps, late.customerId);
       expect(afterTheDay).toMatchObject({ kind: "synced", liveCount: 2 });
       expect(afterTheDay).not.toHaveProperty("lowerPlanNotEnded");
-      expect(twoPlansNotes(late.fake).map((note) => note.change)).toEqual([{ kind: "two-plans", tier: "high", interval: "month" }]);
+      // Neither plan has a paid bill yet, so no tier is stored: the note is the plain two-plans note, with no day on it.
+      expect(twoPlansNotes(late.fake)).toHaveLength(1);
+      expect(twoPlansNotes(late.fake)[0].change).not.toHaveProperty("lowerPlanChargesAt");
 
       const unarmed = earlyAccount();
       waitingPlan(unarmed.fake, unarmed.customerId, "low");

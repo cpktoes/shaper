@@ -35,6 +35,16 @@
  * is sent after the read of Stripe, by the delivery that is answered 200: a delivery that fails and comes again does
  * not send it twice. Stripe delivering one answered message twice over, which it rarely does, would send it twice.
  *
+ * **A lower plan that could not be ended asks for the message again** (30-REVIEW CR-01). An early user who buys the
+ * top plan in the free month has the lower plan ended by the read itself (`sync.ts`). When the read answers that the
+ * plan is still live (`lowerPlanNotEnded`), everything it found is already stored and the founder already told, and
+ * the message is answered 500 with one fixed line in the log, so Stripe sends it again and the next read tries again.
+ * It matters because once the first payment's moment has come no read ends that plan. A refund's or a dispute's own
+ * read is held to the same. By then that road has ended the charge's plan, kept the refund's time and told the
+ * founder, and none of the three is done twice by the message coming again: the plan is found already ended, the
+ * refund's time is found already kept, and each note is sent only by the delivery that did the thing it tells of. A
+ * dispute's "no plan was found" note still waits for the delivery that is answered 200.
+ *
  * **Answers.** 400 "Webhook refused" for everything turned away, the same words whatever was wrong, so a stranger
  * probing the address learns nothing. 200 for a message that was acted on or ignored. 500 "Webhook failed" when the
  * read of Stripe, the write or the ending of a plan failed, which asks Stripe to send the message again; it retries
@@ -73,8 +83,12 @@ export interface StripeWebhookDeps {
   verify: (body: string, signature: string) => StripeMessage | Promise<StripeMessage>;
   /** Which kind of key this server holds. A message for the other kind is turned away. */
   keyMode: StripeKeyMode;
-  /** Reads the customer's plans from Stripe and writes the copy: `syncFromStripe`. Handed the customer's id and nothing else. */
-  sync: (stripeCustomerId: string) => Promise<{ kind: string }>;
+  /**
+   * Reads the customer's plans from Stripe and writes the copy: `syncFromStripe`. Handed the customer's id and nothing
+   * else. Two things are read from its answer: `no-record` as its kind, and `lowerPlanNotEnded` when it is exactly
+   * true (see the header).
+   */
+  sync: (stripeCustomerId: string) => Promise<StripeSyncAnswer>;
   /** True when an account here holds this Stripe customer. A refund or a dispute about anyone else is left alone. */
   knownCustomer: (stripeCustomerId: string) => Promise<boolean>;
   /** A charge read from Stripe by its id. A dispute's message names its charge and nothing more. Null when Stripe has none. */
@@ -86,6 +100,13 @@ export interface StripeWebhookDeps {
   /** Tells the founder of a refund or a dispute. The same note every sync is handed. What it answers is never read. */
   notify: (change: PlanChange, stripeCustomerId: string) => void | Promise<void>;
   log: (level: StripeWebhookLogLevel, line: string) => void;
+}
+
+/** What the handler reads of a sync's answer. `syncFromStripe`'s own answer fits. */
+export interface StripeSyncAnswer {
+  kind: string;
+  /** True when the read tried to end the lower plan that gives way to the top one and it is still live. */
+  lowerPlanNotEnded?: boolean;
 }
 
 /** The header Stripe puts its signature in. */
@@ -210,6 +231,15 @@ async function tell(deps: StripeWebhookDeps, change: PlanChange, stripeCustomerI
   }
 }
 
+/**
+ * The answer to a message whose read could not end the lower plan that gives way to the top one: one fixed line, and
+ * 500 so Stripe sends the message again. See the header.
+ */
+function lowerPlanNotEnded(deps: StripeWebhookDeps, type: string): Response {
+  deps.log("error", `Stripe webhook: ${type}, the lower plan that gives way to the top plan could not be ended; answering 500 so Stripe sends the message again`);
+  return textResponse(STRIPE_WEBHOOK_BODIES.failed, 500);
+}
+
 /** What became of the plan a charge paid for, as the founder's note and the log say it. */
 function fateOf(ended: EndedPlan): ChargePlanFate {
   if (ended.outcome === "ended") return "ended";
@@ -311,12 +341,16 @@ async function handleRefundOrDispute(message: StripeMessage, deps: StripeWebhook
     return failed();
   }
 
+  let outcome: StripeSyncAnswer;
   try {
-    await deps.sync(stripeCustomerId);
+    outcome = await deps.sync(stripeCustomerId);
   } catch {
     deps.log("error", `Stripe webhook: ${type}, the plan could not be read or written; answering 500 so Stripe sends the message again`);
     return textResponse(STRIPE_WEBHOOK_BODIES.failed, 500);
   }
+  // The charge's own plan is ended, the refund kept and the founder told by now, and none of it is done again when
+  // the message comes again. Only the read is owed another try.
+  if (outcome.lowerPlanNotEnded === true) return lowerPlanNotEnded(deps, type);
 
   // A dispute with no plan found: told here, by the delivery that is answered 200. See the header for why not sooner.
   if (refundedAt === null && planFate === "not-found") {
@@ -345,7 +379,7 @@ export async function handleStripeEvent(message: StripeMessage, deps: StripeWebh
     return textResponse(STRIPE_WEBHOOK_BODIES.ignored, 200);
   }
 
-  let outcome: { kind: string };
+  let outcome: StripeSyncAnswer;
   try {
     outcome = await deps.sync(stripeCustomerId);
   } catch {
@@ -358,6 +392,8 @@ export async function handleStripeEvent(message: StripeMessage, deps: StripeWebh
     deps.log("info", `Stripe webhook: ${type}, about a customer no account here holds; nothing was written`);
     return textResponse(STRIPE_WEBHOOK_BODIES.ignored, 200);
   }
+  // What Stripe holds is stored and the founder is told. The lower plan is still live, so the message is asked for again.
+  if (outcome.lowerPlanNotEnded === true) return lowerPlanNotEnded(deps, type);
   deps.log("info", `Stripe webhook: ${type}, the customer's plan was read from Stripe again`);
   return textResponse(STRIPE_WEBHOOK_BODIES.received, 200);
 }

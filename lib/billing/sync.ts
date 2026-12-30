@@ -21,10 +21,20 @@
  *    Stripe lists exactly two live plans, one on the top plan and one on the lower, each a plan bought in the free
  *    month whose first payment is still ahead by that same rule, and the lower one's latest bill is not paid, the
  *    lower one is ended (`deps.ending`) and the list is asked for again. Nothing was charged for it, so nothing is
- *    refunded and no bill is voided. A plan Stripe had already ended is no failure. A request that fails is logged
- *    in one fixed line, the read goes on with both plans (the top one governs, two are counted and the founder is
- *    told of two plans), and the next read tries again. No other shape of plans is ever ended by a read: not a plan
- *    with a paid bill, not one at the usual price, not one whose first payment's moment has come, not three plans.
+ *    refunded and no bill is voided. A plan Stripe had already ended is no failure. No other shape of plans is ever
+ *    ended by a read: not a plan with a paid bill, not one at the usual price, not one whose first payment's moment
+ *    has come, not three plans.
+ *
+ *    **When the lower plan could not be ended (30-REVIEW CR-01).** Whether it was ended is judged by the list asked
+ *    for after the attempt, never by the request's own answer or error: gone from that list or no longer live, all is
+ *    well; still live there, it was not ended, whatever the request said. The read then goes on as it always did:
+ *    what Stripe holds is stored (the top plan governs and two are counted) and the founder is told what changed.
+ *    Three things are added. One fixed line is logged. The answer says so (`lowerPlanNotEnded`), which is how Stripe's
+ *    message comes to be answered 500 and sent again (`webhook.ts`): the retry matters because once the first
+ *    payment's moment has come no read ends that plan, and both would be charged for good. And the founder's
+ *    two-plans note carries the moment both plans will be charged, the lower plan's own first payment, so it can name
+ *    the day and say to end that plan in Stripe. That note is sent with the two plans, once, however many reads try
+ *    again. Every other caller of this function reads nothing new and does exactly what it did.
  * 4. Write them, only where the record was last written from an earlier read (`lib/db/billing-writes.ts`). So two
  *    reads that cross can only end with the newer one stored.
  * 5. Tell the founder what that write changed (plan 29-04, D-09): a new plan, a move up, a cancellation, a second
@@ -32,6 +42,7 @@
  *    user's. A new plan, a move up and a cancellation carry the price the plan really charges. For a plan bought in
  *    the free month (plan 30-12, D-24) a new plan and a move up also carry the moment of the first payment, a
  *    cancellation says it came before that payment, and a first payment that fails is a note of its own, told once.
+ *    A second plan found because the lower plan could not be ended carries the day both will be charged (step 3).
  *    The write itself answers the plan as it was and as it is, `plan-change.ts` says what the
  *    difference is worth telling, and `deps.notify` is called once for each. Because every road runs this same
  *    function, the note is sent by whichever read makes the change: the shaper coming back from Stripe's page, a
@@ -165,6 +176,12 @@ export type SyncOutcome =
       standing: PaidStanding | null;
       /** What this read's own write changed that the founder was told of. Empty when it changed nothing, or was left out. */
       changes: PlanChange[];
+      /**
+       * True only when this read tried to end the lower plan that gives way to the top one and that plan is still live
+       * in the list Stripe gave after the attempt (30-REVIEW CR-01). Left out on every other read. Stripe's message is
+       * then answered 500 so it is sent again; no other caller reads it.
+       */
+      lowerPlanNotEnded?: true;
     };
 
 /** The stored facts of a record, in the shape `plan-state.ts` works in. */
@@ -253,16 +270,30 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
   // The lower plan gives way to the top one, when neither has been charged. Ended before anything is written, and the
   // list asked for again, so what is stored is what Stripe holds after it.
   const givesWay = deps.ending === undefined ? null : planThatGivesWay(subscriptions, firstCharge);
+  // The moment the lower plan will be charged, only where this read tried to end it and it is still live.
+  let lowerPlanChargesAt: Date | null = null;
+  let lowerPlanNotEnded = false;
   if (deps.ending !== undefined && givesWay !== null) {
     try {
       // False for a plan Stripe had already ended: another read got there first, and that is fine.
       await deps.ending.cancelSubscriptionNow(givesWay.id);
     } catch {
-      // The read goes on with both plans, and the next read tries again. One fixed line: what Stripe said could name
-      // the customer.
-      console.error("billing: the lower plan that gives way to the top plan could not be ended; the next read tries again");
+      // Nothing is decided here, and nothing of what Stripe said is kept: it could name the customer. Whether the
+      // plan was ended is judged below, by the list.
     }
     subscriptions = await deps.stripe.listSubscriptions(stripeCustomerId);
+    // Judged by the list asked for after the attempt (30-REVIEW CR-01): a request that failed after Stripe had ended
+    // the plan is fine, and a request that seemed to work while the plan is still live is not.
+    const lowerId = givesWay.id;
+    lowerPlanNotEnded = subscriptions.some((subscription) => subscription.id === lowerId && isLiveStatus(subscription.status));
+    if (lowerPlanNotEnded) {
+      // One fixed line. The read goes on with both plans, and the next read tries again.
+      console.error("billing: the lower plan that gives way to the top plan could not be ended; the next read tries again");
+      // The lower plan's own first payment: the rule that picked it has already held this to be a whole number of
+      // seconds, ahead of this read. Both plans were set for the free month's end, so it is the day both are charged.
+      const anchor = givesWay.billing_cycle_anchor;
+      lowerPlanChargesAt = typeof anchor === "number" && Number.isFinite(anchor) ? new Date(anchor * 1000) : null;
+    }
   }
 
   const governing = governingSubscription(subscriptions);
@@ -292,6 +323,7 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
     launchAt: firstCharge.launchAt,
     freeMonthEnds: firstCharge.freeMonthEnds,
     planStartedAt: governing === null || !Number.isFinite(governing.created) ? null : new Date(governing.created * 1000),
+    lowerPlanChargesAt,
   };
   const changes = wrote === null ? [] : planChangesOf(snapshotOf(wrote.before), snapshotOf(wrote.after), firstPayment);
   for (const change of changes) {
@@ -303,7 +335,17 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
     }
   }
 
-  return { kind: "synced", clerkUserId: before.clerkUserId, written, facts: stored, liveCount: live, standing: standingOf(stored, fetchedAt), changes };
+  return {
+    kind: "synced",
+    clerkUserId: before.clerkUserId,
+    written,
+    facts: stored,
+    liveCount: live,
+    standing: standingOf(stored, fetchedAt),
+    changes,
+    // Left off altogether on every read that ended what it tried to end, or tried nothing.
+    ...(lowerPlanNotEnded ? { lowerPlanNotEnded: true as const } : {}),
+  };
 }
 
 /** The same for an account: finds the account's own stored customer and syncs it. */

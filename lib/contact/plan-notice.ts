@@ -44,6 +44,12 @@
  * days as any failed card does (`CARD_GRACE_DAYS` in the reader; a test holds the sentence to it). The two lines are
  * fixed words and a time; nothing a shaper typed is in them.
  *
+ * **Two plans because the lower plan could not be ended (30-REVIEW CR-01).** An early user who buys the top plan in
+ * the free month has the lower plan ended by the read of Stripe. When it could not be ended, the two-plans change
+ * carries the moment both plans will be charged, and the note's subject and first line say so in place of the usual
+ * ones: that the lower plan could not be ended, the day both will be charged, and to end it in Stripe before then.
+ * Every line under the first is the two-plans note's own, so it carries nothing more about the customer.
+ *
  * A plan's name is read from the tier table, never typed here (`lib/entitlements/names-source.test.ts`), and so is the
  * normal price a plan's own is held against. The figure is written by `priceText`, like every price on the site.
  *
@@ -82,6 +88,16 @@ export const PLAN_NOTICE_COPY = {
   firstPaymentAfter: "Nothing is charged until then.",
   /** Under the day a plan ends, when it was cancelled before its first payment. */
   cancelledBeforeFirstPayment: "Cancelled before its first payment. Nothing was charged.",
+  /**
+   * Two plans, in the one case where the lower plan could not be ended for the top plan bought in the free month
+   * (30-REVIEW CR-01). The subject's words follow the two-plans subject; the first line is these four sentences, with
+   * the two plans' names from the tier table and the moment both will be charged.
+   */
+  lowerPlanNotEnded: {
+    subject: (lower: string) => `two plans on one account, the ${lower} plan could not be ended`,
+    intro: (lower: string, top: string, when: string) =>
+      `A shaper bought the ${top} plan in their free month. Their ${lower} plan could not be ended. Both plans will be charged on ${when}. End the ${lower} plan in Stripe before then.`,
+  },
   whoUnknown: "(not known)",
   refundedBefore: "Refunded before: YES. This account has been refunded before.",
   refundedFirst: "Refunded before: no. This is the first refund on this account.",
@@ -181,12 +197,19 @@ function firstPaymentLineOf(change: PlanChange): string | null {
 }
 
 /**
- * The subject word and first line for a change. A refund or a dispute says the plan was ended only when the message
- * ended it. Any other answer, and a change that does not say, gets the words that claim no ending: for one that does
+ * The subject word and first line for a change. Two plans whose lower plan could not be ended say so, with the day
+ * both will be charged. A refund or a dispute says the plan was ended only when the message ended it. Any other answer, and a change that does not say, gets the words that claim no ending: for one that does
  * not say, the cautious ones that send the founder to look.
  */
 function wordsFor(change: PlanChange): { subject: string; intro: string } {
   const copy = PLAN_NOTICE_COPY;
+  if (change.kind === "two-plans") {
+    // Only with a real moment both plans will be charged at: anything else is the two-plans note as it always was.
+    const charged = change.lowerPlanChargesAt;
+    if (!(charged instanceof Date) || Number.isNaN(charged.getTime())) return copy.kinds[change.kind];
+    const { low: lower, high: top } = TIER_NAMES;
+    return { subject: copy.lowerPlanNotEnded.subject(lower), intro: copy.lowerPlanNotEnded.intro(lower, top, formatSignUpTime(charged.getTime())) };
+  }
   if (change.kind !== "refunded" && change.kind !== "disputed") return copy.kinds[change.kind];
   if (change.planFate === "ended") return copy.kinds[change.kind];
   return copy.planFates[change.kind][change.planFate === "already-ended" ? "already-ended" : "not-found"];
