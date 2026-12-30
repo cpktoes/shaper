@@ -1,6 +1,12 @@
-THE PLAIN NOTICE, AND THE SHORT ONE FOR THE SITE
-Draft, 2026-12-29, cut to less than half the same evening (the founder). No
-offer and no prices in either.
+THE THANK-YOU EMAIL, AND THE SHORT NOTE FOR THE SITE
+Draft, 2026-12-29, written again that evening: the founder wants it to feel
+like a reward ("Thanks for being an early subscriber ... To show our
+appreciation for your early support"). No price in figures.
+
+STILL HIS TO DECIDE: the two lines marked [HALF OFF]. With them the email
+probably counts as marketing, and the privacy page, section 3, says "We won't
+send marketing email unless you opt in". Nobody has been asked. Without them it
+is about the reader's own account. See launch-email/rules.md.
 
 BEFORE IT IS SENT
 - Phase 30 (the free month) has to be built first. The notice promises it.
@@ -18,10 +24,10 @@ The Pricing link at the foot of the site also appears only on launch day.
 everything itself and links to /terms alone.
 
 SUBJECT
-Shaper Assistant plans start on [LAUNCH DAY]
+Thank you from Shaper Assistant
 
 PREVIEW LINE
-You get the GOOD plan free for a month, and you keep every board.
+Plans start on [LAUNCH DAY], and you get a free month of GOOD.
 
 FROM: Shaper Assistant <support@shaperassistant.com>
 
@@ -29,30 +35,29 @@ FROM: Shaper Assistant <support@shaperassistant.com>
 
 Hi,
 
-Paid plans start on [LAUNCH DAY]. You don't need to do anything, and you
-won't be charged unless you choose one.
+Thanks for being an early user of ShaperAssistant.com.
 
-Your account gets the GOOD plan free through [LAST FREE DAY]. After that
-it moves to the FAIR plan, which is free.
+On [LAUNCH DAY] we're starting three plans: FAIR, GOOD and EPIC. The
+FAIR plan is free.
 
-You keep every board, even past your plan's limit. Private boards stay
-private.
+To thank you for your early support, you get:
 
-From [LAUNCH DAY], these need the EPIC plan:
+- A free month of the GOOD plan. It starts by itself on [LAUNCH DAY], and
+  you don't need a card.
+- [HALF OFF] Half off the GOOD plan, or an EPIC upgrade, for as long as
+  you keep your plan current. Start by [HALF PRICE DAY].
+- Every board you've saved, on any plan.
 
-- STEP and 3D .dxf files
-- The One Long Sheet
-- Your logo and contact details on order forms, and your logo in the 3D
-  bay and the Shop
+What's changing:
 
-After [LAST FREE DAY], these need the GOOD plan:
+- EPIC plan, from [LAUNCH DAY]: STEP and 3D .dxf files, the One Long
+  Sheet, and your logo and contact details.
+- GOOD plan, after your free month: full-size templates, photo tracing,
+  .brd files, private boards, and saving more than 3 boards.
+- Everything else stays free.
 
-- Full-Size Template, Paper Saver and full-size rail
-- Tracing a template from a photo
-- Exporting .brd files, and opening one as a board
-- Saving more than 3 boards, or making one private
-
-Everything else stays free.
+Your free month runs through [LAST FREE DAY]. After that you're on the
+FAIR plan, unless you choose another. You're never charged unless you do.
 
 Our new terms cover paid plans and public boards. They apply to you from
 [NEW TERMS DAY], or from the day you buy a plan if that comes first:
@@ -60,8 +65,10 @@ https://www.shaperassistant.com/terms
 
 Questions? Just reply.
 
+Thanks again,
 Shaper Assistant
 [POSTAL ADDRESS]
+[HALF OFF] [UNSUBSCRIBE LINK]
 
 ======================== THE EMAIL ENDS HERE ========================
 
