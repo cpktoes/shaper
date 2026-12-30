@@ -290,3 +290,95 @@ turns away none. The same happens on the 30th of any 31-day month that is follow
 _Reviewed: 2026-12-30T10:40:28Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: deep_
+
+---
+
+## Fixes
+
+_Added 2026-12-30, after the review. The findings above stand as the reviewer wrote them. Each fix was written test
+first: the failing tests were committed, then the fix._
+
+### CR-01: fixed
+
+**Commits:** `1bffeb7e` (the tests, failing), `c5fde038` (the fix).
+
+A shaper who buys GOOD in the free month and then EPIC can no longer be left quietly paying for both.
+
+- **Whether the GOOD plan was ended is judged by Stripe's own list, read after the attempt.** If the plan is gone
+  from that list, or no longer live, all is well, even if the request itself failed on the way back. If the plan is
+  still live there, it was not ended, even if the request seemed to work.
+- **Stripe is asked to send its message again.** What Stripe holds is still stored and the founder is still told, as
+  before. Then the read's answer says the GOOD plan was not ended, and Stripe's message is answered 500 with one
+  fixed log line (no customer, no email, nothing Stripe said). Stripe keeps sending a message answered that way,
+  for days, and every delivery is a fresh try. The refund and dispute road does the same for its own read.
+- **A second delivery does nothing twice.** On the refund and dispute road the charge's own plan is found already
+  ended, the refund's time is found already kept, and no second note is sent. A dispute's "no plan was found" note
+  still waits for the delivery that is answered 200, so it is sent once.
+- **The founder's two-plans note says what is wrong, in this one case.** Its subject reads "two plans on one
+  account, the GOOD plan could not be ended", and its first line reads: "A shaper bought the EPIC plan in their free
+  month. Their GOOD plan could not be ended. Both plans will be charged on (the day and time). End the GOOD plan in
+  Stripe before then." The day is the GOOD plan's own first payment. Every other line is the two-plans note's own,
+  so it names nothing more about the customer. It is sent once, when the second plan is first found, never once per
+  retry. Every other two-plans note reads as it always did.
+- **Nothing changes for the shaper.** The way back from Stripe's page, Your plan and the buttons read nothing new.
+
+Files: `lib/billing/sync.ts`, `lib/billing/webhook.ts`, `lib/billing/plan-change.ts`, `lib/contact/plan-notice.ts`
+and their four test files.
+
+**For the sitting.** The new note's words are not on `30-WORDS.md` (plan 30-13 owns that page). If Stripe goes on
+refusing until the first payment's day, both plans are charged and the founder's one note is what catches it: after
+that day no read ends a plan, as before. If the request works but Stripe's list is a moment behind, the founder gets
+the note and the next delivery ends the matter; he would find the GOOD plan already ended.
+
+### WR-01: fixed
+
+**Commits:** `88e3dccb` (the tests, failing), `c270c8bd` (the fix).
+
+A plan that was paid for before launch day is no longer read as "bought in the free month, first payment still
+ahead".
+
+- **Both rules now also ask for the price.** A stored plan is only waiting for its first payment when what it
+  charges is the early (half) price for that plan. A plan charged before launch is at the usual price, so it can
+  never be one. A plan with no price stored is not a first payment ahead either.
+- **The founder's cancellation note** (`storedFirstPayment` in `lib/billing/plan-change.ts`) takes the early price
+  from the price list, for the stored plan and its period (by the month or by the year). So "Cancelled before its
+  first payment. Nothing was charged." is only ever said of a plan at the early price.
+- **Your plan and the payment windows** (`firstPaymentAhead` in `lib/entitlements/reader.ts`) could not be given the
+  price list: that file is loaded by the browser, and the project's own check keeps the price list away from every
+  browser. So the account's record now carries what the plan really charges (one new field, `paidAmountCents`, read
+  with the rest in `lib/db/queries.ts`), and the rule holds it against half the usual price of that plan from the
+  tier table. No price is typed. The record holds no billing period, so **either of that plan's two half prices is
+  accepted** (by the month or by the year). That is safe because no half price of a plan equals a usual price of it,
+  and tests hold all of this to the price list for all eight prices.
+- **One rule now says what "the early price" is** for the money path (`isEarlyPrice` in
+  `lib/billing/plan-state.ts`), and the rule that opens a plan before its first charge uses it too.
+
+A first try worked the answer out where the record is read from the database. The check that keeps the price list
+from every browser refused that (the read is reached from pages), so it was not kept.
+
+**Left for plan 30-13, which owns these files.** Nine unit tests in four files build a plan "bought in the free
+month" with no price on it, and fail until each is given its half price. Nothing was weakened and none of these
+files was edited:
+
+| File | Tests | The change needed |
+| --- | --- | --- |
+| `lib/billing/billing-stand-in.ts` | (source, not a test) | The pretend shaper's waiting plan needs its price: in `billingStandInFacts`, state `waiting`, also answer `paidAmountCents` at half the tier table's price for the plan and period, and add that optional field to `BillingStandInFacts`. Until then the browser suite's `early-waiting-good` shaper reads as a plan that renews. This one line also clears the three stand-in tests below. |
+| `lib/billing/billing-stand-in.test.ts` | "early-waiting-good bought in the free month and is not yet charged…" | Cleared by the line above. |
+| `lib/billing/move-up.test.ts` | "early-waiting-good: the pretend plan was bought in the free month…" | Cleared by the line above. |
+| `lib/early-user-server.test.ts` | "early-waiting-good is the lower plan by the month at half price…" | Cleared by the line above. |
+| `lib/early-user-server.test.ts` | "paying inside the 60 days…", "the free month's end rides along…", "which plan a first payment is for…" | Give the hand-built records their half price: `paidAmountCents` on `PAID_UP` and on the two `at(10, { … })` records. |
+| `lib/billing/checkout.test.ts` | Three under "the top plan in place of a lower plan not yet charged" | Give `holding()` its half price: `paidAmountCents: foundersCents(paidTier, "month")`. |
+
+Each change in the table was tried in a scratch copy and the nine tests then pass; the scratch changes were not kept.
+
+### Not changed
+
+- **IN-01 and IN-02** wait for the sandbox sitting, where a finished test purchase shows what Stripe really answers
+  before a first payment.
+- **IN-03** is by design. Pick a launch day that is not Jan 28, 29 or 30.
+
+### Checks
+
+Unit suites named for this work, with `lib/db` added: 6,741 tests, 6,732 pass, and the 9 that fail are the nine in
+the table above. Type check clean. Lint clean (three old warnings in files not touched here). No browser suite was
+run.

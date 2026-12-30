@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { CARD_GRACE_DAYS } from "@/lib/entitlements/reader";
 import { FIRST_PAYMENT_FAILED_WITHIN_DAYS, planChangesOf, storedFirstPayment, type FirstPaymentFacts, type PlanSnapshot } from "./plan-change";
+import { PRICES } from "./stripe-catalog";
 
 /**
  * What one write of a plan's copy changed, as the founder would want to hear it (Phase 29, plan 29-04, D-09). Pure:
@@ -117,6 +118,36 @@ describe("two plans on one account", () => {
 
   it("two plans found on an account whose record had none: a new plan and two plans", () => {
     expect(kinds(NOTHING, plan({ liveCount: 2 }))).toEqual(["new-plan", "two-plans"]);
+  });
+
+  // 30-REVIEW CR-01: the read tried to end the lower plan for the top one bought in the free month, and it is still live.
+  describe("the lower plan that gives way to the top one could not be ended", () => {
+    const CHARGED = new Date("2027-02-05T17:00:00.000Z");
+    const facts = (lowerPlanChargesAt: unknown): FirstPaymentFacts => ({ launchAt: null, freeMonthEnds: null, planStartedAt: null, lowerPlanChargesAt: lowerPlanChargesAt as Date });
+
+    it("the two-plans change carries the day both plans will be charged", () => {
+      expect(planChangesOf(plan({ tier: "high" }), plan({ tier: "high", liveCount: 2 }), facts(CHARGED))).toEqual([{ kind: "two-plans", tier: "high", interval: "month", lowerPlanChargesAt: CHARGED }]);
+    });
+
+    it("only that change carries it: a new plan or a move up told beside it does not", () => {
+      const told = planChangesOf(plan({ tier: "low" }), plan({ tier: "high", liveCount: 2 }), facts(CHARGED));
+      expect(told).toEqual([
+        { kind: "moved-up", tier: "high", interval: "month" },
+        { kind: "two-plans", tier: "high", interval: "month", lowerPlanChargesAt: CHARGED },
+      ]);
+    });
+
+    it("it is told once, with the two plans: still two on the next read tells nothing, however often the ending is refused", () => {
+      expect(planChangesOf(plan({ tier: "high", liveCount: 2 }), plan({ tier: "high", liveCount: 2 }), facts(CHARGED))).toEqual([]);
+    });
+
+    it.each([[null], [undefined], [new Date(Number.NaN)], ["2027-02-05T17:00:00.000Z"], [1_801_000_000]])("a day that is not a real time (%s) is left off: the change is the two plans it always was", (day) => {
+      expect(planChangesOf(plan({ tier: "high" }), plan({ tier: "high", liveCount: 2 }), facts(day))).toEqual([{ kind: "two-plans", tier: "high", interval: "month" }]);
+    });
+
+    it("with nothing said of it, two plans are the change they always were", () => {
+      expect(planChangesOf(plan({ tier: "high" }), plan({ tier: "high", liveCount: 2 }), { launchAt: null, freeMonthEnds: null, planStartedAt: null })).toEqual([{ kind: "two-plans", tier: "high", interval: "month" }]);
+    });
   });
 });
 
@@ -267,7 +298,12 @@ describe("a plan bought in the free month, before its first payment (plan 30-12,
   const waiting = (overrides: Partial<PlanSnapshot> = {}): PlanSnapshot => plan({ early: true, amountCents: HALF, firstPaymentAt: ENDS, ...overrides });
 
   describe("the moment a stored plan's first payment is set for, from the record alone", () => {
-    const stored = (overrides: Partial<{ status: string | null; periodEnd: Date | null }> = {}) => ({ status: "active", periodEnd: ENDS, ...overrides });
+    type Stored = Parameters<typeof storedFirstPayment>[0];
+    /** The early user's price of a plan, from the price list. */
+    const early = (tier: "low" | "high", interval: "month" | "year") => PRICES.find((price) => price.set === "founders" && price.tier === tier && price.interval === interval)!.cents;
+    const usual = (tier: "low" | "high", interval: "month" | "year") => PRICES.find((price) => price.set === "normal" && price.tier === tier && price.interval === interval)!.cents;
+    /** The lower plan by the month at the early user's price, in force and paid up to the free month's end. */
+    const stored = (overrides: Partial<Stored> = {}): Stored => ({ status: "active", periodEnd: ENDS, tier: "low", interval: "month", amountCents: early("low", "month"), ...overrides });
 
     it("paid up to the free month's end, and renewing or on trial: that end", () => {
       expect(storedFirstPayment(stored(), DATES)).toEqual(ENDS);
@@ -275,6 +311,31 @@ describe("a plan bought in the free month, before its first payment (plan 30-12,
       // Stripe counts in whole seconds, and is told the free month's end rounded up to one.
       const odd = { launchAt: LAUNCHED, freeUntil: new Date(ENDS.getTime() + 400) };
       expect(storedFirstPayment(stored({ periodEnd: new Date(ENDS.getTime() + 1000) }), odd)).toEqual(new Date(ENDS.getTime() + 1000));
+    });
+
+    it.each(PRICES.filter((price) => price.set === "founders").map((price) => [price.lookupKey, price] as const))("at the early user's price %s, for that plan and period: that end", (_key, price) => {
+      expect(storedFirstPayment(stored({ tier: price.tier, interval: price.interval, amountCents: price.cents }), DATES)).toEqual(ENDS);
+    });
+
+    // 30-REVIEW WR-01. A plan paid for before the launch moment renews inside the free month and has this same shape.
+    // What tells the two apart is the price: a plan charged before launch can never be on the early user's.
+    it.each(PRICES.filter((price) => price.set === "normal").map((price) => [price.lookupKey, price] as const))("at the usual price %s, paid for before the launch moment and renewing inside the free month: none", (_key, price) => {
+      expect(storedFirstPayment(stored({ tier: price.tier, interval: price.interval, amountCents: price.cents }), DATES)).toBeNull();
+    });
+
+    it.each([
+      ["no price stored", stored({ amountCents: null })],
+      ["a price that is not a figure", stored({ amountCents: Number.NaN })],
+      ["one cent off the early user's price", stored({ amountCents: early("low", "month") + 1 })],
+      ["the top plan's early price on the lower plan", stored({ amountCents: early("high", "month") })],
+      ["the yearly early price on a plan by the month", stored({ amountCents: early("low", "year") })],
+      ["the monthly early price on a plan by the year", stored({ interval: "year" })],
+      ["no plan stored with it", stored({ tier: null })],
+      ["a plan the app does not know", stored({ tier: "pro" })],
+      ["no period stored", stored({ interval: null })],
+      ["the usual price", stored({ amountCents: usual("low", "month") })],
+    ] as const)("%s: none, whatever the dates say", (_name, copy) => {
+      expect(storedFirstPayment(copy, DATES)).toBeNull();
     });
 
     it.each([

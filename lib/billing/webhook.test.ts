@@ -383,6 +383,189 @@ describe("when the read of Stripe fails, Stripe is asked to send the message aga
   });
 });
 
+// 30-REVIEW CR-01. A read that could not end the lower plan used to be answered 200, so Stripe never sent the
+// message again, and once the first payment's day had passed nothing ever ended that plan.
+describe("the lower plan that gives way to the top one could not be ended: Stripe is asked to send the message again (30-REVIEW CR-01)", () => {
+  /** Launch day: Jan 5, 2027. The pretend clock starts five days later, inside the free month. */
+  const LAUNCH = new Date("2027-01-05T17:00:00.000Z");
+  const ANCHOR = Math.floor(foundingDates(LAUNCH)!.freeUntil.getTime() / 1000);
+  const NOT_ENDED = (type: string) => ({
+    level: "error" as const,
+    line: `Stripe webhook: ${type}, the lower plan that gives way to the top plan could not be ended; answering 500 so Stripe sends the message again`,
+  });
+  type Wired = ReturnType<typeof wired>;
+  /** A plan at the pretend Stripe as one bought in the free month stands: in force, no bill, the first payment ahead. */
+  function waitingPlan({ fake, customerId }: Pick<Wired, "fake" | "customerId">, tier: "low" | "high") {
+    const plan = fake.stripe.addSubscription(customerId, { lookupKey: `founders_${tier}_month`, billing_cycle_anchor: ANCHOR, latest_invoice: null });
+    plan.items.data[0].current_period_end = ANCHOR;
+    return plan;
+  }
+  /**
+   * An early user who holds the lower plan and has just bought the top one, both waiting for their first payment.
+   * `refusals` is how many of the read's own requests to end the lower plan Stripe refuses; the rest go through. Only
+   * the read's request is refused: a refund's or a dispute's own ending of a charge's plan is left to work.
+   */
+  function earlyWithBothPlans(refusals: number) {
+    let left = refusals;
+    const made: Wired = wired({
+      sync: (id) =>
+        syncFromStripe(
+          {
+            ...made.fake.deps,
+            ending: {
+              cancelSubscriptionNow: async (subscriptionId) => {
+                if (left > 0) {
+                  left -= 1;
+                  made.fake.calls.push("read.endRefused");
+                  throw new Error(`Stripe would not end the plan of ${EMAIL}`);
+                }
+                return made.fake.deps.ending!.cancelSubscriptionNow(subscriptionId);
+              },
+            },
+          },
+          id,
+        ),
+    });
+    made.row().foundingLaunchAt = LAUNCH;
+    const lower = waitingPlan(made, "low");
+    const top = waitingPlan(made, "high");
+    return { ...made, lower, top };
+  }
+  const planMessage = (customerId: string) => payloadOf("customer.subscription.created", { id: "sub_test_1", object: "subscription", customer: customerId, status: "active" });
+  const twoPlansNotes = (fake: Wired["fake"]) => fake.notes.filter((note) => note.change.kind === "two-plans");
+
+  it.each(PLAN_MESSAGES)("%s: a read that says the lower plan was not ended is answered 500 with the fixed body and one fixed line", async (type, object) => {
+    const sync = vi.fn(async () => ({ kind: "synced", lowerPlanNotEnded: true }));
+    const { deps, logs } = makeDeps({ sync });
+    const response = await handleStripeWebhook(signedRequest(payloadOf(type, object)), deps);
+    expect(response.status).toBe(500);
+    const text = await response.text();
+    expect(text).toBe(STRIPE_WEBHOOK_BODIES.failed);
+    expect(logs).toEqual([NOT_ENDED(type)]);
+    expectNothingLeaked(text, logs, [CUSTOMER, EMAIL]);
+  });
+
+  it.each([
+    ["says nothing of it", { kind: "synced" }],
+    ["says it is false", { kind: "synced", lowerPlanNotEnded: false }],
+    ["says something that is not exactly true", { kind: "synced", lowerPlanNotEnded: "yes" as unknown as boolean }],
+  ])("a read that %s is answered 200 as ever", async (_name, outcome) => {
+    const { deps, logs } = makeDeps({ sync: vi.fn(async () => outcome) });
+    const response = await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: CUSTOMER })), deps);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.received);
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: invoice.paid, the customer's plan was read from Stripe again" }]);
+  });
+
+  it("joined to the real read: refused, both plans are stored as Stripe holds them and the answer is 500; sent again, the plan ends and the answer is 200", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { deps, logs, fake, customerId, row, lower, top } = earlyWithBothPlans(1);
+      const first = await handleStripeWebhook(signedRequest(planMessage(customerId)), deps);
+      expect(first.status).toBe(500);
+      expect(await first.text()).toBe(STRIPE_WEBHOOK_BODIES.failed);
+      expect(lower.status).toBe("active");
+      // What Stripe holds is stored all the same, and the founder is told of the two plans.
+      expect(row()).toMatchObject({ stripeSubscriptionId: top.id, paidTier: "high", paidPlanCount: 2 });
+      expect(twoPlansNotes(fake)).toHaveLength(1);
+      expect(logs).toEqual([NOT_ENDED("customer.subscription.created")]);
+
+      const again = await handleStripeWebhook(signedRequest(planMessage(customerId)), deps);
+      expect(again.status).toBe(200);
+      expect(lower.status).toBe("canceled");
+      expect(top.status).toBe("active");
+      expect(row()).toMatchObject({ stripeSubscriptionId: top.id, paidTier: "high", paidPlanCount: 1 });
+      expect(twoPlansNotes(fake)).toHaveLength(1);
+      expectNothingLeaked("", logs, [customerId, EMAIL, "would not end"]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("refused on every delivery: 500 each time, and the founder is told of the two plans once, never once per delivery", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { deps, fake, customerId } = earlyWithBothPlans(4);
+      for (let delivery = 0; delivery < 4; delivery += 1) {
+        expect((await handleStripeWebhook(signedRequest(planMessage(customerId)), deps)).status).toBe(500);
+      }
+      expect(twoPlansNotes(fake).map((note) => note.change)).toEqual([{ kind: "two-plans", tier: "high", interval: "month", lowerPlanChargesAt: new Date(ANCHOR * 1000) }]);
+      expect(fake.notes.map((note) => note.change.kind)).toEqual(["new-plan", "two-plans"]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  describe("a refund's or a dispute's own read meets it", () => {
+    it("a refund: 500 after the charge's plan is ended, the refund noted and the founder told; sent again, nothing is ended, noted or told a second time, and the answer is 200", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const { deps, logs, fake, customerId, notes, row, lower } = earlyWithBothPlans(1);
+        // An older plan of theirs, paid for and now refunded in full.
+        const older = fake.stripe.addSubscription(customerId, { lookupKey: "low_year" });
+        const charge = fake.stripe.addCharge(customerId, { subscription: older, refunded: true });
+
+        const first = await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+        expect(first.status).toBe(500);
+        expect(await first.text()).toBe(STRIPE_WEBHOOK_BODIES.failed);
+        expect(older.status).toBe("canceled");
+        expect(lower.status).toBe("active");
+        expect(row().refundedAt).toEqual(new Date(NOW_SECONDS * 1000));
+        expect(notes().map((note) => note.change)).toEqual([{ kind: "refunded", tier: "low", interval: "year", refundedBefore: false, planFate: "ended" }]);
+        expect(logs).toEqual([NOT_ENDED("charge.refunded")]);
+
+        fake.calls.length = 0;
+        const again = await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+        expect(again.status).toBe(200);
+        expect(lower.status).toBe("canceled");
+        // The charge's own plan was over already: it is not ended again, the refund is not kept again, and no second note.
+        expect(notes()).toHaveLength(1);
+        expect(row().refundedAt).toEqual(new Date(NOW_SECONDS * 1000));
+        expect(fake.calls.filter((call) => call === "stripe.cancelSubscriptionNow")).toHaveLength(1);
+        expect(twoPlansNotes(fake)).toHaveLength(1);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("a dispute that ended the charge's plan: 500, the founder told once; sent again, 200 and no second note", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const { deps, logs, fake, customerId, notes, lower } = earlyWithBothPlans(1);
+        const older = fake.stripe.addSubscription(customerId, { lookupKey: "low_year" });
+        const charge = fake.stripe.addCharge(customerId, { subscription: older });
+
+        expect((await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps)).status).toBe(500);
+        expect(older.status).toBe("canceled");
+        expect(notes().map((note) => note.change)).toEqual([{ kind: "disputed", tier: "low", interval: "year", planFate: "ended" }]);
+        expect(logs).toEqual([NOT_ENDED("charge.dispute.created")]);
+
+        expect((await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps)).status).toBe(200);
+        expect(lower.status).toBe("canceled");
+        expect(notes()).toHaveLength(1);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("a dispute with no plan found: its note waits for the delivery that is answered 200, so it is sent once", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const { deps, fake, customerId, notes } = earlyWithBothPlans(2);
+        const charge = fake.stripe.addCharge(customerId, { subscription: null });
+
+        expect((await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps)).status).toBe(500);
+        expect((await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps)).status).toBe(500);
+        expect(notes()).toEqual([]);
+        expect((await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps)).status).toBe(200);
+        expect(notes().map((note) => note.change)).toEqual([{ kind: "disputed", tier: null, interval: null, planFate: "not-found" }]);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+  });
+});
+
 describe("a charge refunded in full ends the plan it paid for, and the founder is told once (D-07, T-29-23, T-29-49)", () => {
   const REFUND_LATER_MS = NOW_MS + 60_000;
 

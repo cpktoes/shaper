@@ -18,6 +18,12 @@
  * - **A cancellation**: the plan in force now has a time it stops, and the plan in force before had none. The plan
  *   then running to its end is not told again.
  * - **Two plans**: the count of live plans rises above one. Still two on the next read is not told again.
+ *   One case of it says more (30-REVIEW CR-01). An early user who bought the top plan in the free month has the lower
+ *   plan ended by the read (plan 30-12). When that read could not end it, both plans are still live and both would be
+ *   charged at the first payment's moment, against the words the shaper agreed to. The sync hands in that moment
+ *   (`lowerPlanChargesAt` in `FirstPaymentFacts`) and the two-plans change carries it, so the note can name the day
+ *   and say what to do. It rides on the two-plans change alone, so it is told once, however often the ending is
+ *   tried again.
  * - **A price the account is not owed** (Phase 30, T-30-22): the plan in force charges less than the tier table's
  *   price, and the account is not an early user's (its record holds no launch moment). Half price is sold by the
  *   server alone and only to an early user, so the app never makes such a plan. But a buyer can reach Stripe's own
@@ -59,12 +65,12 @@
  * because the note must never say a plan was ended when none was (29-REVIEW CR-01).
  *
  * No Stripe SDK, no database, no clock. The normal prices are read from the tier table, the one place they are typed.
- * Whether a first payment is still to come is read from the stored copy's own shape (`storedFirstPayment`): no clock
- * is needed for that either.
+ * Whether a first payment is still to come is read from the stored copy's own shape and its price
+ * (`storedFirstPayment`): no clock is needed for that either.
  */
 
 import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
-import { isLiveStatus } from "./plan-state";
+import { isEarlyPrice, isLiveStatus } from "./plan-state";
 import type { BillingInterval, Tier } from "./stripe-catalog";
 
 /** What happened to a plan that the founder is told about. */
@@ -100,6 +106,12 @@ export interface PlanChange {
   firstPaymentAt?: Date;
   /** For a cancellation: true when the plan was bought in the free month and stops no later than its first payment. Left out otherwise. */
   beforeFirstPayment?: true;
+  /**
+   * For two plans, in one case only (30-REVIEW CR-01): the top plan was bought in the free month, the lower plan it
+   * takes the place of could not be ended, and this is the moment both will be charged. Left out for every other two
+   * plans.
+   */
+  lowerPlanChargesAt?: Date;
 }
 
 /** The stored copy of a plan, as far as a change is judged by. Every value is as the record holds it. */
@@ -134,6 +146,12 @@ export interface FirstPaymentFacts {
   freeMonthEnds: Date | null;
   /** When Stripe made the plan now stored. Null where there is none. */
   planStartedAt: Date | null;
+  /**
+   * Not about a failed payment, but handed in beside the rest (30-REVIEW CR-01): the moment the lower plan will be
+   * charged, when this read tried to end it for the top plan bought in the free month and it is still live. Null, or
+   * left out, on every other read.
+   */
+  lowerPlanChargesAt?: Date | null;
 }
 
 /**
@@ -155,16 +173,29 @@ function timeOf(value: unknown): number | null {
 
 /**
  * The moment a stored plan's first payment is set for, read from the record alone: the plan renews (Stripe's word is
- * `active` or `trialing`) and is paid up to a moment after the account's launch and no later than its free month's
- * end, counted in the whole seconds Stripe is told that end in. Null for every other copy. A plan that was charged
- * when it was bought is paid up to a month after that, which is always later than the free month's end.
+ * `active` or `trialing`), is paid up to a moment after the account's launch and no later than its free month's
+ * end, counted in the whole seconds Stripe is told that end in, and charges the early user's price for its plan and
+ * period, by the price list (`isEarlyPrice`). Null for every other copy. A plan that was charged when it was bought
+ * in the free month is paid up to a month after that, which is always later than the free month's end.
+ *
+ * **The price is part of the rule (30-REVIEW WR-01).** The dates alone are not enough. An account that paid for a
+ * plan before the launch moment keeps it, and it renews inside the free month: in force, and paid up to a moment
+ * after the launch and before the free month's end. That plan was charged, at the usual price, and it was once read
+ * here as one waiting for its first payment, so its cancellation was told as "nothing was charged". A plan charged
+ * before launch can never be on the early user's price, and a plan bought in the free month always is. A copy with no
+ * price stored, or no plan or period to hold it against, is not a first payment ahead: what cannot be judged promises
+ * nothing about a charge.
  *
  * It asks no clock: a copy that has this shape is of a plan that was bought in the free month and whose first payment
  * had not been taken when the copy was written. `dates` are the account's own, from the one rule for them.
  */
-export function storedFirstPayment(copy: { status: string | null; periodEnd: Date | null }, dates: { launchAt: Date; freeUntil: Date } | null): Date | null {
+export function storedFirstPayment(
+  copy: { status: string | null; periodEnd: Date | null; tier: string | null; interval: string | null; amountCents: number | null },
+  dates: { launchAt: Date; freeUntil: Date } | null,
+): Date | null {
   if (dates === null) return null;
   if (copy.status !== "active" && copy.status !== "trialing") return null;
+  if (!isEarlyPrice(copy.tier, copy.interval, copy.amountCents)) return null;
   const paidUntil = timeOf(copy.periodEnd);
   const launch = timeOf(dates.launchAt);
   const freeMonthEnds = timeOf(dates.freeUntil);
@@ -238,7 +269,8 @@ function firstPaymentFailed(before: PlanSnapshot, after: PlanSnapshot, facts: Fi
 
 /**
  * What one write changed, in the order the founder would read it. Empty when there is nothing to tell. `firstPayment`
- * is what a failed first payment is judged by; left out, that one kind is never told.
+ * is what a failed first payment is judged by; left out, that one kind is never told. It also carries the day a lower
+ * plan that could not be ended will be charged, which rides on the two-plans change and on nothing else.
  */
 export function planChangesOf(before: PlanSnapshot, after: PlanSnapshot, firstPayment?: FirstPaymentFacts | null): PlanChange[] {
   const was = tierInForce(before);
@@ -264,7 +296,11 @@ export function planChangesOf(before: PlanSnapshot, after: PlanSnapshot, firstPa
     changes.push({ kind: "cancelled", tier: is, interval, endsAt: after.cancelAt, ...priced, ...(neverCharged ? { beforeFirstPayment: true as const } : {}) });
   }
 
-  if ((after.liveCount ?? 0) > 1 && (before.liveCount ?? 0) <= 1) changes.push({ kind: "two-plans", tier: is, interval });
+  if ((after.liveCount ?? 0) > 1 && (before.liveCount ?? 0) <= 1) {
+    // Only a real time is carried: anything else leaves the change the two plans it always was.
+    const charged = timeOf(firstPayment?.lowerPlanChargesAt);
+    changes.push({ kind: "two-plans", tier: is, interval, ...(charged === null ? {} : { lowerPlanChargesAt: new Date(charged) }) });
+  }
 
   if (atUnearnedPrice(after) && !atUnearnedPrice(before)) changes.push({ kind: "unearned-price", tier: is, interval, ...priced });
 

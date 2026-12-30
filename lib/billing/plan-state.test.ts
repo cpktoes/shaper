@@ -10,6 +10,7 @@ import {
   governingSubscription,
   hasLivePlan,
   hasNoPaidBill,
+  isEarlyPrice,
   isLiveStatus,
   countedPlans,
   liveCount,
@@ -478,6 +479,54 @@ describe("what a plan really charges is read from the price on the plan (Phase 3
   it("a plan that moved down to a lower tier stores the lower plan's own price", () => {
     const stored: StoredPlan = { subscriptionId: "sub_made_up_one", paidTier: "high", paidStatus: "active", pastDueSince: null, amountCents: 777 };
     expect(paidFactsFrom(plan({ amount: 311, latest_invoice: { status: "open", created: T0 } }), stored)).toMatchObject({ tier: "low", amountCents: 311 });
+  });
+});
+
+// 30-REVIEW WR-01: a plan paid for before the launch moment is at the usual price, and must never be taken for one
+// bought in the free month. This is the one rule for "the early user's price", read from the price list.
+describe("the early user's price of a plan, from the price list (30-REVIEW WR-01)", () => {
+  const EARLY = PRICES.filter((price) => price.set === "founders");
+  const USUAL = PRICES.filter((price) => price.set === "normal");
+
+  it("the price list holds four of each, and no figure is in both", () => {
+    expect(EARLY).toHaveLength(4);
+    expect(USUAL).toHaveLength(4);
+    expect(EARLY.map((price) => price.cents).filter((cents) => USUAL.some((usual) => usual.cents === cents))).toEqual([]);
+  });
+
+  it.each(EARLY.map((price) => [price.lookupKey, price] as const))("%s: its own figure for its own plan and period, and nothing else", (_key, price) => {
+    expect(isEarlyPrice(price.tier, price.interval, price.cents)).toBe(true);
+    expect(isEarlyPrice(price.tier, price.interval, price.cents + 1)).toBe(false);
+    expect(isEarlyPrice(price.tier, price.interval, price.cents - 1)).toBe(false);
+    // The same figure for the other plan, or the other period, is not that plan's early price.
+    expect(isEarlyPrice(price.tier === "low" ? "high" : "low", price.interval, price.cents)).toBe(false);
+    expect(isEarlyPrice(price.tier, price.interval === "month" ? "year" : "month", price.cents)).toBe(false);
+  });
+
+  it.each(USUAL.map((price) => [price.lookupKey, price] as const))("%s, the usual price, is never the early one", (_key, price) => {
+    expect(isEarlyPrice(price.tier, price.interval, price.cents)).toBe(false);
+  });
+
+  it.each([
+    ["no figure", "low", "month", null],
+    ["no figure at all", "low", "month", undefined],
+    ["a figure that is text", "low", "month", String(EARLY[0].cents)],
+    ["nothing", "low", "month", 0],
+    ["a figure that is not a number", "low", "month", Number.NaN],
+    ["no plan", null, "month", EARLY[0].cents],
+    ["a plan the app does not know", "pro", "month", EARLY[0].cents],
+    ["no period", "low", null, EARLY[0].cents],
+    ["a period the app does not know", "low", "week", EARLY[0].cents],
+  ])("%s: not the early price", (_name, tier, interval, cents) => {
+    expect(isEarlyPrice(tier, interval, cents)).toBe(false);
+  });
+
+  it("the rule for a plan that opens before its first payment asks this one, so the two can never disagree", () => {
+    const source = readFileSync(fileURLToPath(new URL("./plan-state.ts", import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const from = source.indexOf("export function opensBeforeFirstCharge(");
+    const body = source.slice(from, source.indexOf("\n}\n", from));
+    expect(body).toMatch(/\bisEarlyPrice\(/);
+    expect(body).not.toMatch(/PRICES/);
   });
 });
 

@@ -105,6 +105,36 @@ describe("buildPlanNotice", () => {
     expect(body.text).toContain(`Stripe customer: ${CUSTOMER}`);
   });
 
+  // 30-REVIEW CR-01: the top plan was bought in the free month and the lower plan it takes the place of is still live.
+  describe("two plans, because the lower plan could not be ended", () => {
+    const NOT_ENDED: PlanChange = { kind: "two-plans", tier: "high", interval: "month", lowerPlanChargesAt: ENDS };
+
+    it("says the lower plan could not be ended, the day both will be charged, and to end it in Stripe", () => {
+      const body = buildPlanNotice(NOT_ENDED, JANE, NOW_WINTER);
+      expect(body.subject).toBe(`Shaper Assistant plan: two plans on one account, the ${TIER_NAMES.low} plan could not be ended (${TIER_NAMES.high} plan, monthly)`);
+      expect(body.text.split("\n")[0]).toBe(
+        `A shaper bought the ${TIER_NAMES.high} plan in their free month. Their ${TIER_NAMES.low} plan could not be ended. Both plans will be charged on ${ENDS_TEXT}. End the ${TIER_NAMES.low} plan in Stripe before then.`,
+      );
+    });
+
+    it("carries nothing more about the customer than the two-plans note always did: the same lines under the first", () => {
+      const rest = (change: PlanChange) => buildPlanNotice(change, JANE, NOW_WINTER).text.split("\n").slice(1);
+      expect(rest(NOT_ENDED)).toEqual(rest({ kind: "two-plans", tier: "high", interval: "month" }));
+    });
+
+    it.each([[null], [undefined], [new Date(Number.NaN)], ["2027-02-05T17:00:00Z"], [1_800_000_000]])("a day that is not a real time (%s) gives the two-plans note as it always was", (lowerPlanChargesAt) => {
+      const plain = buildPlanNotice({ kind: "two-plans", tier: "high", interval: "month" }, JANE, NOW_WINTER);
+      expect(buildPlanNotice({ kind: "two-plans", tier: "high", interval: "month", lowerPlanChargesAt } as unknown as PlanChange, JANE, NOW_WINTER)).toEqual(plain);
+    });
+
+    it("only a two-plans note says it: the day on any other kind of change changes nothing", () => {
+      for (const kind of ["new-plan", "moved-up", "cancelled", "refunded", "disputed", "unearned-price", "first-payment-failed"] as const) {
+        const change: PlanChange = { kind, tier: "high", interval: "month", planFate: "ended" };
+        expect(buildPlanNotice({ ...change, lowerPlanChargesAt: ENDS }, JANE, NOW_WINTER), kind).toEqual(buildPlanNotice(change, JANE, NOW_WINTER));
+      }
+    });
+  });
+
   it("a refund says whether this account was refunded before, either way", () => {
     const first = buildPlanNotice({ kind: "refunded", tier: "low", interval: "month", refundedBefore: false, planFate: "ended" }, JANE, NOW_WINTER);
     const again = buildPlanNotice({ kind: "refunded", tier: "low", interval: "month", refundedBefore: true, planFate: "ended" }, JANE, NOW_WINTER);

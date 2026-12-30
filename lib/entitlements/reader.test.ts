@@ -27,7 +27,7 @@ import {
   type TierView,
 } from "./reader";
 import { foundingDates } from "./founding";
-import { FEATURES, FEATURE_IDS, LIMITS, TIER_IDS, TODAY_PRO_FEATURES, type FeatureId, type TierId } from "./tier-table";
+import { FEATURES, FEATURE_IDS, LIMITS, TIER_IDS, TIER_PRICE_CENTS, TODAY_PRO_FEATURES, type FeatureId, type TierId } from "./tier-table";
 
 /**
  * The one reader (Phase 25, SRV-02; Phase 26, D-11), pinned as sentences about a shaper. Every row of the big table
@@ -1057,8 +1057,16 @@ describe("a plan bought in the free month: the two moments an early standing car
   const ENDS = foundingDates(LAUNCHED)!.freeUntil;
   const TEN_DAYS_IN = new Date(LAUNCHED.getTime() + 10 * DAY_MS);
   const record = (over: Partial<AccountRecord> = {}): AccountRecord => ({ grantTier: null, grantEndsAt: null, foundingLaunchAt: LAUNCHED, ...over });
-  /** A plan bought in the free month as the record holds it before its first payment: in force, paid up to the month's end. */
-  const bought = (over: Partial<AccountRecord> = {}): AccountRecord => record({ paidTier: "high", paidStatus: "active", paidPeriodEnd: ENDS, paidCancelAt: null, pastDueSince: null, ...over });
+  /** The early user's price of a plan by the month: half the tier table's. For a tier that is neither plan, the lower plan's. */
+  const earlyCents = (tier: unknown) => TIER_PRICE_CENTS[tier === "high" ? "high" : "low"].month / 2;
+  /**
+   * A plan bought in the free month as the record holds it before its first payment: in force, paid up to the month's
+   * end, and charging the early user's price of whichever plan the record names (unless a case says another figure).
+   */
+  const bought = (over: Partial<AccountRecord> = {}): AccountRecord => {
+    const account = record({ paidTier: "high", paidStatus: "active", paidPeriodEnd: ENDS, paidCancelAt: null, pastDueSince: null, ...over });
+    return "paidAmountCents" in over ? account : { ...account, paidAmountCents: earlyCents(account.paidTier) };
+  };
 
   describe("the free month's end, for as long as the month is open by the calendar", () => {
     it.each([
@@ -1135,6 +1143,80 @@ describe("a plan bought in the free month: the two moments an early standing car
       ),
     ] as const)("%s: none", (_name, account, now) => {
       expect(firstPayment(account, now) ?? null).toBeNull();
+    });
+  });
+
+  // 30-REVIEW WR-01. An account that paid for a plan before the launch moment keeps it, and it renews inside the free
+  // month: in force, and paid up to a moment after the launch and before the free month's end. That is the shape of a
+  // plan bought in the free month, and it used to be read as one. The price tells them apart.
+  describe("a plan paid for before the launch moment is not a first payment still ahead (30-REVIEW WR-01)", () => {
+    /** Bought ten days before launch, by the month: it renews twenty days into the free month. */
+    const RENEWS = new Date(LAUNCHED.getTime() + 20 * DAY_MS);
+    const paidBeforeLaunch = (over: Partial<AccountRecord> = {}): AccountRecord =>
+      bought({ paidTier: "low", paidPeriodEnd: RENEWS, paidAmountCents: TIER_PRICE_CENTS[over.paidTier === "high" ? "high" : "low"].month, ...over });
+
+    it("it renews inside the free month, at the usual price: no first payment ahead, and no plan named for one", () => {
+      const standing = earlyStanding(paidBeforeLaunch(), TEN_DAYS_IN)!;
+      expect(standing.firstPaymentAt).toBeNull();
+      expect(Object.keys(standing)).not.toContain("firstPaymentTier");
+      // The free month's end is still the calendar's.
+      expect(standing.freeMonthEnds).toEqual(ENDS);
+    });
+
+    it("the same record at the early user's price is a plan bought in the free month", () => {
+      expect(earlyStanding(paidBeforeLaunch({ paidAmountCents: earlyCents("low") }), TEN_DAYS_IN)).toMatchObject({ firstPaymentAt: RENEWS, firstPaymentTier: "low" });
+    });
+
+    it.each(["low", "high"] as const)("the %s plan: half the tier table's price by the month or by the year is a first payment ahead, and the table's own prices are not", (paidTier) => {
+      const { month, year } = TIER_PRICE_CENTS[paidTier];
+      for (const cents of [month / 2, year / 2]) expect(earlyStanding(bought({ paidTier, paidAmountCents: cents }), TEN_DAYS_IN)).toMatchObject({ firstPaymentAt: ENDS, firstPaymentTier: paidTier });
+      for (const cents of [month, year, month / 2 + 1, month / 2 - 1, year * 2]) {
+        expect(earlyStanding(bought({ paidTier, paidAmountCents: cents }), TEN_DAYS_IN)?.firstPaymentAt ?? null, String(cents)).toBeNull();
+      }
+    });
+
+    it("the other plan's early price is not this plan's", () => {
+      expect(earlyStanding(bought({ paidTier: "low", paidAmountCents: earlyCents("high") }), TEN_DAYS_IN)?.firstPaymentAt).toBeNull();
+      expect(earlyStanding(bought({ paidTier: "high", paidAmountCents: earlyCents("low") }), TEN_DAYS_IN)?.firstPaymentAt).toBeNull();
+    });
+
+    it.each([
+      ["nothing said of the price", undefined],
+      ["no price stored", null],
+      ["nothing", 0],
+      ["a figure below nothing", -earlyCents("low")],
+      ["a figure that is not a whole number of cents", earlyCents("low") + 0.5],
+      ["a figure that is not a number", Number.NaN],
+      ["the figure as text", String(earlyCents("low"))],
+    ])("%s: not a first payment ahead, whatever the dates say", (_name, paidAmountCents) => {
+      for (const paidTier of ["low", "high"]) {
+        const account = bought({ paidTier, paidAmountCents: paidAmountCents as unknown as number });
+        expect(earlyStanding(account, TEN_DAYS_IN)?.firstPaymentAt ?? null).toBeNull();
+        expect(earlyStanding(account, TEN_DAYS_IN)?.firstPaymentTier ?? null).toBeNull();
+      }
+    });
+
+    it("a stored tier that is neither plan has no early price to be at: no first payment ahead", () => {
+      for (const paidTier of ["pro", "free", "", null]) expect(earlyStanding(bought({ paidTier }), TEN_DAYS_IN)?.firstPaymentAt ?? null).toBeNull();
+    });
+
+    it("what the account opens is not changed by it: the plan it pays for, and the free month's plan once that plan is over", () => {
+      const tierAt = (account: AccountRecord, now: Date) => entitlementsFor({ record: account, mode: "on", signedIn: true, view: null, now }).tier;
+      for (const paidAmountCents of [earlyCents("high"), TIER_PRICE_CENTS.high.month, null, undefined]) {
+        expect(tierAt(paidBeforeLaunch({ paidTier: "high", paidAmountCents }), TEN_DAYS_IN)).toBe("high");
+        expect(tierAt(paidBeforeLaunch({ paidTier: "high", paidStatus: "canceled", paidAmountCents }), TEN_DAYS_IN)).toBe("low");
+      }
+    });
+
+    it("the rule is worked out from the tier table and types no price: the reader still imports the tier table and the early users' dates, and nothing else", () => {
+      const source = readFileSync(fileURLToPath(new URL("./reader.ts", import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      const from = source.indexOf("function chargesEarlyPrice(");
+      expect(from).toBeGreaterThan(0);
+      const body = source.slice(from, source.indexOf("\n}\n", from));
+      expect(body).toMatch(/TIER_PRICE_CENTS/);
+      // No figure of three or more digits: a price is never typed here.
+      expect(body).not.toMatch(/\d{3,}/);
+      expect([...source.matchAll(/\bfrom\s*["']([^"']+)["']/g)].map((found) => found[1]).sort()).toEqual(["./founding", "./tier-table"]);
     });
   });
 

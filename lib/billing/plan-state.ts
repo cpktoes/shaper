@@ -162,6 +162,26 @@ export function tierOfProduct(productId: unknown): Tier | null {
 }
 
 /**
+ * True only when a figure in cents is the early user's price for one plan and billing period, by the price list: the
+ * one place those four figures are typed. The plan must be exactly one of the two tiers, the period exactly one of the
+ * two the app sells, and the figure a whole number of cents. No figure, no plan, no period, the usual price, another
+ * plan's early price and the other period's are each false, so what cannot be judged is never taken for half price.
+ *
+ * It is the one rule for that question wherever the price list may be read. `opensBeforeFirstCharge` asks it of a
+ * plan at Stripe. `storedFirstPayment` in `plan-change.ts` asks it of the stored copy (30-REVIEW WR-01), because a
+ * plan paid for before the launch moment renews inside the free month and looks, by its dates alone, like one bought
+ * in it. The reader (`lib/entitlements/reader.ts`) has the same question and may not read the price list, because a
+ * browser loads it: it holds the stored figure against half the tier table's price instead, and a test holds its
+ * answer to this rule's for every price in the list.
+ */
+export function isEarlyPrice(tier: unknown, interval: unknown, cents: unknown): boolean {
+  const figure = centsOf(cents);
+  if (figure === null) return false;
+  const early = PRICES.find((price) => price.set === "founders" && price.tier === tier && price.interval === interval);
+  return early !== undefined && figure === early.cents;
+}
+
+/**
  * A plan as far as the rule for one bought in the free month reads it (`opensBeforeFirstCharge`): Stripe's word for
  * its state, the moment its billing is counted from, and each item's price with its product, its period and its
  * figure. A plan as a sync reads one fits, and so does a plan cut down for moving up (`MoveUpPlanLike`).
@@ -310,8 +330,7 @@ export function opensBeforeFirstCharge(subscription: FirstChargePlanLike | null,
   const tier = tierOfSubscription(subscription);
   const interval = INTERVALS.find((each) => each === item.price.recurring?.interval) ?? null;
   if (tier === null || interval === null) return false;
-  const early = PRICES.find((price) => price.set === "founders" && price.tier === tier && price.interval === interval);
-  return early !== undefined && centsOf(item.price.unit_amount) === early.cents;
+  return isEarlyPrice(tier, interval, item.price.unit_amount);
 }
 
 /**

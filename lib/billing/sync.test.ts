@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { foundingDates } from "@/lib/entitlements/founding";
-import { entitlementsFor } from "@/lib/entitlements/reader";
+import { earlyStanding, entitlementsFor } from "@/lib/entitlements/reader";
 import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { FAKE_START, fakeBilling, paidInvoice, type FakeBilling, type FakeSubscription } from "./__fixtures__/fake-billing";
 import { PRICES, lookupKeyFor } from "./stripe-catalog";
@@ -1116,6 +1116,70 @@ describe("a plan bought in the free month is stored before its first payment, by
   });
 });
 
+// 30-REVIEW WR-01. An account that paid for a plan before the launch moment keeps it, and it renews inside the free
+// month. Its stored copy has the shape of a plan bought in the free month, and it used to be read as one: the
+// founder's cancellation note said nothing was charged, beside a price that was.
+describe("a plan paid for before the launch moment is never read as one bought in the free month (30-REVIEW WR-01)", () => {
+  /** Launch day: Jan 12, 2027. The pretend clock starts two days before it, and the plan is bought then. */
+  const LAUNCH = new Date("2027-01-12T17:00:00.000Z");
+  const ENDS = foundingDates(LAUNCH)!.freeUntil;
+  /** By the month, bought on Jan 10: it renews on Feb 9, inside the free month. */
+  const RENEWS = seconds(new Date("2027-02-09T12:00:00.000Z"));
+  const TEN_DAYS_IN = new Date(LAUNCH.getTime() + 10 * DAY);
+
+  /** The account as the marking script leaves it: a plan at the usual price, charged, and a launch moment on the record. */
+  async function paidBeforeLaunch(lookupKey = "low_month") {
+    const made = account();
+    const plan = made.fake.stripe.addSubscription(made.customerId, { lookupKey });
+    plan.items.data[0].current_period_end = RENEWS;
+    await syncFromStripe(made.fake.deps, made.customerId);
+    made.row().foundingLaunchAt = LAUNCH;
+    made.fake.clock.set(TEN_DAYS_IN);
+    made.fake.notes.length = 0;
+    return { ...made, plan };
+  }
+
+  it("the premise: the stored plan renews after the launch moment and before the free month ends, at the usual price", async () => {
+    const { row } = await paidBeforeLaunch();
+    expect(row()).toMatchObject({ paidTier: "low", paidStatus: "active", paidAmountCents: TIER_PRICE_CENTS.low.month });
+    expect(row().paidPeriodEnd!.getTime()).toBeGreaterThan(LAUNCH.getTime());
+    expect(row().paidPeriodEnd!.getTime()).toBeLessThan(ENDS.getTime());
+  });
+
+  it("cancelled in the free month: the founder's note carries the price that was charged, and never says it came before a first payment", async () => {
+    const { fake, customerId, plan } = await paidBeforeLaunch();
+    plan.cancel_at = RENEWS;
+    const outcome = await syncFromStripe(fake.deps, customerId);
+    expect(outcome.kind === "synced" && outcome.changes).toEqual([{ kind: "cancelled", tier: "low", interval: "month", endsAt: new Date(RENEWS * 1000), amountCents: TIER_PRICE_CENTS.low.month }]);
+  });
+
+  it("where the account stands: no first payment ahead, and it still opens the plan it pays for", async () => {
+    const { fake } = await paidBeforeLaunch("high_month");
+    const record = fake.store.recordOf(USER);
+    const standing = earlyStanding(record, TEN_DAYS_IN)!;
+    expect(standing.firstPaymentAt).toBeNull();
+    expect(Object.keys(standing)).not.toContain("firstPaymentTier");
+    expect(entitlementsFor({ record, mode: "on", signedIn: true, view: null, now: TEN_DAYS_IN }).tier).toBe("high");
+  });
+
+  it("a plan bought in the free month at the early user's price is still read as one: its cancellation says nothing was charged", async () => {
+    const made = account();
+    made.row().foundingLaunchAt = LAUNCH;
+    made.fake.clock.set(TEN_DAYS_IN);
+    const anchor = seconds(ENDS);
+    const plan = made.fake.stripe.addSubscription(made.customerId, { lookupKey: "founders_low_month", billing_cycle_anchor: anchor, latest_invoice: null });
+    plan.items.data[0].current_period_end = anchor;
+    await syncFromStripe(made.fake.deps, made.customerId);
+    expect(earlyStanding(made.fake.store.recordOf(USER), made.fake.clock.peek())).toMatchObject({ firstPaymentAt: new Date(anchor * 1000), firstPaymentTier: "low" });
+
+    plan.cancel_at = anchor;
+    const outcome = await syncFromStripe(made.fake.deps, made.customerId);
+    expect(outcome.kind === "synced" && outcome.changes).toEqual([
+      { kind: "cancelled", tier: "low", interval: "month", endsAt: new Date(anchor * 1000), amountCents: TIER_PRICE_CENTS.low.month / 2, beforeFirstPayment: true },
+    ]);
+  });
+});
+
 describe("the lower plan gives way to the top one, when both wait for their first payment (plan 30-12, D-24)", () => {
   /** Launch day: Jan 5, 2027 at 9:00 AM Pacific. The pretend clock starts five days later, at noon UTC on Jan 10. */
   const LAUNCH = new Date("2027-01-05T17:00:00.000Z");
@@ -1242,6 +1306,171 @@ describe("the lower plan gives way to the top one, when both wait for their firs
       justBefore.fake.clock.set(new Date(ENDS.getTime() - 1000));
       await syncFromStripe(justBefore.fake.deps, justBefore.customerId);
       expect(lower.status).toBe("canceled");
+    });
+  });
+
+  // 30-REVIEW CR-01. The ending used to be caught and forgotten: the read answered as if it had worked, Stripe's
+  // message was answered 200, and after the first payment's day both plans were charged for good.
+  describe("the lower plan could not be ended (30-REVIEW CR-01)", () => {
+    const NOT_ENDED_LINE = "billing: the lower plan that gives way to the top plan could not be ended; the next read tries again";
+    const kindsTold = (fake: FakeBilling) => fake.notes.map((note) => note.change.kind);
+    const twoPlansNotes = (fake: FakeBilling) => fake.notes.filter((note) => note.change.kind === "two-plans");
+    /** A shaper who holds the lower plan, stored, and has just bought the top one. */
+    async function boughtTheTopPlan() {
+      const account = earlyAccount();
+      const lower = waitingPlan(account.fake, account.customerId, "low");
+      await syncFromStripe(account.fake.deps, account.customerId);
+      const top = waitingPlan(account.fake, account.customerId, "high");
+      return { ...account, lower, top };
+    }
+
+    it("Stripe refuses the request and the plan is still live: both are stored as Stripe holds them, the founder is told, and the answer says the lower plan was not ended", async () => {
+      const { fake, customerId, row, lower, top } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        fake.stripe.failNext("cancelSubscriptionNow", new Error("Stripe is not answering for cus_secret_name"));
+        const outcome = await syncFromStripe(fake.deps, customerId);
+
+        expect(lower.status).toBe("active");
+        expect(outcome).toMatchObject({ kind: "synced", written: true, liveCount: 2, lowerPlanNotEnded: true });
+        expect(row()).toMatchObject({ stripeSubscriptionId: top.id, paidTier: "high", paidAmountCents: 750, paidPlanCount: 2 });
+        // A new plan when the lower one was bought, then the move up and the two plans, as before.
+        expect(kindsTold(fake)).toEqual(["new-plan", "moved-up", "two-plans"]);
+        // One fixed line, with nothing of what Stripe said in it.
+        expect(logged.mock.calls).toEqual([[NOT_ENDED_LINE]]);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("the founder's two-plans note then carries the day both plans will be charged: the lower plan's own first payment", async () => {
+      const { fake, customerId } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        fake.stripe.failNext("cancelSubscriptionNow", new Error("refused"));
+        await syncFromStripe(fake.deps, customerId);
+        expect(twoPlansNotes(fake).map((note) => note.change)).toEqual([{ kind: "two-plans", tier: "high", interval: "month", lowerPlanChargesAt: new Date(ANCHOR * 1000) }]);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("refused on every read: each answer says not ended, and the founder is told of the two plans once, never once per read", async () => {
+      const { fake, customerId } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        for (let read = 0; read < 3; read += 1) {
+          fake.clock.set(new Date(FAKE_START.getTime() + (read + 1) * 60_000));
+          fake.stripe.failNext("cancelSubscriptionNow", new Error("refused"));
+          expect(await syncFromStripe(fake.deps, customerId)).toMatchObject({ kind: "synced", liveCount: 2, lowerPlanNotEnded: true });
+        }
+        expect(cancels(fake)).toBe(3);
+        expect(kindsTold(fake)).toEqual(["new-plan", "moved-up", "two-plans"]);
+        expect(logged).toHaveBeenCalledTimes(3);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("the read after a refusal ends it: one plan is stored, and that answer does not say not ended", async () => {
+      const { fake, customerId, row, lower, top } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        fake.stripe.failNext("cancelSubscriptionNow", new Error("refused"));
+        await syncFromStripe(fake.deps, customerId);
+        fake.clock.set(new Date(FAKE_START.getTime() + 60_000));
+        const outcome = await syncFromStripe(fake.deps, customerId);
+        expect(lower.status).toBe("canceled");
+        expect(outcome).toMatchObject({ kind: "synced", liveCount: 1 });
+        expect(outcome).not.toHaveProperty("lowerPlanNotEnded");
+        expect(row()).toMatchObject({ stripeSubscriptionId: top.id, paidTier: "high", paidPlanCount: 1 });
+        expect(logged).toHaveBeenCalledTimes(1);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("the request fails but the plan is gone by the list read after it: all is well, nothing is logged and nobody is told of two plans", async () => {
+      const { fake, customerId, row, lower } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        // Stripe ended the plan and the answer was lost on the way back.
+        const ending = {
+          cancelSubscriptionNow: async (id: string) => {
+            await fake.deps.ending!.cancelSubscriptionNow(id);
+            throw new Error("the connection dropped");
+          },
+        };
+        const outcome = await syncFromStripe({ ...fake.deps, ending }, customerId);
+        expect(lower.status).toBe("canceled");
+        expect(outcome).toMatchObject({ kind: "synced", liveCount: 1 });
+        expect(outcome).not.toHaveProperty("lowerPlanNotEnded");
+        expect(row().paidPlanCount).toBe(1);
+        expect(twoPlansNotes(fake)).toEqual([]);
+        expect(logged).not.toHaveBeenCalled();
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it.each([
+      ["answers that it ended the plan", true],
+      ["answers that the plan had already ended", false],
+    ])("the request %s but the plan is still live in the list read after it: that is not ended", async (_name, answer) => {
+      const { fake, customerId, lower } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const outcome = await syncFromStripe({ ...fake.deps, ending: { cancelSubscriptionNow: async () => answer } }, customerId);
+        expect(lower.status).toBe("active");
+        expect(outcome).toMatchObject({ kind: "synced", liveCount: 2, lowerPlanNotEnded: true });
+        expect(twoPlansNotes(fake).map((note) => note.change.lowerPlanChargesAt)).toEqual([new Date(ANCHOR * 1000)]);
+        expect(logged.mock.calls).toEqual([[NOT_ENDED_LINE]]);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("the list read after the attempt is the one that is judged: it is asked for whether the request worked or not", async () => {
+      const { fake, customerId } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const from = fake.calls.length;
+        fake.stripe.failNext("cancelSubscriptionNow", new Error("refused"));
+        await syncFromStripe(fake.deps, customerId);
+        expect(fake.calls.slice(from).filter((call) => /listSubscriptions|cancelSubscriptionNow|writePaidFacts/.test(call))).toEqual([
+          "stripe.listSubscriptions",
+          "stripe.cancelSubscriptionNow",
+          "stripe.listSubscriptions",
+          "store.writePaidFacts",
+        ]);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("a read that ends nothing never says so: two plans of any other shape, a read handed no way to end a plan, and one plan alone", async () => {
+      // Two plans once the first payment's moment has come: no read ends either, and nothing was attempted.
+      const late = earlyAccount();
+      waitingPlan(late.fake, late.customerId, "low");
+      waitingPlan(late.fake, late.customerId, "high");
+      late.fake.clock.set(ENDS);
+      const afterTheDay = await syncFromStripe(late.fake.deps, late.customerId);
+      expect(afterTheDay).toMatchObject({ kind: "synced", liveCount: 2 });
+      expect(afterTheDay).not.toHaveProperty("lowerPlanNotEnded");
+      // Neither plan has a paid bill yet, so no tier is stored: the note is the plain two-plans note, with no day on it.
+      expect(twoPlansNotes(late.fake)).toHaveLength(1);
+      expect(twoPlansNotes(late.fake)[0].change).not.toHaveProperty("lowerPlanChargesAt");
+
+      const unarmed = earlyAccount();
+      waitingPlan(unarmed.fake, unarmed.customerId, "low");
+      waitingPlan(unarmed.fake, unarmed.customerId, "high");
+      const noWayToEnd = await syncFromStripe({ ...unarmed.fake.deps, ending: undefined }, unarmed.customerId);
+      expect(noWayToEnd).not.toHaveProperty("lowerPlanNotEnded");
+      expect(twoPlansNotes(unarmed.fake).map((note) => note.change)).toEqual([{ kind: "two-plans", tier: "high", interval: "month" }]);
+
+      const alone = earlyAccount();
+      waitingPlan(alone.fake, alone.customerId, "low");
+      expect(await syncFromStripe(alone.fake.deps, alone.customerId)).not.toHaveProperty("lowerPlanNotEnded");
     });
   });
 
