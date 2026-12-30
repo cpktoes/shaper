@@ -49,8 +49,9 @@ import type { SignUpNoticeOutcome, SignUpUser } from "./contact/sign-up-notice";
 
 /**
  * What deleting an account removed: saved boards, the settings row, (quick 261016-mkb) saved blanks, (Phase 21) the
- * stars given to Shop boards, (Phase 25) the account's own record of its tier and (Phase 26) the count of Pro files
- * made for it.
+ * stars given to Shop boards, (Phase 25) the account's own record of its tier, (Phase 26) the count of Pro files made
+ * for it and (Phase 32) the plan it chose and its answers to the email question. The last two are counted here and left
+ * out of the line this file logs and answers.
  */
 export type AccountDataDeleted = {
   boards: number;
@@ -59,6 +60,8 @@ export type AccountDataDeleted = {
   ratings: number;
   entitlements: number;
   proFileEvents: number;
+  planChoices: number;
+  emailAnswers: number;
 };
 
 export type ClerkWebhookLogLevel = "info" | "warn" | "error";

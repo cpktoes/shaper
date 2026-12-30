@@ -52,6 +52,12 @@
  * the account, when, the plan, monthly or yearly, the price in cents, the currency, the version of the words and the
  * words themselves, and Stripe's checkout once there is one). The index is read from `pg_indexes`
  * (`billing_consents_owner_idx`) because the limit on starts in an hour is read through it.
+ * And line 10 checks that the `plan_choices` table exists with its five columns, migration 0025 (Phase 32, D-11: what a
+ * shaper chose in the choose-a-plan window, one row for each account: the account, the choice, whether they were asked
+ * as an early user, the version of the words and when). And line 11 checks that the `email_answers` table exists with
+ * its seven columns and its index, migration 0025 (Phase 32, D-12: one row for each answer to the email question: its
+ * own id, the account, when, yes or no, where it was given, the version of the words and the words themselves). The
+ * index is read from `pg_indexes` (`email_answers_owner_idx`) because an account's newest answer is read through it.
  *
  * By default the retired column is expected ABSENT: from migration 0008 on, "gone" is the normal
  * state everywhere the check runs. Pass `--before-drop` for the one case where PRESENT is expected
@@ -62,7 +68,7 @@
  * Why a separate check at all: `drizzle-kit migrate` prints "migrations applied successfully" even
  * when it applied nothing, so that line proves nothing on its own. This script asks the database.
  *
- * It writes nothing. It prints exactly ten lines:
+ * It writes nothing. It prints exactly twelve lines:
  *   user_preferences: planer_max_depth_mm double precision, deck_skin_mm double precision, tip_style text, hidden_blank_makers text, rack_order text, starred_blanks text, brand_logo text, brand_logo_width integer, brand_logo_height integer, brand_layout text, brand_name text, brand_phone text, brand_address_1 text, brand_address_2 text, brand_contact text, brand_wall_logo text, brand_wall_logo_width integer, brand_wall_logo_height integer, display_name text, brand_in_shop boolean (20 of 20 columns); extra_center_thickness_mm absent (expected absent); user_preferences_display_name_key_idx present, every space ignored (expected present, every space ignored)
  *   models: locked boolean, is_public boolean, hidden_at timestamp with time zone, started_from_id uuid, started_from_name text, copy_count integer (6 of 6 columns)
  *   user_blanks: id uuid, clerk_user_id text, copy jsonb, rocker jsonb, created_at timestamp with time zone, updated_at timestamp with time zone (6 of 6 columns)
@@ -72,6 +78,8 @@
  *   account_entitlements: clerk_user_id text, grant_tier text, grant_source text, grant_ends_at timestamp with time zone, created_at timestamp with time zone, updated_at timestamp with time zone, stripe_customer_id text, stripe_subscription_id text, paid_tier text, paid_interval text, paid_status text, paid_period_end timestamp with time zone, paid_cancel_at timestamp with time zone, past_due_since timestamp with time zone, refunded_at timestamp with time zone, billing_synced_at timestamp with time zone, paid_plan_count integer, founding_launch_at timestamp with time zone, paid_amount_cents integer (19 of 19 columns), primary key present, customer index present
  *   pro_file_events: id bigint, clerk_user_id text, kind text, made_at timestamp with time zone (4 of 4 columns), index present
  *   billing_consents: id uuid, clerk_user_id text, created_at timestamp with time zone, kind text, tier text, interval text, amount_cents integer, currency text, words_version text, words text, checkout_session_id text (11 of 11 columns), index present
+ *   plan_choices: clerk_user_id text, choice text, asked_as_early_user boolean, words_version text, chosen_at timestamp with time zone (5 of 5 columns)
+ *   email_answers: id uuid, clerk_user_id text, answered_at timestamp with time zone, said_yes boolean, place text, words_version text, words text (7 of 7 columns), index present
  *   drizzle migrations recorded: <n>
  * with `missing` in place of any column it did not find, and the retired column's line-1 ending one
  * of `present (expected present)`, `absent (expected absent)`, `present (expected absent)` or
@@ -96,13 +104,17 @@
  * when the table has no `pro_file_events_user_time_idx`, and reads `pro_file_events missing (0 of 4 columns)` when the
  * table is not there at all. Line 9 (`billing_consents:`, migration 0023, Phase 29) reads `missing` in place of any of the
  * eleven columns it did not find, ends `index missing` when the table has no `billing_consents_owner_idx`, and reads
- * `billing_consents missing (0 of 11 columns)` when the table is not there at all. Exits 1 when fewer than
+ * `billing_consents missing (0 of 11 columns)` when the table is not there at all. Lines 10 and 11 (`plan_choices:` and
+ * `email_answers:`, migration 0025, Phase 32) read `missing` in place of any column they did not find, and
+ * `plan_choices missing (0 of 5 columns)` and `email_answers missing (0 of 7 columns)` when the tables are not there at
+ * all; line 11 ends `index missing` when the table has no `email_answers_owner_idx`. Exits 1 when fewer than
  * 20 of the 20 columns match their types, when fewer than 6 of the 6 `models` columns match theirs,
  * when fewer than 6 of the 6 `user_blanks` columns match theirs, when fewer than 5 of the 5
  * `model_ratings` columns match theirs, when fewer than 3 of the 3 `blanks` curve columns match theirs, when fewer than 19 of
  * the 19 `account_entitlements` columns match theirs or its primary key or its customer index is missing, when fewer than 4
  * of the 4 `pro_file_events` columns match theirs or its index is missing, when fewer than 11 of the 11 `billing_consents`
- * columns match theirs or its index is missing, when the retired column's actual state differs from the
+ * columns match theirs or its index is missing, when fewer than 5 of the 5 `plan_choices` columns match theirs, when fewer
+ * than 7 of the 7 `email_answers` columns match theirs or its index is missing, when the retired column's actual state differs from the
  * expected one, when migration 0018's index is missing, when the index still counts spaces (migration 0019 not
  * applied), or when fewer than 7 of the 7 spellings agree on line 5. Only column names, their types
  * and a count are ever printed — never the connection string, never row data. When the check itself
@@ -171,6 +183,13 @@
  *   so this one goes to production before that push too. A production that has not had migration 0023 yet takes both
  *   in one run of the migrate command: its first check then reads `(6 of 19 columns)` and `billing_consents missing
  *   (0 of 11 columns)`, and its second `(19 of 19 columns)`, `(11 of 11 columns)` and two more migrations recorded.
+ *
+ *   Phase 32 (migration 0025, the plan choice and the email answers) — ADDITIVE, so before the push: line 10 reads
+ *   `plan_choices missing (0 of 5 columns)`, line 11 `email_answers missing (0 of 7 columns)` and exit 1 first, then
+ *   `plan_choices: clerk_user_id text, … (5 of 5 columns)`, `email_answers: id uuid, … (7 of 7 columns), index present`
+ *   and exit 0 after the migration, with one more migration recorded. Deleting an account names both tables as soon as
+ *   the code that does is deployed, so this one goes to production before that push too. A production that has had
+ *   neither 0023 nor 0024 takes all three in one run of the migrate command: three more migrations recorded.
  *
  * Which env file is read is controlled by `CHECK_ENV_FILE` (default `.env.local`, resolved from the
  * current directory), mirroring `SEED_ENV_FILE` in scripts/seed-blanks.ts: when the file exists, any
@@ -327,6 +346,35 @@ const BILLING_CONSENTS_COLUMNS = [
 
 /** Phase 29, migration 0023: the index an account's own consents are read through (account, newest first). Expected present. */
 const BILLING_CONSENTS_INDEX = "billing_consents_owner_idx";
+
+/**
+ * Phase 32, migration 0025: what a shaper chose in the choose-a-plan window, every column and its type — the account
+ * (one row each), the choice, whether they were asked as an early user, the version of the words and when.
+ */
+const PLAN_CHOICES_COLUMNS = [
+  { name: "clerk_user_id", type: "text" },
+  { name: "choice", type: "text" },
+  { name: "asked_as_early_user", type: "boolean" },
+  { name: "words_version", type: "text" },
+  { name: "chosen_at", type: "timestamp with time zone" },
+] as const;
+
+/**
+ * Phase 32, migration 0025: each answer to the email question, every column and its type — the row's own id, the
+ * account, when, yes or no, where it was given, the version of the words and the words themselves.
+ */
+const EMAIL_ANSWERS_COLUMNS = [
+  { name: "id", type: "uuid" },
+  { name: "clerk_user_id", type: "text" },
+  { name: "answered_at", type: "timestamp with time zone" },
+  { name: "said_yes", type: "boolean" },
+  { name: "place", type: "text" },
+  { name: "words_version", type: "text" },
+  { name: "words", type: "text" },
+] as const;
+
+/** Phase 32, migration 0025: the index an account's own answers are read through (account, newest first). Expected present. */
+const EMAIL_ANSWERS_INDEX = "email_answers_owner_idx";
 
 /**
  * Phase 26, migration 0022: the count behind the limit of 25 Pro files an hour, every column and its type — the row's
@@ -511,6 +559,35 @@ async function main(): Promise<void> {
   `);
   const billingConsentsIndexPresent = billingConsentsIndexResult.rows.length > 0;
 
+  // Read-only: the plan choices and the email answers (Phase 32, migration 0025), every column, then the answers' index.
+  const planChoicesResult = await db.execute(sql`
+    select column_name, data_type
+    from information_schema.columns
+    where table_name = 'plan_choices'
+  `);
+  const planChoicesFound = new Map<string, string>();
+  for (const row of planChoicesResult.rows as Array<{ column_name: string; data_type: string }>) {
+    planChoicesFound.set(String(row.column_name), String(row.data_type));
+  }
+  const planChoicesPresent = PLAN_CHOICES_COLUMNS.filter(({ name, type }) => planChoicesFound.get(name) === type).length;
+  const emailAnswersResult = await db.execute(sql`
+    select column_name, data_type
+    from information_schema.columns
+    where table_name = 'email_answers'
+  `);
+  const emailAnswersFound = new Map<string, string>();
+  for (const row of emailAnswersResult.rows as Array<{ column_name: string; data_type: string }>) {
+    emailAnswersFound.set(String(row.column_name), String(row.data_type));
+  }
+  const emailAnswersPresent = EMAIL_ANSWERS_COLUMNS.filter(({ name, type }) => emailAnswersFound.get(name) === type).length;
+  const emailAnswersIndexResult = await db.execute(sql`
+    select indexname
+    from pg_indexes
+    where tablename = 'email_answers'
+      and indexname = ${EMAIL_ANSWERS_INDEX}
+  `);
+  const emailAnswersIndexPresent = emailAnswersIndexResult.rows.length > 0;
+
   // Read-only, the index's name a bound parameter, in the register of the column reads above.
   const indexResult = await db.execute(sql`
     select indexname, indexdef
@@ -593,6 +670,18 @@ async function main(): Promise<void> {
       : `billing_consents: ${BILLING_CONSENTS_COLUMNS.map(({ name }) => `${name} ${billingConsentsFound.get(name) ?? "missing"}`).join(", ")} ` +
           `(${billingConsentsPresent} of ${BILLING_CONSENTS_COLUMNS.length} columns), index ${billingConsentsIndexPresent ? "present" : "missing"}`,
   );
+  console.log(
+    planChoicesFound.size === 0
+      ? `plan_choices missing (0 of ${PLAN_CHOICES_COLUMNS.length} columns)`
+      : `plan_choices: ${PLAN_CHOICES_COLUMNS.map(({ name }) => `${name} ${planChoicesFound.get(name) ?? "missing"}`).join(", ")} ` +
+          `(${planChoicesPresent} of ${PLAN_CHOICES_COLUMNS.length} columns)`,
+  );
+  console.log(
+    emailAnswersFound.size === 0
+      ? `email_answers missing (0 of ${EMAIL_ANSWERS_COLUMNS.length} columns)`
+      : `email_answers: ${EMAIL_ANSWERS_COLUMNS.map(({ name }) => `${name} ${emailAnswersFound.get(name) ?? "missing"}`).join(", ")} ` +
+          `(${emailAnswersPresent} of ${EMAIL_ANSWERS_COLUMNS.length} columns), index ${emailAnswersIndexPresent ? "present" : "missing"}`,
+  );
   console.log(`drizzle migrations recorded: ${recorded}`);
 
   if (thinTipsFlag) {
@@ -628,6 +717,9 @@ async function main(): Promise<void> {
     !proFileEventsIndexPresent ||
     billingConsentsPresent !== BILLING_CONSENTS_COLUMNS.length ||
     !billingConsentsIndexPresent ||
+    planChoicesPresent !== PLAN_CHOICES_COLUMNS.length ||
+    emailAnswersPresent !== EMAIL_ANSWERS_COLUMNS.length ||
+    !emailAnswersIndexPresent ||
     retiredPresent !== expectPresent ||
     !indexIgnoresSpaces ||
     spellingsAgreeing !== DISPLAY_NAME_SPELLINGS.length

@@ -50,6 +50,9 @@ const PINNED_ENTITLEMENTS_SQL =
   'delete from "account_entitlements" where "account_entitlements"."clerk_user_id" = $1 returning "clerk_user_id"';
 // Phase 26: the count of Pro files made for the shaper goes too.
 const PINNED_PRO_FILE_EVENTS_SQL = 'delete from "pro_file_events" where "pro_file_events"."clerk_user_id" = $1 returning "id"';
+// Phase 32: the plan the shaper chose and every answer to the email question go too.
+const PINNED_PLAN_CHOICES_SQL = 'delete from "plan_choices" where "plan_choices"."clerk_user_id" = $1 returning "clerk_user_id"';
+const PINNED_EMAIL_ANSWERS_SQL = 'delete from "email_answers" where "email_answers"."clerk_user_id" = $1 returning "id"';
 
 let signingKey: Buffer;
 let signingSecret: string;
@@ -147,9 +150,9 @@ function signedRequest(body: string, key: Buffer = signingKey): Request {
 }
 
 describe("POST /api/webhooks/clerk (the real route)", () => {
-  it("R1. a correctly signed user.deleted reaches the database through six owner-scoped deletes (Phase 21: the ratings too; Phase 25: the account record too; Phase 26: the file counts too)", async () => {
+  it("R1. a correctly signed user.deleted reaches the database through eight owner-scoped deletes (Phase 21: the ratings too; Phase 25: the account record too; Phase 26: the file counts too; Phase 32: the plan choice and the email answers too)", async () => {
     // One result array per statement, in the batch's order: boards, settings, saved blanks, ratings, the account record,
-    // the file counts (what the driver returns).
+    // the file counts, the plan choice, the email answers (what the driver returns).
     batchSpy.mockResolvedValue([
       [{ id: "a" }],
       [{ clerkUserId: ROUTE_USER_ID }],
@@ -157,6 +160,8 @@ describe("POST /api/webhooks/clerk (the real route)", () => {
       [{ modelId: "m1" }],
       [{ clerkUserId: ROUTE_USER_ID }],
       [{ id: 1 }, { id: 2 }, { id: 3 }],
+      [{ clerkUserId: ROUTE_USER_ID }],
+      [{ id: "d" }, { id: "e" }],
     ]);
     const response = await POST(signedRequest(userDeletedBody(ROUTE_USER_ID)));
 
@@ -166,13 +171,15 @@ describe("POST /api/webhooks/clerk (the real route)", () => {
     expect(accountRecord.read.mock.calls).toEqual([[ROUTE_USER_ID]]);
     expect(batchSpy).toHaveBeenCalledTimes(1);
     const statements = batchSpy.mock.calls[0][0] as { toSQL: () => { sql: string; params: unknown[] } }[];
-    expect(statements).toHaveLength(6);
+    expect(statements).toHaveLength(8);
     expect(statements[0].toSQL()).toEqual({ sql: PINNED_MODELS_SQL, params: [ROUTE_USER_ID] });
     expect(statements[1].toSQL()).toEqual({ sql: PINNED_PREFS_SQL, params: [ROUTE_USER_ID] });
     expect(statements[2].toSQL()).toEqual({ sql: PINNED_SAVED_BLANKS_SQL, params: [ROUTE_USER_ID] });
     expect(statements[3].toSQL()).toEqual({ sql: PINNED_RATINGS_SQL, params: [ROUTE_USER_ID] });
     expect(statements[4].toSQL()).toEqual({ sql: PINNED_ENTITLEMENTS_SQL, params: [ROUTE_USER_ID] });
     expect(statements[5].toSQL()).toEqual({ sql: PINNED_PRO_FILE_EVENTS_SQL, params: [ROUTE_USER_ID] });
+    expect(statements[6].toSQL()).toEqual({ sql: PINNED_PLAN_CHOICES_SQL, params: [ROUTE_USER_ID] });
+    expect(statements[7].toSQL()).toEqual({ sql: PINNED_EMAIL_ANSWERS_SQL, params: [ROUTE_USER_ID] });
   });
 
   it("R2. a correctly signed session.created is ignored; batch is never called", async () => {
@@ -267,7 +274,7 @@ describe("POST /api/webhooks/clerk (the real route)", () => {
 
   it("R15. a record with no Stripe customer (a plan given by hand) has nothing to end: the delete runs, with no Stripe key needed (plan 29-07)", async () => {
     accountRecord.read = vi.fn(async () => ({ stripeCustomerId: null }));
-    batchSpy.mockResolvedValue([[], [], [], [], [{ clerkUserId: ROUTE_USER_ID }], []]);
+    batchSpy.mockResolvedValue([[], [], [], [], [{ clerkUserId: ROUTE_USER_ID }], [], [], []]);
     const response = await POST(signedRequest(userDeletedBody(ROUTE_USER_ID)));
 
     expect(response.status).toBe(200);

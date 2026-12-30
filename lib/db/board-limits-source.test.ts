@@ -831,7 +831,7 @@ describe("nothing that reacts to a plan changing can write a board (D-12)", () =
       },
       deleteAccountData: async (id) => {
         deleted.push(id);
-        return { boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0 };
+        return { boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0, planChoices: 0, emailAnswers: 0 };
       },
       notifySignUp: async () => "sent",
       log: () => {},

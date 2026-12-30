@@ -113,6 +113,22 @@
  * page already says records kept for legal reasons stay. So this is the one table with a `clerk_user_id` column that
  * `lib/db/account-deletion.ts` leaves alone, by a named exception in its test. Its index serves the count of an
  * account's rows in the last hour (ten an hour at most). Written only through `lib/db/billing-writes.ts`.
+ *
+ * `planChoices` (Phase 32, migration 0025, D-11) keeps what a shaper chose in the choose-a-plan window, at their first
+ * signed-in visit after plans started: one row per account, keyed by `clerk_user_id` as the primary key, so nobody is
+ * asked twice. It holds the choice as a short word, whether they were asked as an early user, which version of the
+ * window's words they were shown, and when. The row is written once and never changed. IT DECIDES NOTHING: no rule
+ * about what an account may open reads it, and an early user who never chooses has the same free month. The allowed
+ * choices live in `lib/db/plan-choice-writes.ts`, never in a CHECK, and that file holds its only reads and writes. The
+ * row is deleted with its account (`lib/db/account-deletion.ts`).
+ *
+ * `emailAnswers` (Phase 32, migration 0025, D-12) keeps each answer to "may we email you news and offers?": one row per
+ * answer that changed something, so the newest row is what holds now and the older ones show every change of mind. A
+ * row holds the account, when, yes or no, where it was given (the choose-a-plan window or App Default Settings), the
+ * version of the words and the exact words shown, so a yes can be proved later. No row is ever changed. It has nothing
+ * to do with what an account may open either. The two places live in `lib/db/plan-choice-writes.ts`, never in a CHECK,
+ * with its only reads and writes. Its index serves the newest answer of an account. Unlike `billingConsents`, these
+ * rows are NOT kept once the account is gone: they are deleted with it (`lib/db/account-deletion.ts`).
  */
 
 import type { BlankCurves, BlankRecord, BlankRockerOption, BlankStation } from "@/lib/geometry/blank";
@@ -406,3 +422,35 @@ export const proFileEvents = pgTable(
 );
 
 export type ProFileEventRow = typeof proFileEvents.$inferSelect;
+
+export const planChoices = pgTable("plan_choices", {
+  clerkUserId: text("clerk_user_id").primaryKey(),
+  // `fair`, `good` or `epic`: the allow-list is PLAN_CHOICES in lib/db/plan-choice-writes.ts, never a CHECK.
+  choice: text("choice").notNull(),
+  // Whether the window asked them as an early user, free month and all, or as everyone else.
+  askedAsEarlyUser: boolean("asked_as_early_user").notNull(),
+  // Which wording of the window was shown.
+  wordsVersion: text("words_version").notNull(),
+  chosenAt: timestamp("chosen_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type PlanChoiceRow = typeof planChoices.$inferSelect;
+
+export const emailAnswers = pgTable(
+  "email_answers",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clerkUserId: text("clerk_user_id").notNull(),
+    answeredAt: timestamp("answered_at", { withTimezone: true }).defaultNow().notNull(),
+    // True for "yes, email me", false for no.
+    saidYes: boolean("said_yes").notNull(),
+    // Where the answer was given: EMAIL_ANSWER_PLACES in lib/db/plan-choice-writes.ts, never a CHECK.
+    place: text("place").notNull(),
+    // Which wording was shown, and the exact words themselves, so a later change of wording never rewrites the record.
+    wordsVersion: text("words_version").notNull(),
+    words: text("words").notNull(),
+  },
+  (table) => [index("email_answers_owner_idx").on(table.clerkUserId, table.answeredAt.desc())],
+);
+
+export type EmailAnswerRow = typeof emailAnswers.$inferSelect;

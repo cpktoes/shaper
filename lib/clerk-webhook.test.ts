@@ -53,7 +53,7 @@ function makeDeps(overrides: Partial<ClerkWebhookDeps> = {}): {
   const given = {
     // Phase 29 (plan 29-07): ending the account's plan at Stripe, which runs before the delete. Here it has nothing to end.
     endPlan: vi.fn(async (): Promise<void> => {}),
-    deleteAccountData: vi.fn(async (): Promise<AccountDataDeleted> => ({ boards: 2, settings: 1, savedBlanks: 3, ratings: 4, entitlements: 1, proFileEvents: 5 })),
+    deleteAccountData: vi.fn(async (): Promise<AccountDataDeleted> => ({ boards: 2, settings: 1, savedBlanks: 3, ratings: 4, entitlements: 1, proFileEvents: 5, planChoices: 0, emailAnswers: 0 })),
     ...overrides,
   };
   const endPlan = vi.fn(async (id: string) => {
@@ -149,7 +149,7 @@ describe("handleClerkWebhook", () => {
   });
 
   it("4. a repeat delivery resolving zero counts is still 200 and idempotent", async () => {
-    const { deps } = makeDeps({ deleteAccountData: vi.fn(async () => ({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0 })) });
+    const { deps } = makeDeps({ deleteAccountData: vi.fn(async () => ({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0, planChoices: 0, emailAnswers: 0 })) });
     const response = await handleClerkWebhook(fakeRequest(), deps);
 
     expect(response.status).toBe(200);
@@ -361,8 +361,8 @@ describe("user.deleted ends the account's paid plan before anything is deleted (
     const { deps, order } = makeDeps({
       deleteAccountData: vi
         .fn<() => Promise<AccountDataDeleted>>()
-        .mockResolvedValueOnce({ boards: 2, settings: 1, savedBlanks: 0, ratings: 0, entitlements: 1, proFileEvents: 0 })
-        .mockResolvedValue({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0 }),
+        .mockResolvedValueOnce({ boards: 2, settings: 1, savedBlanks: 0, ratings: 0, entitlements: 1, proFileEvents: 0, planChoices: 0, emailAnswers: 0 })
+        .mockResolvedValue({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0, planChoices: 0, emailAnswers: 0 }),
     });
     expect((await handleClerkWebhook(fakeRequest(), deps)).status).toBe(200);
     const again = await handleClerkWebhook(fakeRequest(), deps);

@@ -21,6 +21,9 @@ import * as schema from "./schema";
  * Phase 30 (plan 30-03) adds no table and no statement. Its case (behavior 15) says what the existing delete means for
  * an early user: the launch moment and the price a plan really charges both live on the account's own record, so they
  * go with it, whole, and the proof of consent to the half price stays.
+ *
+ * Phase 32 (plan 32-04, D-12) adds two tables and both go with the account: the plan chosen at the first visit after
+ * plans started, and every answer to the email question. Neither is proof of a payment, so neither is kept (behavior 17).
  */
 
 /**
@@ -41,7 +44,7 @@ const KEPT_AFTER_DELETION: Readonly<Record<string, string>> = {
 const testDb = drizzle(neon("postgresql://nobody:nothing@localhost/none"), { schema });
 
 describe("accountDeletionStatements", () => {
-  it("9. renders exactly the six pinned SQL strings, in order, each parameterised on the id", () => {
+  it("9. renders exactly the eight pinned SQL strings, in order, each parameterised on the id", () => {
     const [modelsDelete, prefsDelete, blanksDelete] = accountDeletionStatements(testDb, "user_test");
 
     expect(modelsDelete.toSQL()).toEqual({
@@ -75,7 +78,17 @@ describe("accountDeletionStatements", () => {
       sql: 'delete from "pro_file_events" where "pro_file_events"."clerk_user_id" = $1 returning "id"',
       params: ["user_test"],
     });
-    expect(accountDeletionStatements(testDb, "user_test")).toHaveLength(6);
+    // Phase 32: the plan they chose and every answer to the email question go with the account.
+    const [planChoiceDelete, emailAnswersDelete] = accountDeletionStatements(testDb, "user_test").slice(6);
+    expect(planChoiceDelete.toSQL()).toEqual({
+      sql: 'delete from "plan_choices" where "plan_choices"."clerk_user_id" = $1 returning "clerk_user_id"',
+      params: ["user_test"],
+    });
+    expect(emailAnswersDelete.toSQL()).toEqual({
+      sql: 'delete from "email_answers" where "email_answers"."clerk_user_id" = $1 returning "id"',
+      params: ["user_test"],
+    });
+    expect(accountDeletionStatements(testDb, "user_test")).toHaveLength(8);
   });
 
   it("10. covers every schema table with a clerk_user_id column but the one kept by law, and no other — the blanks catalogue is never a target", () => {
@@ -91,8 +104,10 @@ describe("accountDeletionStatements", () => {
     expect(tablesWithOwner, "add the new owner-scoped table to accountDeletionStatements in lib/db/account-deletion.ts").toEqual([
       "account_entitlements",
       "billing_consents",
+      "email_answers",
       "model_ratings",
       "models",
+      "plan_choices",
       "pro_file_events",
       "user_blanks",
       "user_preferences",
@@ -120,27 +135,27 @@ describe("accountDeletionStatements", () => {
 });
 
 describe("deleteAccountData", () => {
-  it("11. resolves { boards, settings, savedBlanks, ratings, entitlements, proFileEvents } from the six returned row arrays (one per statement, the file counts last), batch called once with six statements", async () => {
+  it("11. resolves { boards, settings, savedBlanks, ratings, entitlements, proFileEvents, planChoices, emailAnswers } from the eight returned row arrays (one per statement, the email answers last), batch called once with eight statements", async () => {
     const batchSpy = vi
       .spyOn(testDb, "batch")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .mockResolvedValue([[{ id: "a" }, { id: "b" }], [{ clerkUserId: "user_test" }], [{ id: "c" }, { id: "d" }, { id: "e" }], [{ modelId: "m1" }], [{ clerkUserId: "user_test" }], [{ id: 7 }, { id: 8 }]] as any);
+      .mockResolvedValue([[{ id: "a" }, { id: "b" }], [{ clerkUserId: "user_test" }], [{ id: "c" }, { id: "d" }, { id: "e" }], [{ modelId: "m1" }], [{ clerkUserId: "user_test" }], [{ id: 7 }, { id: 8 }], [{ clerkUserId: "user_test" }], [{ id: "f" }, { id: "g" }, { id: "h" }]] as any);
 
     const result = await deleteAccountData(testDb, "user_test");
 
-    expect(result).toEqual({ boards: 2, settings: 1, savedBlanks: 3, ratings: 1, entitlements: 1, proFileEvents: 2 });
+    expect(result).toEqual({ boards: 2, settings: 1, savedBlanks: 3, ratings: 1, entitlements: 1, proFileEvents: 2, planChoices: 1, emailAnswers: 3 });
     expect(batchSpy).toHaveBeenCalledTimes(1);
-    expect(batchSpy.mock.calls[0][0]).toHaveLength(6);
+    expect(batchSpy.mock.calls[0][0]).toHaveLength(8);
     batchSpy.mockRestore();
   });
 
-  it("12. an empty repeat delivery resolves { boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0 }", async () => {
+  it("12. an empty repeat delivery resolves { boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0, planChoices: 0, emailAnswers: 0 }", async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const batchSpy = vi.spyOn(testDb, "batch").mockResolvedValue([[], [], [], [], [], []] as any);
+    const batchSpy = vi.spyOn(testDb, "batch").mockResolvedValue([[], [], [], [], [], [], [], []] as any);
 
     const result = await deleteAccountData(testDb, "user_test");
 
-    expect(result).toEqual({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0 });
+    expect(result).toEqual({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0, planChoices: 0, emailAnswers: 0 });
     batchSpy.mockRestore();
   });
 
@@ -152,7 +167,7 @@ describe("deleteAccountData", () => {
     batchSpy.mockRestore();
   });
 
-  it("14. run twice on the same id (Delete my account, then Clerk's later user.deleted message), the second run finds nothing in any of the six tables and neither throws", async () => {
+  it("14. run twice on the same id (Delete my account, then Clerk's later user.deleted message), the second run finds nothing in any of the eight tables and neither throws", async () => {
     // Quick 261006-g4u (2026-10-06, D-03): the Your data page deletes the boards and settings
     // itself before closing the account in Clerk, so Clerk's own user.deleted message arrives to
     // an account already emptied — and a shaper pressing Delete again after a Clerk failure runs
@@ -160,15 +175,15 @@ describe("deleteAccountData", () => {
     const batchSpy = vi
       .spyOn(testDb, "batch")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .mockResolvedValueOnce([[{ id: "a" }, { id: "b" }], [{ clerkUserId: "user_test" }], [{ id: "c" }], [{ modelId: "m1" }], [{ clerkUserId: "user_test" }], [{ id: 7 }]] as any)
+      .mockResolvedValueOnce([[{ id: "a" }, { id: "b" }], [{ clerkUserId: "user_test" }], [{ id: "c" }], [{ modelId: "m1" }], [{ clerkUserId: "user_test" }], [{ id: 7 }], [{ clerkUserId: "user_test" }], [{ id: "f" }]] as any)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .mockResolvedValueOnce([[], [], [], [], [], []] as any);
+      .mockResolvedValueOnce([[], [], [], [], [], [], [], []] as any);
 
     const first = await deleteAccountData(testDb, "user_test");
     const second = await deleteAccountData(testDb, "user_test");
 
-    expect(first).toEqual({ boards: 2, settings: 1, savedBlanks: 1, ratings: 1, entitlements: 1, proFileEvents: 1 });
-    expect(second).toEqual({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0 });
+    expect(first).toEqual({ boards: 2, settings: 1, savedBlanks: 1, ratings: 1, entitlements: 1, proFileEvents: 1, planChoices: 1, emailAnswers: 1 });
+    expect(second).toEqual({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0, planChoices: 0, emailAnswers: 0 });
     expect(batchSpy).toHaveBeenCalledTimes(2);
     batchSpy.mockRestore();
   });
@@ -204,11 +219,25 @@ describe("an early user's account that is deleted (Phase 30)", () => {
     const batchSpy = vi
       .spyOn(testDb, "batch")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .mockResolvedValueOnce([[], [], [], [], [{ clerkUserId: "user_test" }], []] as any)
+      .mockResolvedValueOnce([[], [], [], [], [{ clerkUserId: "user_test" }], [], [], []] as any)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .mockResolvedValueOnce([[], [], [], [], [], []] as any);
+      .mockResolvedValueOnce([[], [], [], [], [], [], [], []] as any);
     expect((await deleteAccountData(testDb, "user_test")).entitlements).toBe(1);
     expect((await deleteAccountData(testDb, "user_test")).entitlements).toBe(0);
     batchSpy.mockRestore();
+  });
+});
+
+describe("the plan choice and the email answers of an account that is deleted (Phase 32)", () => {
+  it("17. both go by the account's own id, in the one batch with the rest: every email answer, not only the newest", () => {
+    const statements = accountDeletionStatements(testDb, "user_test").map((statement) => statement.toSQL());
+    for (const table of ["plan_choices", "email_answers"]) {
+      const found = statements.filter((statement) => statement.sql.includes(`"${table}"`));
+      expect(found, table).toHaveLength(1);
+      // The account's id is the only condition, so no row of theirs is left whatever it says or when it was written.
+      expect(found[0].sql).toMatch(new RegExp(`^delete from "${table}" where "${table}"\\."clerk_user_id" = \\$1 returning "\\w+"$`));
+      expect(found[0].params).toEqual(["user_test"]);
+      expect(KEPT_AFTER_DELETION).not.toHaveProperty(table);
+    }
   });
 });

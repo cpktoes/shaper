@@ -62,7 +62,7 @@ vi.mock("@/lib/db/account-deletion", () => ({
     if (world.dataDeleteFails) throw new Error(`Failed query: delete from "models"\nparams: ["${id}"]`);
     world.dataDeleted.push(id);
     const had = world.billing.store.rows.delete(id);
-    return { boards: 2, settings: 1, savedBlanks: 0, ratings: 0, entitlements: had ? 1 : 0, proFileEvents: 0 };
+    return { boards: 2, settings: 1, savedBlanks: 0, ratings: 0, entitlements: had ? 1 : 0, proFileEvents: 0, planChoices: 0, emailAnswers: 0 };
   },
 }));
 // The account's own record, read from the pretend one.
