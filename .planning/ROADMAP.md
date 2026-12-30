@@ -640,7 +640,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 **Wave 4** *(blocked on Wave 3)*
 
-- [ ] 31-07-PLAN.md — The note on the site until launch day, the go-live page, the founder's walk sheet and the phase's gate
+- [x] 31-07-PLAN.md — The note on the site until launch day, the go-live page, the founder's walk sheet and the phase's gate
 **UI hint**: yes
 
 ### Phase 32: Test Money Run-Through and Go-Live
