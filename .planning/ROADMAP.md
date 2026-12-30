@@ -556,7 +556,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 *Shortened by the founder on 2026-12-27: 1 free month, not 3; the Founder mark and the 30 days to come back wait until just after launch (AFTER-06, AFTER-07). Settled 2026-12-29 by the founder: the free month starts on launch day for everyone, and either plan can be started at half price until the same day, 60 days after launch; after that, full price.*
 
-**Plans**: 15 plans, in 11 waves (planned 2026-12-29, 30-10 added the same evening, revised the same day after the plan check; 30-11 to 30-15 added 2026-12-30 for two rulings the founder made after seeing the windows: a plan bought in the free month is first charged the day the free month ends, with the EPIC plan open right away, D-24, which overturns D-11; and the seller's name and address come out of the payment windows, D-25, which overturns D-19; no migration for either; no UI-SPEC, as in 27, 28 and 29; never more than two plans at once, and one at a time from wave 6 on; it stops twice, at the end, for the founder's test-money sitting, now in two short parts three and a half hours apart so he sees the first payments arrive; the window's terms line and the new words beside the box, D-17 and D-18, are built here for every buyer; his own account is never charged, D-21; everyone signed up before launch gets the same deal, so the plans from the old Pro tag end at the launch moment, D-22)
+**Plans**: 15 plans, in 11 waves (planned 2026-12-29, 30-10 added the same evening, revised the same day after the plan check; 30-11 to 30-15 added 2026-12-30 for two rulings the founder made after seeing the windows: a plan bought in the free month is first charged the day the free month ends, with the EPIC plan open right away, D-24, which overturns D-11; and the seller's name and address come out of the payment windows, D-25, which overturns D-19; no migration for either; no UI-SPEC, as in 27, 28 and 29; never more than two plans at once, and one at a time from wave 6 on; it stops twice, at the end, for the founder's test-money sitting, now in two short parts four and a half hours apart so he sees the first payments arrive (30-09 and 30-12 to 30-15 revised 2026-12-30 after the plan check: the GOOD plan is kept until the EPIC purchase is finished, and the agent runs everything in the sittings but the sign-ups, the cards and Stripe's own pages); the window's terms line and the new words beside the box, D-17 and D-18, are built here for every buyer; his own account is never charged, D-21; everyone signed up before launch gets the same deal, so the plans from the old Pro tag end at the launch moment, D-22)
 
 **Wave 1**
 
@@ -588,7 +588,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
-- [ ] 30-12-PLAN.md — A change of mind before the first payment at every door: from GOOD to EPIC right away, cancelling, a deleted account; what the founder is told; the two tools for his sitting
+- [ ] 30-12-PLAN.md — A change of mind before the first payment at every door: from GOOD to EPIC right away with the GOOD plan kept until the EPIC purchase is finished, cancelling, a deleted account; what the founder is told; the two tools for his sitting
 
 **Wave 8** *(blocked on Wave 7 completion)*
 
@@ -600,11 +600,11 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 **Wave 10** *(blocked on Wave 9 completion, the code review, the security check and the built-site run after the last fix)*
 
-- [ ] 30-09-PLAN.md — The founder's first sitting: the GOOD and EPIC plans bought in the free month with test money, nothing charged, and what Stripe holds for them read back
+- [ ] 30-09-PLAN.md — The founder's first sitting: the GOOD and EPIC plans bought in the free month with test money, nothing charged, one with a card that will fail, and what Stripe holds for them read back
 
-**Wave 11** *(blocked on Wave 10 completion and three and a half hours)*
+**Wave 11** *(blocked on Wave 10 completion and four and a half hours)*
 
-- [ ] 30-15-PLAN.md — The founder's second sitting: the first payments arrive, then a move up at half price and one after the 60 days
+- [ ] 30-15-PLAN.md — The founder's second sitting, under ten minutes: the first payments arrive and one fails as meant, then a move up at half price and one after the 60 days
 
 **UI hint**: yes
 
