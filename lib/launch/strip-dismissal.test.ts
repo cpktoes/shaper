@@ -7,7 +7,15 @@ import {
   RACK_FULL_STRIP_DISMISSAL_KEY,
 } from "../models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../models/toolbar-tip";
-import { LAUNCH_NOTE_CLOSED_KEY, closeLaunchNote, launchNoteClosed, type MarkedNotice } from "./strip-dismissal";
+import {
+  LAUNCH_NOTE_CLOSED_KEY,
+  TERMS_NOTICE_CLOSED_KEY,
+  closeLaunchNote,
+  closeTermsNotice,
+  launchNoteClosed,
+  termsNoticeClosed,
+  type MarkedNotice,
+} from "./strip-dismissal";
 
 const DAY: MarkedNotice = { kind: "dated", day: "2027-01-12" };
 const MOVED: MarkedNotice = { kind: "dated", day: "2027-01-19" };
@@ -43,6 +51,7 @@ describe("the launch note's put-away mark (D-12)", () => {
       EARLY_USER_STRIP_DISMISSAL_KEY,
       TOOLBAR_TIP_DISMISSAL_KEY,
       INSTALL_NOTE_DISMISSAL_KEY,
+      TERMS_NOTICE_CLOSED_KEY,
     ]).not.toContain(LAUNCH_NOTE_CLOSED_KEY);
   });
 
@@ -114,5 +123,56 @@ describe("the launch note's put-away mark (D-12)", () => {
     });
     expect(launchNoteClosed(DAY)).toBe(false);
     expect(() => closeLaunchNote(DAY)).not.toThrow();
+  });
+});
+
+describe("the notice of the new terms, put away for the visit (Phase 32, D-10)", () => {
+  const APPLIES = "2027-01-17";
+  afterEach(() => {
+    for (const name of ["localStorage", "sessionStorage"]) Reflect.deleteProperty(globalThis, name);
+  });
+
+  it("has a key of its own, which no other strip or note uses", () => {
+    expect(TERMS_NOTICE_CLOSED_KEY).toBe("shaper-terms-notice-closed");
+    expect([
+      BANNER_DISMISSAL_KEY,
+      RACK_FULL_STRIP_DISMISSAL_KEY,
+      CARD_FAILED_STRIP_DISMISSAL_KEY,
+      EARLY_USER_STRIP_DISMISSAL_KEY,
+      TOOLBAR_TIP_DISMISSAL_KEY,
+      INSTALL_NOTE_DISMISSAL_KEY,
+    ]).not.toContain(TERMS_NOTICE_CLOSED_KEY);
+  });
+
+  it("is away for the visit and back at the next one: the mark is in the visit's storage and never in the lasting one", () => {
+    const lasting = fakeStorage();
+    give("localStorage", lasting);
+    give("sessionStorage", fakeStorage());
+    expect(termsNoticeClosed(APPLIES)).toBe(false);
+    closeTermsNotice(APPLIES);
+    expect(termsNoticeClosed(APPLIES)).toBe(true);
+    expect(lasting.getItem(TERMS_NOTICE_CLOSED_KEY)).toBeNull();
+    give("sessionStorage", fakeStorage());
+    expect(termsNoticeClosed(APPLIES)).toBe(false);
+  });
+
+  it("a new-terms day that moves brings it back in the same visit, and the launch note's own mark does nothing to it", () => {
+    give("localStorage", fakeStorage());
+    give("sessionStorage", fakeStorage());
+    closeLaunchNote(DAY);
+    expect(termsNoticeClosed(APPLIES)).toBe(false);
+    closeTermsNotice(APPLIES);
+    expect(termsNoticeClosed("2027-01-18")).toBe(false);
+  });
+
+  it("with storage missing or blocked it is not put away, and no error reaches the page", () => {
+    const blocked = () => {
+      throw new Error("SecurityError");
+    };
+    for (const storage of [undefined, { getItem: blocked, setItem: blocked, removeItem: blocked }]) {
+      give("sessionStorage", storage);
+      expect(() => closeTermsNotice(APPLIES)).not.toThrow();
+      expect(termsNoticeClosed(APPLIES)).toBe(false);
+    }
   });
 });

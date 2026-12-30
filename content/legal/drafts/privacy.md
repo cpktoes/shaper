@@ -27,6 +27,8 @@ Christopher Kontoes, operator of Shaper Assistant. Contact: chris@shaperassistan
 
 **Your plan.** On your account we keep Stripe's numbers for you and your plan, which plan it is, whether it's monthly or yearly, whether it's paid up, when the paid time ends, when a cancelled plan stops, when a payment first failed, when a refund was made, how many plans Stripe holds for you and when we last checked. We also keep any plan we've given you for nothing, when it ends, and whether you're an early user. We don't keep your card number or any part of it. When you start a plan, move up, cancel, are refunded or dispute a payment, we're sent a short email with your name, your email address, the plan, and Stripe's number for you. Resend carries that email to us.
 
+**What you told us.** After paid plans start, we ask which plan you want, and whether we may email you news and offers. We keep the plan you chose and the day. We keep your answer about email, the day you gave it, where in the app you gave it and the words you were shown. If you change that answer, we keep both. All of it is deleted with your account.
+
 **What you agreed to.** Before you go to Stripe's page, you tick a box and press Continue to Payment. We then save the words you agreed to, the plan and its price, the day and time, your account's sign-in number, and Stripe's number for the checkout if there is one. We save this even if you don't go on to pay. It holds no name, email address or card details. It is our proof of what was agreed, so we keep it after your account is deleted: for at least three years, or for a year after the plan ends if that's longer.
 
 **Cookies.** We use cookies that keep you logged in and remember your settings. We don't use advertising cookies.
@@ -39,7 +41,7 @@ Christopher Kontoes, operator of Shaper Assistant. Contact: chris@shaperassistan
 - To run your paid plan, and to keep proof of what was agreed.
 - To fix problems and improve the Service.
 - To email you about your account, important changes, or things you ask us about.
-- To send you news and offers now and then. Every one has an unsubscribe link, and we ask you first where the law requires it.
+- To send you news and offers now and then, but only if you said yes when we asked. Every one has an unsubscribe link, and you can change your answer any time in App Default Settings or by emailing support@shaperassistant.com.
 
 We don't sell your information, and we don't share it with advertisers.
 
@@ -50,7 +52,7 @@ We rely on a few services to run Shaper Assistant. Each one sees only what it ne
 | Service | What it does | What it sees |
 |---|---|---|
 | Clerk | Login and accounts | Email, name, login activity |
-| Neon | Database | Your designs, your brand, account ID, the record of files made for you, your plan, and what you agreed to when you bought it |
+| Neon | Database | Your designs, your brand, account ID, the record of files made for you, your plan and what you agreed to when you bought it, and what you told us |
 | Vercel | Hosting | Technical visit data (IP address, browser) |
 | Stripe, with its Link service | Takes payments for paid plans, works out tax, sends receipts and payment emails | Your name, email, billing address and card details, which you give it, and your account's sign-in number, the plan you chose and the number of your agreement, which we send |
 | Zoho | Runs our email inbox | Your email address, anything you email us, and the short notes we're sent about new accounts and plans |
@@ -67,7 +69,7 @@ Your account and designs stay until you delete them or close your account. When 
 - **See or correct your information:** from your account settings, or email us.
 - **Export your designs:** from the Service, where export is available, or email us. You can put a downloaded file back onto your account with Import my designs.
 - **Delete your account:** from your account settings, or email us, and we'll confirm when it's done.
-- **Email:** unsubscribe from news and offers with the link in any of them. Account and legal notices are sent as long as you have an account.
+- **Email:** unsubscribe from news and offers with the link in any of them, or change your answer in App Default Settings. Account and legal notices are sent as long as you have an account.
 
 **California residents.** You have the right to know what personal information we collect and how we use it (this policy), to request a copy, to request deletion, and not to be discriminated against for exercising those rights. We don't sell or share personal information for advertising. To make a request, email support@shaperassistant.com. We don't currently respond to browser "Do Not Track" signals, because there's no agreed standard for them.
 

@@ -5,9 +5,11 @@ import { NOT_FOUND_COPY } from "../../lib/error-pages/copy";
 import { FAQ_ROUTE } from "../../lib/faq/faq-links";
 import { LAUNCH_COPY } from "../../lib/launch/launch-copy";
 import { LAUNCH_DAY_COOKIE, launchNoticeAt } from "../../lib/launch/launch-day";
+import { TERMS_NOTICE_COOKIE, termsNoticeAt, termsNoticeChoice } from "../../lib/launch/terms-notice";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../../lib/models/toolbar-tip";
 import { PRICING_ROUTE } from "../../lib/pricing/pricing-route";
 import { LAUNCH_DAY_AHEAD } from "../helpers/launch-day";
+import { TERMS_DAYS_AHEAD } from "../helpers/terms";
 
 /**
  * Production-build proof (Phase 31, plan 31-07; T-31-60, T-31-61) that runs against a real `next build` and `next start`:
@@ -16,6 +18,9 @@ import { LAUNCH_DAY_AHEAD } from "../helpers/launch-day";
  * The built-site suite runs with no launch day. So the pricing page and the FAQ are "not found" and there is no strip, and
  * all of that holds when the browser sends the cookie the everyday suite plays a launch day with: a production build
  * never opens it.
+ *
+ * The notice of the new terms (Phase 32, plan 32-03; T-32-22) has a cookie of its own for the everyday suite, and the same
+ * holds for it: sent to the built site, it shows no line.
  *
  * `next start` also loads this machine's own Development settings (see `playwright.prod.config.ts`). A launch day set
  * there makes the first two checks fail. That means "take it out of Development", never "weaken the check".
@@ -85,6 +90,26 @@ test.describe("the launch day on the built site (production build)", () => {
     await page.context().addCookies([{ name: LAUNCH_DAY_COOKIE, value: LAUNCH_DAY_AHEAD, url: baseURL }]);
     await expectNoLaunch(page);
     expect((await page.context().cookies(baseURL)).find(({ name }) => name === LAUNCH_DAY_COOKIE)?.value, "the cookie was sent").toBe(LAUNCH_DAY_AHEAD);
+  });
+
+  test("pld5. a visitor who sends the cookie the everyday suite plays the notice of the new terms with sees no line", async ({ page }) => {
+    const baseURL = test.info().project.use.baseURL;
+    if (!baseURL) throw new Error("the Playwright project has no baseURL");
+    const { noticeDay, newTermsDay } = TERMS_DAYS_AHEAD;
+    const value = `${noticeDay}_${newTermsDay}`;
+    // The two days are ones the rule would show, or sending them would prove nothing.
+    const said = termsNoticeAt(termsNoticeChoice(value), noticeDay);
+    expect(said).not.toBeNull();
+    await page.context().addCookies([{ name: TERMS_NOTICE_COOKIE, value, url: baseURL }]);
+    for (const [route, under] of [[HOME, "[data-setup-content]"], [DESIGN, "[data-viewer-panel]"]] as const) {
+      const html = await (await page.goto(route))!.text();
+      await expect(page.locator(under).first(), route).toBeVisible(SERVER);
+      // Long enough for a page that is awake to draw one.
+      await page.waitForTimeout(1_000);
+      await expect(page.locator("[data-terms-notice]"), route).toHaveCount(0);
+      for (const day of [newTermsDay, said!.newTermsDay]) expect(html, `${route}: the day a visitor sent is nowhere in what the server answered`).not.toContain(day);
+    }
+    expect((await page.context().cookies(baseURL)).find(({ name }) => name === TERMS_NOTICE_COOKIE)?.value, "the cookie was sent").toBe(value);
   });
 
   test("pld3. no file a browser can download names the setting", ({}, testInfo) => {
