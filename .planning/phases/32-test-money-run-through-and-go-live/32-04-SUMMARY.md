@@ -2,7 +2,7 @@
 phase: 32-test-money-run-through-and-go-live
 plan: 04
 subsystem: database
-status: incomplete
+status: complete
 tags: [plan-choice, email-answer, drizzle, migration, account-deletion, vitest]
 
 requires:
@@ -160,7 +160,14 @@ All in `lib/db/plan-choice-writes.ts`; each takes the database first.
 
 None.
 
-## Self-Check: NOT PASSED YET
+## Applied to the practice copy (the orchestrator, 2026-12-30)
+
+- Before: 25 migrations recorded, both tables missing. `npm run db:migrate` twice, no error. After: `(5 of 5 columns)`, `(7 of 7 columns), index present`, 26 recorded, exit 0.
+- The real queries, under an invented account: a choice is written once (true, then false, and the first stands); an email answer reads true, false, true for yes, yes, no. The rows were removed and read back as gone.
+
+## Self-Check: PASSED
+
+What follows was written before that:
 
 Every file and commit named here exists, and nothing under `lib/entitlements` or `lib/billing` names the new tables. One
 must-have is open: the practice copy does not have migration 0025. Once the orchestrator has applied it and read it
