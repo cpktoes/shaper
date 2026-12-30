@@ -43,7 +43,11 @@
  * ever taken away, because none is (Phase 28). No sentence about a refund can be read as more money back than was paid
  * (the founder, 2026-12-29). And "plan" follows a plan's name.
  *
- * **Every sentence about a plan ending says every board is kept** (D-05, D-06): `KEPT_BOARDS_WORDS`, typed once.
+ * **Every sentence about a plan ending says every board is kept** (D-05, D-06): `KEPT_BOARDS_WORDS`, typed once, and
+ * `KEPT_BOARDS_EITHER_WAY_WORDS` after the one sentence that gives a choice, a card that can still be fixed.
+ *
+ * **Your plan's sentences were cut the way the windows' were** (plan 30-10, the founder, 2026-12-29: "shorten the
+ * pricing page and Your plan sentences too").
  *
  * **Where to change a card (29-SANDBOX.md, 2026-12-28).** A card is changed on the plan's own page at Stripe, under
  * Stripe's button "Change payment method", and saving a new card there also pays a missed bill. The app can only open
@@ -297,14 +301,20 @@ export function moveUpWordsVersion(interval: PlanInterval, renewsOn: string, ter
   return wordsMark(moveUpText(interval, renewsOn, termsDay));
 }
 
-/** The words every sentence about a plan ending carries: nothing is ever taken away when a plan ends (Phase 28). */
-export const KEPT_BOARDS_WORDS = "Every board you've saved is kept.";
+/** What every sentence about a plan ending says, less its full stop: nothing is ever taken away when a plan ends (Phase 28). */
+const KEEP_EVERY_BOARD = "You keep every board";
+
+/** The words every sentence about a plan ending carries. */
+export const KEPT_BOARDS_WORDS = `${KEEP_EVERY_BOARD}.`;
+
+/** The same words after a sentence that gives a choice: the card is fixed or it is not, and every board stays. */
+export const KEPT_BOARDS_EITHER_WAY_WORDS = `${KEEP_EVERY_BOARD} either way.`;
 
 /** Stripe's own words for its button that changes the card a plan uses, spelled as Stripe spells it. */
 const STRIPE_CARD_BUTTON = "Change payment method";
 
-/** Where to press on Stripe's page to change the card. Stripe has no link straight to it. */
-const ON_STRIPES_PAGE = `On Stripe's page, open your plan, then press ${STRIPE_CARD_BUTTON}.`;
+/** Where to press on Stripe's page to change the card, after Update Card has opened it. Stripe has no link straight to it. */
+const THEN_ON_STRIPES_PAGE = `open your plan, then press ${STRIPE_CARD_BUTTON}.`;
 
 const FREE_PLAN = `${TIER_NAMES.free} plan`;
 
@@ -346,7 +356,7 @@ export const BILLING_COPY = Object.freeze({
     /** The button, in title case as the pricing page's own is. */
     button: (name: string): string => `Move Up to ${name} Plan`,
     /** Above the button: what moving up costs, with no figure. */
-    how: (name: string): string => `You can move up to the ${name} plan any time and pay only the difference for the rest of the time you have paid for.`,
+    how: (name: string): string => `Move up to the ${name} plan any time. You pay only the difference.`,
   },
 
   /**
@@ -366,23 +376,23 @@ export const BILLING_COPY = Object.freeze({
       year: (price: string): string => `${price} ${A.year}, plus tax where it applies.`,
     },
     /** A plan that renews. */
-    renews: (day: string): string => `It renews on ${day}.`,
+    renews: (day: string): string => `Renews on ${day}.`,
     /** A plan that was cancelled and is still in force. `day` is its last day. */
-    ending: (day: string): string => `Your plan is cancelled. Its last day is ${day}. After that your account is on the ${FREE_PLAN}. ${KEPT_BOARDS_WORDS}`,
+    ending: (day: string): string => `Your plan is cancelled. Its last day is ${day}, then you're on the ${FREE_PLAN}. ${KEPT_BOARDS_WORDS}`,
     /** Under an ending plan: Stripe's own page holds the button that takes it back, Reactivate plan (29-SANDBOX.md, 2026-12-28). */
-    keepIt: "Changed your mind? Press Billing History. On Stripe's page you can reactivate your plan.",
+    keepIt: "Changed your mind? Press Billing History, then reactivate your plan on Stripe's page.",
     /** A plan whose card failed, inside the days it is kept for. `day` is the last day to fix it. */
     cardFailed: (name: string, day: string): string =>
-      `Your last payment didn't go through. Fix it by ${day} to keep your ${name} plan. After that day your account is on the ${FREE_PLAN}. ${KEPT_BOARDS_WORDS}`,
+      `Your last payment didn't go through. Fix it by ${day} to keep your ${name} plan. ${KEPT_BOARDS_EITHER_WAY_WORDS}`,
     /** A plan whose card was not fixed in time, which Stripe is still trying to charge. */
     stopped: (name: string): string =>
-      `Your ${name} plan has stopped because the payment didn't go through. Your account is on the ${FREE_PLAN} for now. ${KEPT_BOARDS_WORDS} Paying what is owed brings your plan back.`,
+      `Your ${name} plan has stopped because the payment didn't go through. Pay what you owe to get it back. ${KEPT_BOARDS_WORDS}`,
     /** A plan that has ended. The name is null where the record never held one. */
-    ended: (name: string | null): string => `Your ${name === null ? "plan" : `${name} plan`} has ended. Your account is on the ${FREE_PLAN}. ${KEPT_BOARDS_WORDS}`,
+    ended: (name: string | null): string => `Your ${name === null ? "plan" : `${name} plan`} has ended. You're on the ${FREE_PLAN}. ${KEPT_BOARDS_WORDS}`,
     /** No paid plan. */
     free: `You're on the ${FREE_PLAN}, which is free.`,
     /** A tier given by Shaper Assistant, with no plan paid for. */
-    granted: (name: string): string => `Your ${name} plan was given to you by Shaper Assistant. There is nothing to pay.`,
+    granted: (name: string): string => `Your ${name} plan is a gift from Shaper Assistant. Nothing to pay.`,
     /** Under a granted plan that has an end. `day` is its last day. */
     grantedUntil: (day: string): string => `Its last day is ${day}.`,
     /** The plan could not be read just now. */
@@ -395,11 +405,11 @@ export const BILLING_COPY = Object.freeze({
     /** Stripe's own words for its button, for anything that needs them apart from the sentences below. */
     stripeCardButton: STRIPE_CARD_BUTTON,
     /** Beside Update Card on a plan that is paid up: where to press on Stripe's page. */
-    cardHow: `To change your card, press Update Card. ${ON_STRIPES_PAGE}`,
+    cardHow: `To change your card, press Update Card, ${THEN_ON_STRIPES_PAGE}`,
     /** Beside Update Card on a plan with a payment owed: the same, and that a new card there pays it. */
-    cardHowOwed: `To fix it, press Update Card. ${ON_STRIPES_PAGE} Saving a new card there also pays what is owed.`,
-    /** Beside Pay Now. It says what the button opens and nothing about the card a plan uses. */
-    payHow: "Pay Now opens the unpaid bill. To change the card your plan uses, press Update Card.",
+    cardHowOwed: `To fix it, press Update Card, ${THEN_ON_STRIPES_PAGE} That also pays what you owe.`,
+    /** Beside Pay Now. It says what the button opens, and that the other button is the one that changes the card. */
+    payHow: "Pay Now opens the unpaid bill. Update Card changes your card.",
 
     /** The buttons, in title case. */
     buttons: {

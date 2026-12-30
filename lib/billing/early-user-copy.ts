@@ -25,22 +25,22 @@ const { low: LOWER, high: HIGHER } = TIER_NAMES;
 export const EARLY_USER_COPY = {
   /** Your plan's sentences. */
   yourPlan: {
-    /** In the free month, under the plan's name. `day` is the free month's last whole day. */
-    freeThrough: (day: string): string => `Free for you through ${day}, as an early user. No card needed.`,
+    /** In the free month, under the plan's name: the pricing card's own sentence. `day` is the free month's last whole day. */
+    freeThrough: PRICING_COPY.early.freeThrough,
     /** Wherever a plan can still be started at half price. `day` is the last whole day it can. */
-    startBy: (day: string): string => `Start the ${LOWER} or ${HIGHER} plan by ${day} and it is half price for as long as your plan keeps running.`,
+    startBy: (day: string): string => `Start the ${LOWER} or ${HIGHER} plan by ${day} for half price.`,
     /** After the free month, with nothing paid for. `day` is the day it stopped. */
     freeMonthEnded: (day: string): string => `Your free month ended on ${day}.`,
     /** Straight after it: the app's own words, read and never typed again. */
     keptBoards: KEPT_BOARDS_WORDS,
     /** Under the price of a plan at the early user's price. */
-    halfPrice: "That is the early user's price. It stays half price for as long as your plan keeps running.",
+    halfPrice: "Half price for as long as your plan keeps running.",
   },
   /** The strip above the rack and on the design pages, in the free month's last week. */
   strip: {
     /** `day` is the free month's last whole day; `monthCents` is what the plan costs this early user by the month. */
     sentence: (day: string, monthCents: number): string =>
-      `Your free month of the ${LOWER} plan runs through ${day}. Keep the plan for ${priceText(monthCents)} ${PRICING_COPY.aMonth}.`,
+      `Your free ${LOWER} plan runs through ${day}. Keep it for ${priceText(monthCents)} ${PRICING_COPY.aMonth}.`,
     /** Its link, by the name Your plan's own button has. */
     seePlans: BILLING_COPY.yourPlan.buttons.seePlans,
     /** Its cross, heard by a screen reader. */

@@ -89,15 +89,13 @@ describe("the pricing page's words", () => {
   });
 
   it("never say a board is taken away", () => {
-    expect(PRICING_COPY.promises.boards.body).toBe(
-      "Dropping a plan never deletes, hides or makes public a board. You just can't save new ones past your plan's number.",
-    );
+    expect(PRICING_COPY.promises.boards.body).toBe("Drop a plan and every board stays as it is. You just can't add more past your limit.");
   });
 
   it("put the name they are given into the sentence, with the word plan after it (Phase 28, D-23)", () => {
     expect(PRICING_COPY.everythingIn(NAME)).toBe(`Everything in the ${NAME} plan, plus`);
     expect(PRICING_COPY.choose(NAME)).toBe(`Choose ${NAME} Plan`);
-    expect(PRICING_COPY.promises.oneBoard.body(NAME)).toBe(`Take one month, print your template, then go back to the ${NAME} plan. Your boards stay.`);
+    expect(PRICING_COPY.promises.oneBoard.body(NAME)).toBe(`Take one month, print your template, then drop back to the ${NAME} plan.`);
   });
 
   it("put the roll's width they are given into the One Long Sheet's bullet and row", () => {
@@ -121,14 +119,16 @@ describe("what an early user reads on the cards (Phase 30, plan 30-02; D-06, D-1
   const { early } = PRICING_COPY;
 
   it("the free month's line names the day it is handed and says no card is needed", () => {
-    expect(early.freeThrough("Jan 28, 2027")).toBe("Free for you through Jan 28, 2027. No card needed.");
-    expect(early.freeThrough("THE-DAY")).toBe("Free for you through THE-DAY. No card needed.");
+    expect(early.freeThrough("Jan 28, 2027")).toBe("Free through Jan 28, 2027. No card needed.");
+    expect(early.freeThrough("THE-DAY")).toBe("Free through THE-DAY. No card needed.");
   });
 
-  it("the half-price line says who it is for and the usual price it is handed, as the card writes a price", () => {
+  // Changed in the open by plan 30-10 (the founder's "shorten"): the line no longer says who it is for. The sentence
+  // above the cards says "You're an early user", and only an early user's page draws this line at all.
+  it("the half-price line says the usual price it is handed, as the card writes a price", () => {
     const usual = [priceText(TIER_PRICE_CENTS.low.month), PRICING_COPY.aMonth].join(" ");
-    expect(early.halfPrice(usual)).toBe(`Half price for early users. Usually ${usual}.`);
-    expect(early.halfPrice("THE-USUAL")).toBe("Half price for early users. Usually THE-USUAL.");
+    expect(early.halfPrice(usual)).toBe(`Half price. Usually ${usual}.`);
+    expect(early.halfPrice("THE-USUAL")).toBe("Half price. Usually THE-USUAL.");
   });
 
   it("the button that starts paying in the free month says that it is now", () => {
@@ -136,22 +136,22 @@ describe("what an early user reads on the cards (Phase 30, plan 30-02; D-06, D-1
     expect(early.payNow(NAME)).toBe(`Pay for ${NAME} Plan Now`);
   });
 
-  it("the line above the cards, in each of its three forms, says the plans and the days it is handed (plan 30-07)", () => {
-    const [low, high] = [TIER_NAMES.low, TIER_NAMES.high];
-    expect(early.aboveFreeMonth(low, "Feb 4, 2027", "Mar 5, 2027")).toBe(
-      `You're an early user. The ${low} plan is free for you through Feb 4, 2027, with no card. Start either plan by Mar 5, 2027 and it is half price for as long as your plan keeps running.`,
-    );
-    expect(early.aboveStart("Mar 5, 2027")).toBe("You're an early user. Start either plan by Mar 5, 2027 and it is half price for as long as your plan keeps running.");
-    expect(early.aboveMoveUp(high, "Mar 5, 2027")).toBe(`You're an early user. Move up to the ${high} plan by Mar 5, 2027 and it is half price too.`);
+  // Changed in the open by plan 30-10 (the founder's "shorten"): three forms became two. In the free month and after
+  // it the line is one sentence, and the free month's own day is said by the lower card and nowhere above the cards.
+  it("the line above the cards, in each of its two forms, says the plan and the day it is handed (plan 30-07, cut by plan 30-10)", () => {
+    const high = TIER_NAMES.high;
+    expect(early.aboveStart("Mar 5, 2027")).toBe("You're an early user. Start either plan by Mar 5, 2027 for half price.");
+    expect(early.aboveMoveUp(high, "Mar 5, 2027")).toBe(`You're an early user. Move up to the ${high} plan by Mar 5, 2027 for half price.`);
+    expect(Object.keys(early).sort()).toEqual(["aboveMoveUp", "aboveStart", "freeThrough", "halfPrice", "payNow", "startPayingNow"]);
   });
 
   it("the half-price line reads by the month and by the year", () => {
     const usual = (interval: "month" | "year") => [priceText(TIER_PRICE_CENTS.high[interval]), interval === "month" ? PRICING_COPY.aMonth : PRICING_COPY.aYear].join(" ");
-    expect(early.halfPrice(usual("month"))).toBe(`Half price for early users. Usually ${priceText(TIER_PRICE_CENTS.high.month)} a month.`);
-    expect(early.halfPrice(usual("year"))).toBe(`Half price for early users. Usually ${priceText(TIER_PRICE_CENTS.high.year)} a year.`);
+    expect(early.halfPrice(usual("month"))).toBe(`Half price. Usually ${priceText(TIER_PRICE_CENTS.high.month)} a month.`);
+    expect(early.halfPrice(usual("year"))).toBe(`Half price. Usually ${priceText(TIER_PRICE_CENTS.high.year)} a year.`);
   });
 
-  const ABOVE = [early.aboveFreeMonth("", "", ""), early.aboveStart(""), early.aboveMoveUp("", "")];
+  const ABOVE = [early.aboveStart(""), early.aboveMoveUp("", "")];
 
   it("each is a function of what it is handed: no day, no price and no plan's name is typed", () => {
     for (const written of [early.freeThrough(""), early.halfPrice(""), early.payNow(""), early.startPayingNow, ...ABOVE]) {
@@ -165,7 +165,10 @@ describe("what an early user reads on the cards (Phase 30, plan 30-02; D-06, D-1
       expect(written).not.toMatch(/found(er|ing)/i);
       expect(written).not.toMatch(PRICE_PROMISE);
     }
-    expect(early.halfPrice(NAME)).toMatch(/early users/);
+    // Changed in the open by plan 30-10: the half-price line no longer says who it is for, so the words "early user"
+    // are held where they are now said, at the head of each sentence above the cards.
+    for (const above of ABOVE) expect(above).toMatch(/^You're an early user\. /);
+    expect(early.halfPrice(NAME)).not.toMatch(/early|found/i);
   });
 });
 

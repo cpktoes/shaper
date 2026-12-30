@@ -27,6 +27,7 @@ import { describe, expect, it } from "vitest";
 import { YOUR_DATA_COPY } from "@/components/account/your-data-copy";
 import {
   BILLING_COPY,
+  KEPT_BOARDS_EITHER_WAY_WORDS,
   KEPT_BOARDS_WORDS,
   OFFERED_PLANS,
   agreementText,
@@ -556,16 +557,18 @@ describe("what the words may say", () => {
   });
 
   it("no word hints that a board is taken away: the one thing said about boards is that every one is kept", () => {
-    for (const entry of WORDS) expect(entry.words.replaceAll(KEPT_BOARDS_WORDS, ""), entry.place).not.toMatch(/\bboards?\b/i);
+    // Plan 30-10: a card that can still be fixed says the same thing with "either way" after it.
+    for (const entry of WORDS) expect(entry.words.replaceAll(KEPT_BOARDS_WORDS, "").replaceAll(KEPT_BOARDS_EITHER_WAY_WORDS, ""), entry.place).not.toMatch(/\bboards?\b/i);
   });
 
   it("every sentence to a shaper about a plan ending carries the kept-boards words, but for the strip and the delete box", () => {
     const ending = /has ended|has stopped|is cancelled|to keep your|plan ends as soon as/;
-    const offenders = WORDS.filter((entry) => ending.test(entry.words) && !entry.words.includes(KEPT_BOARDS_WORDS));
+    const keeps = (words: string) => words.includes(KEPT_BOARDS_WORDS) || words.includes(KEPT_BOARDS_EITHER_WAY_WORDS);
+    const offenders = WORDS.filter((entry) => ending.test(entry.words) && !keeps(entry.words));
     // The strip is one short line, and Your plan, one press away, says the rest. Deleting an account does delete its
     // boards, and that box says so itself.
     expect([...new Set(offenders.map((entry) => entry.screen))]).toEqual(["The strip that says a card failed", "Delete my account"]);
-    expect(WORDS.filter((entry) => entry.words.includes(KEPT_BOARDS_WORDS)).length).toBeGreaterThanOrEqual(6);
+    expect(WORDS.filter((entry) => keeps(entry.words)).length).toBeGreaterThanOrEqual(6);
   });
 
   it("the agreement's words have a version, worked out from the words themselves", () => {

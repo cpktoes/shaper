@@ -8,6 +8,7 @@ import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import { priceText } from "@/lib/pricing/price-text";
 import {
   BILLING_COPY,
+  KEPT_BOARDS_EITHER_WAY_WORDS,
   KEPT_BOARDS_WORDS,
   OFFERED_PLANS,
   REFUND_DAYS,
@@ -427,7 +428,7 @@ describe("the move-up window's words (plan 29-06; D-01, D-04)", () => {
   it("Your plan's button names the plan to move up to, in the pricing page's own title case, with a line that names no figure", () => {
     expect(BILLING_COPY.moveUp.button(HIGH)).toBe(`Move Up to ${HIGH} Plan`);
     expect(PRICING_COPY.choose(HIGH)).toBe(`Choose ${HIGH} Plan`);
-    expect(BILLING_COPY.moveUp.how(HIGH)).toBe(`You can move up to the ${HIGH} plan any time and pay only the difference for the rest of the time you have paid for.`);
+    expect(BILLING_COPY.moveUp.how(HIGH)).toBe(`Move up to the ${HIGH} plan any time. You pay only the difference.`);
     expect(BILLING_COPY.moveUp.how(HIGH)).not.toMatch(/\$|\d/);
   });
 });
@@ -477,7 +478,7 @@ describe("Your plan's words (plan 29-05; D-03, D-05, D-06)", () => {
     expect(words.planName(TIER_NAMES.low)).toBe(`${TIER_NAMES.low} plan`);
     expect(words.price.month(priceText(TIER_PRICE_CENTS.low.month))).toBe(`${priceText(TIER_PRICE_CENTS.low.month)} a month, plus tax where it applies.`);
     expect(words.price.year(priceText(TIER_PRICE_CENTS.high.year))).toBe(`${priceText(TIER_PRICE_CENTS.high.year)} a year, plus tax where it applies.`);
-    expect(words.renews(DAY)).toBe(`It renews on ${DAY}.`);
+    expect(words.renews(DAY)).toBe(`Renews on ${DAY}.`);
   });
 
   // California taxes online software from 2027-01-01, so a renewal there is charged more than the plain price. The
@@ -495,10 +496,15 @@ describe("Your plan's words (plan 29-05; D-03, D-05, D-06)", () => {
     }
   });
 
-  it("the kept-boards words are one sentence, typed once", () => {
-    expect(KEPT_BOARDS_WORDS).toBe("Every board you've saved is kept.");
+  it("the kept-boards words are one sentence, typed once, and once more after a sentence that gives a choice", () => {
+    expect(KEPT_BOARDS_WORDS).toBe("You keep every board.");
+    expect(KEPT_BOARDS_EITHER_WAY_WORDS).toBe("You keep every board either way.");
   });
 
+  // Changed in the open by plan 30-10 (the founder, 2026-12-29: "shorten the pricing page and Your plan sentences
+  // too"). Every one of these still says that every board is kept. Only the two about a plan that is over or about to
+  // be still say where the account stands afterwards, by the free plan's own name: a card that failed and a plan that
+  // has stopped now say how to keep the plan or get it back, and no longer name the free plan.
   it("every sentence about a plan ending says that every board is kept", () => {
     const endings = [
       words.ending(DAY),
@@ -507,32 +513,27 @@ describe("Your plan's words (plan 29-05; D-03, D-05, D-06)", () => {
       words.ended(TIER_NAMES.low),
       words.ended(null),
     ];
-    for (const sentence of endings) expect(sentence, sentence).toContain(KEPT_BOARDS_WORDS);
-    // And each says where the account stands afterwards, by the free plan's own name.
-    for (const sentence of endings) expect(sentence, sentence).toContain(`${FREE} plan`);
+    for (const sentence of endings) expect(sentence.includes(KEPT_BOARDS_WORDS) || sentence.includes(KEPT_BOARDS_EITHER_WAY_WORDS), sentence).toBe(true);
+    for (const sentence of [words.ending(DAY), words.ended(TIER_NAMES.low), words.ended(null)]) expect(sentence, sentence).toContain(`${FREE} plan`);
   });
 
   it("an ending plan says its last day, and a failed card the day to fix it by", () => {
-    expect(words.ending(DAY)).toBe(`Your plan is cancelled. Its last day is ${DAY}. After that your account is on the ${FREE} plan. ${KEPT_BOARDS_WORDS}`);
-    expect(words.cardFailed(TIER_NAMES.low, DAY)).toBe(
-      `Your last payment didn't go through. Fix it by ${DAY} to keep your ${TIER_NAMES.low} plan. After that day your account is on the ${FREE} plan. ${KEPT_BOARDS_WORDS}`,
-    );
+    expect(words.ending(DAY)).toBe(`Your plan is cancelled. Its last day is ${DAY}, then you're on the ${FREE} plan. You keep every board.`);
+    expect(words.cardFailed(TIER_NAMES.low, DAY)).toBe(`Your last payment didn't go through. Fix it by ${DAY} to keep your ${TIER_NAMES.low} plan. You keep every board either way.`);
   });
 
   it("a stopped plan says why, and that paying brings it back", () => {
-    expect(words.stopped(TIER_NAMES.high)).toBe(
-      `Your ${TIER_NAMES.high} plan has stopped because the payment didn't go through. Your account is on the ${FREE} plan for now. ${KEPT_BOARDS_WORDS} Paying what is owed brings your plan back.`,
-    );
+    expect(words.stopped(TIER_NAMES.high)).toBe(`Your ${TIER_NAMES.high} plan has stopped because the payment didn't go through. Pay what you owe to get it back. You keep every board.`);
   });
 
   it("a plan that has ended says so with its name, or without one when the name was never stored", () => {
-    expect(words.ended(TIER_NAMES.low)).toBe(`Your ${TIER_NAMES.low} plan has ended. Your account is on the ${FREE} plan. ${KEPT_BOARDS_WORDS}`);
-    expect(words.ended(null)).toBe(`Your plan has ended. Your account is on the ${FREE} plan. ${KEPT_BOARDS_WORDS}`);
+    expect(words.ended(TIER_NAMES.low)).toBe(`Your ${TIER_NAMES.low} plan has ended. You're on the ${FREE} plan. You keep every board.`);
+    expect(words.ended(null)).toBe(`Your plan has ended. You're on the ${FREE} plan. You keep every board.`);
   });
 
   it("the free plan, a plan given by Shaper Assistant, and the three views with nothing to manage each have their sentence", () => {
     expect(words.free).toBe(`You're on the ${FREE} plan, which is free.`);
-    expect(words.granted(TIER_NAMES.high)).toBe(`Your ${TIER_NAMES.high} plan was given to you by Shaper Assistant. There is nothing to pay.`);
+    expect(words.granted(TIER_NAMES.high)).toBe(`Your ${TIER_NAMES.high} plan is a gift from Shaper Assistant. Nothing to pay.`);
     expect(words.grantedUntil(DAY)).toBe(`Its last day is ${DAY}.`);
     expect(words.unreadable).toBe("We couldn't check your plan just now. Try again in a moment.");
     expect(words.notOpen).toBe(PRICING_COPY.notOpen);
@@ -550,10 +551,8 @@ describe("Your plan's words (plan 29-05; D-03, D-05, D-06)", () => {
   // beside Update Card say where to press, and Stripe's button is spelled exactly as Stripe spells it.
   it("beside Update Card the page says where to press on Stripe's page, in Stripe's own words for its button", () => {
     expect(words.stripeCardButton).toBe("Change payment method");
-    expect(words.cardHow).toBe("To change your card, press Update Card. On Stripe's page, open your plan, then press Change payment method.");
-    expect(words.cardHowOwed).toBe(
-      "To fix it, press Update Card. On Stripe's page, open your plan, then press Change payment method. Saving a new card there also pays what is owed.",
-    );
+    expect(words.cardHow).toBe("To change your card, press Update Card, open your plan, then press Change payment method.");
+    expect(words.cardHowOwed).toBe("To fix it, press Update Card, open your plan, then press Change payment method. That also pays what you owe.");
     for (const sentence of [words.cardHow, words.cardHowOwed]) {
       expect(sentence).toContain(words.buttons.card);
       expect(sentence).toContain(`open your plan, then press ${words.stripeCardButton}.`);
@@ -561,15 +560,21 @@ describe("Your plan's words (plan 29-05; D-03, D-05, D-06)", () => {
   });
 
   it("only the card's own words say that what is owed gets paid, and nothing says Pay Now changes the card a plan uses", () => {
-    expect(words.cardHowOwed).toContain("also pays what is owed");
-    expect(words.cardHow).not.toMatch(/owed/);
-    expect(words.payHow).toBe("Pay Now opens the unpaid bill. To change the card your plan uses, press Update Card.");
-    // Whether paying on the bill's own page moves the plan's card is not known, so no sentence about Pay Now says it does.
-    expect(words.payHow).not.toMatch(/\b(new card|saves?|becomes?|updates? your card|changes? your card)\b/i);
+    expect(words.cardHowOwed).toContain("also pays what you owe");
+    expect(words.cardHow).not.toMatch(/owed?\b/);
+    expect(words.payHow).toBe("Pay Now opens the unpaid bill. Update Card changes your card.");
+    // Whether paying on the bill's own page moves the plan's card is not known, so no sentence about Pay Now says it
+    // does. Changed in the open by plan 30-10: the second sentence now says "changes your card", and it is said of
+    // Update Card. So the rule is held on the sentence about Pay Now, and the other must open with the other button.
+    const [aboutPayNow, aboutUpdateCard] = words.payHow.split(". ");
+    expect(aboutPayNow).toBe("Pay Now opens the unpaid bill");
+    expect(aboutPayNow).not.toMatch(/\b(card|saves?|becomes?|updates?|changes?)\b/i);
+    expect(aboutUpdateCard).toBe(`${words.buttons.card} changes your card.`);
+    expect(words.payHow.match(/Pay Now/g)).toHaveLength(1);
   });
 
   it("a plan that is ending says where it can be taken back, in Stripe's own word for it", () => {
-    expect(words.keepIt).toBe("Changed your mind? Press Billing History. On Stripe's page you can reactivate your plan.");
+    expect(words.keepIt).toBe("Changed your mind? Press Billing History, then reactivate your plan on Stripe's page.");
   });
 
   it("a press that goes nowhere says so, each in its own sentence", () => {

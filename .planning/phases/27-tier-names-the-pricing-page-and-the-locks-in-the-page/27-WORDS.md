@@ -12,8 +12,8 @@ This page holds every new word a shaper will read once charging is on: on the lo
 You saw the first words on the mock-up. These are different now, and why.
 
 - **The Paper Saver's sentence** says "on landscape pages". The draft said "on fewer pages", and that is not true for every board.
-- **"Your boards stay yours"** has a second sentence, about not being able to save new boards past your plan's number. That is all that will happen when a plan drops. Nothing is deleted, hidden or made public.
-- **"One board this year?"** ends with "Your boards stay.", for the same reason.
+- **"Your boards stay yours"** has a second sentence, about not being able to add boards past your limit. That is all that will happen when a plan drops. Nothing is deleted, hidden or made public.
+- **"One board this year?"** ended with "Your boards stay.", for the same reason. You had these sentences shortened on 2026-12-29 (Phase 30), and that ending went: "Your boards stay yours" stands beside it and says so.
 - **The FAIR card** says "Save up to 3 boards, shown in the Shop". The draft said "3 saved boards".
 - **Every order form's foot** reads "Made with www.ShaperAssistant.com", for everyone, with or without a logo. This one does not wait for charging: it shows on the live site as soon as it is put there. The longer line for FAIR has gone, so no title is shortened to make room for it.
 - **The order form on the pricing page** reads a tick for FAIR, a tick for GOOD and "Your Brand" for EPIC. FAIR's card says "Overview Sheet and order form", and GOOD's card no longer mentions the order form.
@@ -182,7 +182,7 @@ The new names in 2 and 3 do not wait for charging. They show on the live site as
 |---|---|---|---|
 | The browser tab | everyone | Shaper Assistant Pricing | nothing |
 | The headline | everyone | Design and Shape Your Next Board | nothing |
-| The line under it | everyone | Design any board for free. The paid plans add full-size templates to trace onto your blank, and files for a CNC cutter. | nothing |
+| The line under it | everyone | Design any board for free. Paid plans add full-size templates and CNC files. | nothing |
 | The switch's name | heard by a screen reader, not drawn | Billing | nothing |
 | The switch, its first side (the one it opens on) | everyone | Monthly | nothing |
 | The switch, its second side | everyone | Yearly save a third | nothing |
@@ -190,9 +190,9 @@ The new names in 2 and 3 do not wait for charging. They show on the live site as
 | The first promise | everyone | Cancel any time | nothing |
 | The first promise, its words | everyone | You keep your plan to the end of the time you've paid for. | nothing |
 | The second promise | everyone | Your boards stay yours | nothing |
-| The second promise, its words | everyone | Dropping a plan never deletes, hides or makes public a board. You just can't save new ones past your plan's number. | nothing |
+| The second promise, its words | everyone | Drop a plan and every board stays as it is. You just can't add more past your limit. | nothing |
 | The third promise | everyone | One board this year? | nothing |
-| The third promise, its words | everyone | Take one month, print your template, then go back to the FAIR plan. Your boards stay. | nothing |
+| The third promise, its words | everyone | Take one month, print your template, then drop back to the FAIR plan. | nothing |
 
 ### The pricing page, the three cards
 

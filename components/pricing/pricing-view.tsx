@@ -38,13 +38,12 @@ const INTERVALS: readonly PricingInterval[] = ["month", "year"];
 const THREE_ACROSS = "grid grid-cols-3 max-shell:grid-cols-1";
 
 /** The sentence above the cards, with its days as they fall in a time zone: the browser's own when none is given. */
-function earlyWords({ line, freeUntil, halfPriceUntil }: PricingEarly, names: { low: string; high: string }, timeZone?: string): string | null {
+function earlyWords({ line, halfPriceUntil }: PricingEarly, names: { low: string; high: string }, timeZone?: string): string | null {
   const by = lastWholeDayText(halfPriceUntil, timeZone);
   if (line === null || by === null) return null;
-  if (line === "start") return PRICING_COPY.early.aboveStart(by);
   if (line === "move-up") return PRICING_COPY.early.aboveMoveUp(names.high, by);
-  const through = lastWholeDayText(freeUntil, timeZone);
-  return through === null ? null : PRICING_COPY.early.aboveFreeMonth(names.low, through, by);
+  // In the free month and after it the sentence is the same one (plan 30-10): the lower card says the free month's day.
+  return PRICING_COPY.early.aboveStart(by);
 }
 
 /** An early user's sentence above the cards. Unseen, and unheard, until the browser can write its days. */

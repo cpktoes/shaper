@@ -152,13 +152,14 @@ test.describe("the pricing page for an early user (plan 30-07)", () => {
   });
 
   for (const choice of ["early-free", "early-last-week"] as const) {
-    test(`pe1. ${choice}, in the free month: the sentence above the cards with both days, both plans at half price by the month and by the year, and both buttons say paying starts now`, async ({
+    test(`pe1. ${choice}, in the free month: the sentence above the cards with the last day for half price, the lower card with the free month's last day, both plans at half price by the month and by the year, and both buttons say paying starts now`, async ({
       page,
     }) => {
       await asEarlyUser(page, choice);
       await openPricing(page);
       const { through, by } = await daysOf(page, choice);
-      await expect(above(page)).toHaveText(EARLY.aboveFreeMonth(TIER_NAMES[LOW], through, by));
+      // Plan 30-10: one sentence in the free month and after it. The free month's own day is on the lower card, below.
+      await expect(above(page)).toHaveText(EARLY.aboveStart(by));
       await expect(above(page)).toBeVisible();
       await expectBothHalf(page);
       await expect(yourPlanMark(page, LOW)).toBeVisible();

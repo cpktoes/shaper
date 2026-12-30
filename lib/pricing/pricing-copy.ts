@@ -24,7 +24,7 @@ export const PRICING_COPY = Object.freeze({
   /** The line under the sign-in card, wherever the card opens (D-30). */
   signInCardLink: "See plans and pricing",
   headline: "Design and Shape Your Next Board",
-  lead: "Design any board for free. The paid plans add full-size templates to trace onto your blank, and files for a CNC cutter.",
+  lead: "Design any board for free. Paid plans add full-size templates and CNC files.",
 
   /** The Monthly and Yearly switch (D-04). A year is eight months' price, which is what "save a third" says. */
   interval: {
@@ -91,17 +91,21 @@ export const PRICING_COPY = Object.freeze({
    * account's page alone.
    */
   early: {
-    /** Above the cards, in the free month. `low` is the plan the free month gives; the days are the last whole ones. */
-    aboveFreeMonth: (low: string, freeThrough: string, startBy: string): string =>
-      `You're an early user. The ${low} plan is free for you through ${freeThrough}, with no card. Start either plan by ${startBy} and it is half price for as long as your plan keeps running.`,
-    /** Above the cards, with nothing paid for, while half price can still be started. */
-    aboveStart: (startBy: string): string => `You're an early user. Start either plan by ${startBy} and it is half price for as long as your plan keeps running.`,
+    /**
+     * Above the cards, with nothing paid for, while half price can still be started: one sentence in the free month and
+     * after it (plan 30-10, the founder's "shorten"). In the free month the lower card says the rest: free, through
+     * which day, and that no card is needed. `startBy` is the last whole day half price can be started.
+     */
+    aboveStart: (startBy: string): string => `You're an early user. Start either plan by ${startBy} for half price.`,
     /** Above the cards, on the lower paid plan at half price, while half price can still be started. */
-    aboveMoveUp: (high: string, moveBy: string): string => `You're an early user. Move up to the ${high} plan by ${moveBy} and it is half price too.`,
-    /** Under the price, while the free month is what the shaper is on. `day` is its last whole day, already written out. */
-    freeThrough: (day: string): string => `Free for you through ${day}. No card needed.`,
+    aboveMoveUp: (high: string, moveBy: string): string => `You're an early user. Move up to the ${high} plan by ${moveBy} for half price.`,
+    /**
+     * Under the price, while the free month is what the shaper is on. `day` is its last whole day, already written out.
+     * Your plan says the free month in this very sentence (`lib/billing/early-user-copy.ts`).
+     */
+    freeThrough: (day: string): string => `Free through ${day}. No card needed.`,
     /** Under an early user's price. `usual` is the usual price with how often it is paid, as the card writes a price. */
-    halfPrice: (usual: string): string => `Half price for early users. Usually ${usual}.`,
+    halfPrice: (usual: string): string => `Half price. Usually ${usual}.`,
     /** The button under Your plan on the free month's own card: paying starts the plan, and its charge, that day (D-11). */
     startPayingNow: "Start Paying Now",
     /** The other paid card's button during the free month, in place of Choose: paying starts that day there too. */
@@ -113,11 +117,11 @@ export const PRICING_COPY = Object.freeze({
     cancel: { title: "Cancel any time", body: "You keep your plan to the end of the time you've paid for." },
     boards: {
       title: "Your boards stay yours",
-      body: "Dropping a plan never deletes, hides or makes public a board. You just can't save new ones past your plan's number.",
+      body: "Drop a plan and every board stays as it is. You just can't add more past your limit.",
     },
     oneBoard: {
       title: "One board this year?",
-      body: (free: string): string => `Take one month, print your template, then go back to the ${free} plan. Your boards stay.`,
+      body: (free: string): string => `Take one month, print your template, then drop back to the ${free} plan.`,
     },
   },
 

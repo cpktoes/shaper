@@ -341,7 +341,16 @@ function rewordedWords(on: (screen: string) => void, add: Add): void {
   for (const tier of TIER_IDS) {
     if (tier !== "free") reworded(`${TIER_NAMES[tier]}, the button`, "everyone", PRICING_COPY.choose(TIER_NAMES[tier]));
   }
-  reworded("The third promise, its words", "everyone", PRICING_COPY.promises.oneBoard.body(FAIR));
+  // Shortened by Phase 30 (plan 30-10, the founder: "shorten the pricing page and Your plan sentences too"). What it
+  // read before Phase 28 is typed here as it stood, with the plan's name from the tier table: `beforePlan` can only
+  // take the word "plan" back out of today's sentence, and today's sentence is no longer that one with "plan" in it.
+  add(
+    "The third promise, its words",
+    "everyone",
+    PRICING_COPY.promises.oneBoard.body(FAIR),
+    `Take one month, print your template, then go back to ${FAIR}. Your boards stay.`,
+    `${YOUR_PLAN_RULING}; shortened in Phase 30`,
+  );
 }
 
 /** The closing list: what differs from the drawn examples and first drafts. */
