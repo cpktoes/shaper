@@ -2,15 +2,19 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   BANNER_DISMISSAL_KEY,
   CARD_FAILED_STRIP_DISMISSAL_KEY,
+  EARLY_USER_STRIP_DISMISSAL_KEY,
   RACK_FULL_STRIP_DISMISSAL_KEY,
   readBannerDismissal,
   readCardFailedStripDismissal,
+  readEarlyStripDismissal,
   readRackFullStripDismissal,
   shouldShowCardFailedStrip,
+  shouldShowEarlyStrip,
   shouldShowRackFullStrip,
   shouldShowSignInBanner,
   writeBannerDismissal,
   writeCardFailedStripDismissal,
+  writeEarlyStripDismissal,
   writeRackFullStripDismissal,
 } from "./banner-dismissal";
 
@@ -195,5 +199,57 @@ describe("the failed-card strip's dismissal", () => {
     };
     expect(readCardFailedStripDismissal()).toBe(false);
     expect(() => writeCardFailedStripDismissal()).not.toThrow();
+  });
+});
+
+describe("shouldShowEarlyStrip (Phase 30, plan 30-07)", () => {
+  it("shows only with a notice that has not been put away this visit", () => {
+    const notice = { freeMonthEnds: "2027-02-05T17:00:00.000Z", monthCents: 211 };
+    expect(shouldShowEarlyStrip({ notice, dismissed: false })).toBe(true);
+    expect(shouldShowEarlyStrip({ notice, dismissed: true })).toBe(false);
+    expect(shouldShowEarlyStrip({ notice: null, dismissed: false })).toBe(false);
+    expect(shouldShowEarlyStrip({ notice: null, dismissed: true })).toBe(false);
+  });
+});
+
+describe("the early user's strip's dismissal", () => {
+  afterEach(() => {
+    // @ts-expect-error test-only cleanup, as above
+    delete globalThis.sessionStorage;
+  });
+
+  it("has a key of its own, so putting it away puts no other strip away, and the other way round", () => {
+    const keys = [BANNER_DISMISSAL_KEY, RACK_FULL_STRIP_DISMISSAL_KEY, CARD_FAILED_STRIP_DISMISSAL_KEY, EARLY_USER_STRIP_DISMISSAL_KEY];
+    expect(new Set(keys).size).toBe(4);
+    // @ts-expect-error assigning a fake sessionStorage for the node test environment
+    globalThis.sessionStorage = fakeSessionStorage();
+    writeCardFailedStripDismissal();
+    writeRackFullStripDismissal();
+    writeBannerDismissal();
+    expect(readEarlyStripDismissal()).toBe(false);
+    // @ts-expect-error assigning a fake sessionStorage for the node test environment
+    globalThis.sessionStorage = fakeSessionStorage();
+    writeEarlyStripDismissal();
+    expect(readEarlyStripDismissal()).toBe(true);
+    expect([readCardFailedStripDismissal(), readRackFullStripDismissal(), readBannerDismissal()]).toEqual([false, false, false]);
+  });
+
+  it("reads not dismissed, and never throws, with no storage, a stray value or storage that refuses", () => {
+    expect(readEarlyStripDismissal()).toBe(false);
+    expect(() => writeEarlyStripDismissal()).not.toThrow();
+    // @ts-expect-error assigning a fake sessionStorage for the node test environment
+    globalThis.sessionStorage = fakeSessionStorage({ [EARLY_USER_STRIP_DISMISSAL_KEY]: "yes" });
+    expect(readEarlyStripDismissal()).toBe(false);
+    // @ts-expect-error simulating a browser where sessionStorage access throws
+    globalThis.sessionStorage = {
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+      setItem: () => {
+        throw new Error("SecurityError");
+      },
+    };
+    expect(readEarlyStripDismissal()).toBe(false);
+    expect(() => writeEarlyStripDismissal()).not.toThrow();
   });
 });

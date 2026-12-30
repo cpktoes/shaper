@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { CardFailedStrip } from "@/components/design/card-failed-strip";
+import { EarlyUserStrip } from "@/components/design/early-user-strip";
 import { rackSavedElsewhere } from "@/components/setup/rack-config";
 import { SetupScreen } from "@/components/setup/setup-screen";
 import { ShopShelf } from "@/components/shop/shop-shelf";
 import { resolveCardFailedNotice } from "@/lib/billing/card-failed-server";
 import { listModels, readRackOrder } from "@/lib/db/queries";
+import { resolveEarlyStripNotice } from "@/lib/early-user-server";
 import { isFounderClaims } from "@/lib/founder";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
 import { rackModelsFromRows, rackNeedsTipStyle, type RackModel } from "@/lib/models/rack-models";
@@ -74,9 +76,18 @@ export default async function Home() {
   );
 }
 
-/** Asks the server whether this shaper's card failed, and draws nothing at all for everyone else. */
+/**
+ * Asks the server whether this shaper's card failed, and whether an early user's free month is in its last week (Phase 30),
+ * and draws nothing at all for everyone else. At most one of the two is ever drawn, and a failed card comes first.
+ */
 async function CardFailedAboveTheRack() {
-  return <CardFailedStrip notice={await resolveCardFailedNotice()} />;
+  const [cardFailed, early] = await Promise.all([resolveCardFailedNotice(), resolveEarlyStripNotice()]);
+  return (
+    <>
+      <CardFailedStrip notice={cardFailed} />
+      <EarlyUserStrip notice={cardFailed === null ? early : null} />
+    </>
+  );
 }
 
 /**

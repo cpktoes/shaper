@@ -37,6 +37,10 @@
  * The offer is only a hint: the server decides at the press, from Stripe, whether the plan can move. It is drawn under
  * the plan's own block and outside it, so that block's buttons stay the ones that open Stripe's pages.
  *
+ * **An early user (Phase 30, plan 30-07).** The free month, what comes after it, a plan at half price and a plan that ended
+ * inside the 60 days each say a sentence or two more, from `lib/billing/early-user-copy.ts`. Every one of them is drawn
+ * from what the server's view carries, so a plan that was given, and anyone past the 60 days, reads what they always did.
+ *
  * The look is Your data's own (`YOUR_DATA_CLASSES`): the live theme's colours, and every button 44 dots tall under a
  * finger. Every word is in `lib/billing/billing-copy.ts`. A day is written in the shaper's own time zone.
  */
@@ -47,6 +51,7 @@ import { YOUR_DATA_CLASSES as CLASSES } from "@/components/account/your-data-cla
 import { closeStripeTab, goToStripe, onPlanReadAgain, openStripeTab } from "@/components/billing/stripe-tab";
 import { YourPlanDialog } from "@/components/billing/your-plan-dialog";
 import { BILLING_COPY } from "@/lib/billing/billing-copy";
+import { EARLY_USER_COPY, freeMonthLines, noPlanLines } from "@/lib/billing/early-user-copy";
 import { fixedPlanView, planButtonsOf, planViewDayText, type PlanButton, type PlanView, type PortalPage } from "@/lib/billing/plan-view";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { requestAgreement } from "@/lib/pricing/choose-plan";
@@ -99,24 +104,24 @@ function titleOf(view: PlanView): string | null {
 /** The view's sentences, one to a line, in the order they are read. `day` is the view's own day, already written out. */
 function linesOf(view: PlanView, day: string | null): string[] {
   const price = view.priceText !== null && view.interval !== null ? COPY.price[view.interval](view.priceText) : null;
+  // Under the price wherever a price is said, and only when it is the early user's.
+  const half = price !== null && view.halfPrice ? EARLY_USER_COPY.yourPlan.halfPrice : null;
   const name = view.name;
   switch (view.kind) {
     case "paid":
-      return [price, day === null ? null : COPY.renews(day)].filter((line) => line !== null);
+      return [price, half, day === null ? null : COPY.renews(day)].filter((line) => line !== null);
     case "ending":
       return day === null ? [COPY.unreadable] : [COPY.ending(day), COPY.keepIt];
     case "card-failed":
-      return day === null || name === null ? [COPY.unreadable] : [price, COPY.cardFailed(name, day)].filter((line) => line !== null);
+      return day === null || name === null ? [COPY.unreadable] : [price, half, COPY.cardFailed(name, day)].filter((line) => line !== null);
     case "stopped":
-      return name === null ? [COPY.unreadable] : [price, COPY.stopped(name)].filter((line) => line !== null);
+      return name === null ? [COPY.unreadable] : [price, half, COPY.stopped(name)].filter((line) => line !== null);
     case "granted":
       return name === null ? [COPY.unreadable] : [COPY.granted(name), day === null ? null : COPY.grantedUntil(day)].filter((line) => line !== null);
     case "none":
-      return [view.ended ? COPY.ended(name) : COPY.free];
+      return noPlanLines(view.ended ? COPY.ended(name) : COPY.free, view);
     case "free-month":
-      // No line of its own yet. Plan 30-07 writes this view's sentences, and until the server hands an early user's
-      // standing to the plan's view (plan 30-04) no shaper is answered with it.
-      return [];
+      return freeMonthLines(view);
     case "unreadable":
       return [COPY.unreadable];
     case "not-open":

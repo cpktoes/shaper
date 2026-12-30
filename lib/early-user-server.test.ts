@@ -7,7 +7,7 @@ import { moveUpTarget, type MoveUpPlanLike } from "@/lib/billing/move-up";
 import { planViewOf, type PlanFacts } from "@/lib/billing/plan-view";
 import { PRICES, PRODUCTS } from "@/lib/billing/stripe-catalog";
 import { BRAND_STAND_IN_COOKIE } from "@/lib/brand/brand-stand-in";
-import { HALF_PRICE_DAYS, foundingDates } from "@/lib/entitlements/founding";
+import { FREE_MONTH_STRIP_DAYS, HALF_PRICE_DAYS, foundingDates } from "@/lib/entitlements/founding";
 import { TIER_VIEW_COOKIE, earlyStanding, type AccountRecord } from "@/lib/entitlements/reader";
 import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
@@ -38,7 +38,7 @@ const readAccountEntitlement = vi.hoisted(() => vi.fn<(clerkId: string) => Promi
 const readPaidPlanFacts = vi.hoisted(() => vi.fn<(clerkId: string) => Promise<PlanFacts | null>>(async () => null));
 vi.mock("@/lib/db/queries", () => ({ readAccountEntitlement, readPaidPlanFacts }));
 
-const { earlyUserViewOf, resolvePaidPrice, resolvePaidPriceNow, resolveEarlyUser, resolveEarlyUserNow, standInEarlyRecord, standInEarlyStanding, standInHeldForGood, standInPlanFacts } = await import("./early-user-server");
+const { earlyStripNoticeOf, earlyUserViewOf, resolveEarlyStripNotice, resolvePaidPrice, resolvePaidPriceNow, resolveEarlyUser, resolveEarlyUserNow, standInEarlyRecord, standInEarlyStanding, standInHeldForGood, standInPlanFacts } = await import("./early-user-server");
 
 /** An early user whose launch moment was `daysAgo` days ago, with nothing else on their record. */
 function launched(daysAgo: number, over: Partial<AccountRecord> = {}): AccountRecord {
@@ -467,6 +467,47 @@ describe("Your plan is handed where an early user stands (plan 30-04)", () => {
   });
 });
 
+describe("the strip in the free month's last week (plan 30-07)", () => {
+  const ENDS = "2027-02-05T17:00:00.000Z";
+  const view = { freeUntil: ENDS, halfPriceUntil: "2027-03-06T17:00:00.000Z", cents: ALL_FOUR };
+  /** The moment a number of seconds before the free month's end. */
+  const before = (seconds: number) => new Date(new Date(ENDS).getTime() - seconds * 1000);
+  const WEEK = FREE_MONTH_STRIP_DAYS * 24 * 60 * 60;
+
+  it("is there from exactly seven days before the end to its last second, with the end and the lower plan's early monthly price", () => {
+    const notice = { freeMonthEnds: ENDS, monthCents: cents("low", "month") };
+    for (const seconds of [WEEK, WEEK - 1, 3 * 24 * 60 * 60, 1]) expect(earlyStripNoticeOf(view, before(seconds)), `${seconds}`).toEqual(notice);
+  });
+
+  it("is not there at seven days and one second, at the end moment, or after it", () => {
+    for (const seconds of [WEEK + 1, 20 * 24 * 60 * 60, 0, -1]) expect(earlyStripNoticeOf(view, before(seconds)), `${seconds}`).toBeNull();
+  });
+
+  it("says nothing to anyone else: no early user, no free month, no price to name, and a time that is not one", () => {
+    const soon = before(60);
+    expect(earlyStripNoticeOf(null, soon)).toBeNull();
+    expect(earlyStripNoticeOf({ ...view, freeUntil: null }, soon)).toBeNull();
+    expect(earlyStripNoticeOf({ ...view, cents: null }, soon)).toBeNull();
+    expect(earlyStripNoticeOf({ ...view, freeUntil: "soon" }, soon)).toBeNull();
+  });
+
+  it("names none of its fields as the failed card's notice names its own", () => {
+    expect(Object.keys(earlyStripNoticeOf(view, before(60))!).sort()).toEqual(["freeMonthEnds", "monthCents"]);
+  });
+
+  it("answers the caller from their own record: in the last week a notice, ten days in none, and none for an account held for good", async () => {
+    session.userId = SHAPER;
+    readAccountEntitlement.mockResolvedValue(launched(27));
+    expect(await resolveEarlyStripNotice()).toMatchObject({ monthCents: cents("low", "month") });
+    readAccountEntitlement.mockResolvedValue(launched(10));
+    expect(await resolveEarlyStripNotice()).toBeNull();
+    readAccountEntitlement.mockResolvedValue(launched(27, { grantTier: "high", grantEndsAt: null }));
+    expect(await resolveEarlyStripNotice()).toBeNull();
+    session.userId = null;
+    expect(await resolveEarlyStripNotice()).toBeNull();
+  });
+});
+
 describe("what a paying shaper's own plan really charges (plan 30-07)", () => {
   /** The account's own row as the small read answers it: the lower or the higher plan, paid up, at a price. */
   const row = (tier: "low" | "high", interval: "month" | "year", paidAmountCents: number | null, over: Partial<PlanFacts> = {}): PlanFacts => ({
@@ -655,11 +696,13 @@ describe("what the file may do, and who may import it", () => {
     // Every file it imports, by name: the stand-in's glue and facts, the guard (and through it the price list), the
     // plan view's two types (plan 30-04: what the stand-in hands Your plan), the reader's one answer, the two pure rule
     // files, the tier table and React. Since plan 30-07 also the session, the queries file for the one small read of
-    // what a paying shaper's own plan charges, and the pricing model's type for that answer. No Stripe client.
+    // what a paying shaper's own plan charges, the pricing model's type for that answer, and the strip's own notice and
+    // length. No Stripe client.
     const imports = [...source.matchAll(/from "([^"]+)"/g)].map((found) => found[1]).sort();
     expect(imports).toEqual([
       "@/lib/billing-stand-in-server",
       "@/lib/billing/billing-stand-in",
+      "@/lib/billing/early-user-copy",
       "@/lib/billing/founders-guard",
       "@/lib/billing/plan-view",
       "@/lib/db/queries",
@@ -715,7 +758,7 @@ describe("what the file may do, and who may import it", () => {
     const importers = codeFiles("app", "components", "lib", "scripts")
       .filter((file) => !/\.test\.tsx?$/.test(file) && file !== "lib/early-user-server.ts")
       .filter((file) => /from "@\/lib\/early-user-server"/.test(strip(readFileSync(join(REPO_ROOT, file), "utf8"))));
-    expect(importers).toEqual(["app/actions/billing.ts", "app/layout.tsx", "app/pricing/page.tsx"]);
+    expect(importers).toEqual(["app/actions/billing.ts", "app/design/layout.tsx", "app/layout.tsx", "app/page.tsx", "app/pricing/page.tsx"]);
     for (const file of importers) {
       expect(file.startsWith("components/"), file).toBe(false);
       expect(/^\s*["']use client["']/.test(readFileSync(join(REPO_ROOT, file), "utf8")), file).toBe(false);

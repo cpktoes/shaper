@@ -32,6 +32,10 @@
  * the session who is looking. Only for a shaper with a paid plan in force does it make one small read, of their own
  * row. A row that can't be read is answered `unknown`, and the page then promises no half price at all.
  *
+ * **The strip in the free month's last week (plan 30-07).** `resolveEarlyStripNotice` is made from the same view: when
+ * the free month ends and what keeping the plan costs, only while it is within its last days, and null for everyone
+ * else. It costs no read of its own.
+ *
  * **The browser suite.** With no session, only the suite's own stand-in is ever answered
  * (`lib/billing-stand-in-server.ts`: never in a production build), through `standInEarlyStanding`. That builds a
  * pretend record from the launch moment and the paid facts the stand-in's cookie names and asks the reader's own rule,
@@ -60,6 +64,7 @@ import { cache } from "react";
 import { billingStandInForRequest } from "@/lib/billing-stand-in-server";
 import { billingStandInFacts, billingStandInLaunch, type BillingStandInChoice } from "@/lib/billing/billing-stand-in";
 import { foundersCents, foundersOfferAt } from "@/lib/billing/founders-guard";
+import { FREE_MONTH_STRIP_MS, type EarlyStripNotice } from "@/lib/billing/early-user-copy";
 import type { GrantFacts, PlanFacts } from "@/lib/billing/plan-view";
 import { readPaidPlanFacts } from "@/lib/db/queries";
 import { resolveEntitlements } from "@/lib/entitlements-server";
@@ -183,6 +188,21 @@ export async function resolveEarlyUserNow(): Promise<EarlyUserView | null> {
 
 /** What the caller is owed as an early user. Worked out once per request, however many places ask. */
 export const resolveEarlyUser = cache(resolveEarlyUserNow);
+
+/**
+ * What the strip above the rack and the drawing says at `now`, or null for nothing to say: only while the free month is
+ * what the shaper is on, only within its last seven days (`FREE_MONTH_STRIP_DAYS`), and gone at the moment it ends.
+ */
+export function earlyStripNoticeOf(view: EarlyUserView | null, now: Date): EarlyStripNotice | null {
+  if (view === null || view.freeUntil === null || view.cents === null) return null;
+  const left = new Date(view.freeUntil).getTime() - now.getTime();
+  // Written so that a date that is not a time is no notice.
+  if (!(left > 0 && left <= FREE_MONTH_STRIP_MS)) return null;
+  return { freeMonthEnds: view.freeUntil, monthCents: view.cents.low.month };
+}
+
+/** What the strip is handed for the caller. Worked out once per request, from the answer above. */
+export const resolveEarlyStripNotice = cache(async (): Promise<EarlyStripNotice | null> => earlyStripNoticeOf(await resolveEarlyUser(), new Date()));
 
 /** What a shaper's own plan charges: null for nobody and nothing paid for, `unknown` when it could not be told just now. */
 export type PaidPriceAnswer = PaidPrice | null | "unknown";

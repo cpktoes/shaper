@@ -1,11 +1,13 @@
 import { SignInBanner } from "@/components/auth/sign-in-banner";
 import { BoardLockScope } from "@/components/design/board-lock-scope";
 import { CardFailedStrip } from "@/components/design/card-failed-strip";
+import { EarlyUserStrip } from "@/components/design/early-user-strip";
 import { PhoneUndoBar } from "@/components/design/phone-undo-bar";
 import { RackFullStrip } from "@/components/design/rack-full-strip";
 import { ToolbarTip } from "@/components/design/toolbar-tip";
 import { RailLegendProvider } from "@/components/rails/rail-legend-provider";
 import { resolveCardFailedNotice } from "@/lib/billing/card-failed-server";
+import { resolveEarlyStripNotice } from "@/lib/early-user-server";
 
 /**
  * Nested layout for every /design/* screen. Shared chrome now lives one level up, in the root
@@ -17,6 +19,8 @@ import { resolveCardFailedNotice } from "@/lib/billing/card-failed-server";
  * after it (that one is for a signed-in shaper whose rack is full, the banner for a visitor, so the two are never
  * drawn together), mounting `CardFailedStrip` (Phase 29, D-06) right after that, for a shaper whose card failed (rarely
  * the full-rack strip stands above it: a full rack and a failed card are both true, and each says its own thing),
+ * mounting `EarlyUserStrip` (Phase 30, plan 30-07) in that same place, for an early user in the last week of their free
+ * month (of those two at most one is ever drawn, and a failed card comes first),
  * mounting `ToolbarTip` below them for the same
  * reason — once, so it appears on every design screen and nowhere else — sitting BELOW the
  * sign-in banner so the standing strip the app already ships keeps the position it has held for
@@ -35,18 +39,19 @@ import { resolveCardFailedNotice } from "@/lib/billing/card-failed-server";
  * its context element — so it cannot disturb the flex sizing chain the rest of this comment is
  * about. `BoardLockScope` (quick 261008-lsy, Plan 02) wraps all of it so every control on a design
  * screen can grey itself while the open board is locked; it too paints no DOM of its own, and it
- * sits below the root layout's top bar, gear menu and ☰ sheet, which therefore stay usable. The banner, the two strips and the tip are all `flex-none`; each editor already declares
+ * sits below the root layout's top bar, gear menu and ☰ sheet, which therefore stay usable. The banner, the strips and the tip are all `flex-none`; each editor already declares
  * `flex-1`/`min-h-0` on its own root, so adding any bar here does not disturb that sizing chain —
  * and `PhoneUndoBar` is fixed to the window at every width, so it never changes the layout.
  *
- * `async` because it waits for one answer from the server, whether this shaper's card failed (`resolveCardFailedNotice`):
- * remembered for the request, never asked of Stripe, and at most one read of the account's own record, made only for a
+ * `async` because it waits for two answers from the server: whether an early user's free month is in its last week
+ * (`resolveEarlyStripNotice`), which the root layout has already worked out, and whether this shaper's card failed
+ * (`resolveCardFailedNotice`): remembered for the request, never asked of Stripe, and at most one read of the account's own record, made only for a
  * signed-in shaper on a paid plan once charging is on. Everyone else is answered from what the root layout has already
  * read. Next keeps this layout as a shaper walks from page to page, so the answer is asked for again on a fresh load and
  * whenever the page is read again, which is what coming back from Stripe's page does (`components/billing/plan-return.tsx`).
  */
 export default async function DesignLayout(props: LayoutProps<"/design">) {
-  const cardFailed = await resolveCardFailedNotice();
+  const [cardFailed, early] = await Promise.all([resolveCardFailedNotice(), resolveEarlyStripNotice()]);
   return (
     <RailLegendProvider>
       <BoardLockScope>
@@ -54,6 +59,7 @@ export default async function DesignLayout(props: LayoutProps<"/design">) {
           <SignInBanner />
           <RackFullStrip />
           <CardFailedStrip notice={cardFailed} />
+          <EarlyUserStrip notice={cardFailed === null ? early : null} />
           <ToolbarTip />
           {props.children}
           <PhoneUndoBar />
