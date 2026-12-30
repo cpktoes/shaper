@@ -32,6 +32,8 @@ still off (`SHAPER_TIERS_LIVE=interim`), about a week before launch day.
   (30-CONTEXT D-24). Cancelled before that day, nothing is charged. A card that fails has 14 days. The terms and the FAQ must say this and not the old rule
   (paying ended the free month at once). Look for the old rule in every draft.
 - **D-09: His home address and legal name are never in the repository, a test, a picture, a log or a chat.** He types them himself.
+- **D-13: Early users include everyone who signs up until launch day** (2026-12-29: "yes, early users include signups until launch day").
+  The view-only pricing page says so in one line.
 
 ### Defaults he was not asked about
 He sees them at his look and may overturn any.
@@ -40,8 +42,6 @@ He sees them at his look and may overturn any.
 - **D-11:** The dates come from one setting, the launch day. The last free day, the half-price day and the words that name them are worked out from it by the
   same rule the early-user record uses (`lib/entitlements`), never typed twice. The new-terms day is a dated line in the terms themselves.
 - **D-12:** The note on the site is the strip and small window written in `words/notice-draft.txt`, put away once closed, gone by itself on launch day.
-- **D-13:** Anyone who signs up between the notice and launch day is an early user too; the view-only page says so in one line, because it is true and
-  it is an invitation.
 - **D-14:** The email is sent as a Resend broadcast from the founder's own Resend page. The app sends nothing. The phase leaves him the finished email, how
   to load the list, and a short sheet of steps. Whoever deleted an account is not on the list.
 </decisions>
