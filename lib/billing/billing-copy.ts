@@ -171,6 +171,17 @@ const CANCEL_BUTTON = "Cancel";
 /** A first plan's title. */
 const startTitle = (plan: OfferedPlan): string => `Start your ${TIER_NAMES[plan.tier]} plan`;
 
+
+/**
+ * The words beside the box: that the plan renews, and when the shaper asks for it to start. `start` is the end of the
+ * sentence, less its full stop. A first purchase starts now; an early user who buys in their free month asks for it to
+ * start on the day that month ends (`lib/billing/early-copy.ts`, Phase 30, D-24).
+ */
+export const tickWords = (start: string): string => `I agree that my plan renews until I cancel, and I ask for it to start ${start}.`;
+
+/** When a first purchase starts, as the words beside the box say it. */
+export const START_NOW = "now";
+
 /**
  * The agreement window's words for the plan under a lookup key, or null when they can't be said: no such plan is on
  * offer, or `termsDay` is not a day as the Terms page writes one. `termsDay` is the server's own read of that page
@@ -186,7 +197,7 @@ export function agreementWords(lookupKey: unknown, termsDay: string | null | und
     title: startTitle(plan),
     lines: [priceWords(plan.cents, plan.interval), renewsWords(plan.interval), REFUND_WORDS],
     terms: termsLineOf(termsDay),
-    tick: "I agree that my plan renews until I cancel, and I ask for it to start now.",
+    tick: tickWords(START_NOW),
     go: GO_WORDS,
     cancel: CANCEL_BUTTON,
   };

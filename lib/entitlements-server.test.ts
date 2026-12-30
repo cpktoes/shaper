@@ -911,7 +911,7 @@ describe("an early user's free month, in the server's own answer (Phase 30, D-01
     expect(resolved.entitlements.live).toBe(true);
     expect(featuresOf(resolved.entitlements)).toEqual(FEATURE_IDS.filter((feature) => tierHas("low", feature)));
     expect(resolved.entitlements.limits).toEqual({ ...LIMITS.low });
-    expect(resolved.early).toEqual({ freeUntil: FREE_UNTIL, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+    expect(resolved.early).toEqual({ freeUntil: FREE_UNTIL, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null, freeMonthEnds: FREE_UNTIL, firstPaymentAt: null });
     // One calendar month after the moment, and sixty days of 24 hours after it.
     expect(resolved.early?.freeUntil?.toISOString()).toBe("2027-02-20T17:00:00.000Z");
     expect(resolved.early!.halfPriceUntil!.getTime() - LAUNCH.getTime()).toBe(60 * 24 * 60 * 60 * 1000);
@@ -946,18 +946,18 @@ describe("an early user's free month, in the server's own answer (Phase 30, D-01
     vi.setSystemTime(FREE_UNTIL);
     const atTheEnd = await resolveEntitlementsNow();
     expect(atTheEnd.entitlements.tier).toBe("free");
-    expect(atTheEnd.early).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+    expect(atTheEnd.early).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null, freeMonthEnds: null, firstPaymentAt: null });
   });
 
   it("at the 60 days' end the standing says they are over and names the day they ended", async () => {
     settings({ live: "1" });
     readAccountEntitlement.mockResolvedValue(EARLY);
     vi.setSystemTime(new Date(HALF_PRICE_UNTIL.getTime() - 1000));
-    expect((await resolveEntitlementsNow()).early).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+    expect((await resolveEntitlementsNow()).early).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null, freeMonthEnds: null, firstPaymentAt: null });
     vi.setSystemTime(HALF_PRICE_UNTIL);
     const after = await resolveEntitlementsNow();
     expect(after.entitlements.tier).toBe("free");
-    expect(after.early).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL });
+    expect(after.early).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL, freeMonthEnds: null, firstPaymentAt: null });
   });
 
   it("a launch moment still to come gives nothing: free, and no standing", async () => {
@@ -1084,7 +1084,7 @@ describe("an early user's free month, in the server's own answer (Phase 30, D-01
       const resolved = await resolveEntitlementsNow();
       expect(resolved.entitlements.tier).toBe("high");
       expect(resolved.heldForGood).toBe(true);
-      expect(resolved.early).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+      expect(resolved.early).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null, freeMonthEnds: FREE_UNTIL, firstPaymentAt: null });
     });
 
     it("held for good is a fact of the grant, whatever the switch says: off, interim and on all say so, and none gives a standing unless on", async () => {

@@ -83,6 +83,8 @@ export function subscriptionLike(subscription: Stripe.Subscription): StripeSubsc
     cancel_at_period_end: subscription.cancel_at_period_end === true,
     canceled_at: subscription.canceled_at ?? null,
     ended_at: subscription.ended_at ?? null,
+    // The moment billing is counted from: for a plan bought in the free month, the moment of its first payment.
+    billing_cycle_anchor: typeof subscription.billing_cycle_anchor === "number" ? subscription.billing_cycle_anchor : null,
     latest_invoice: invoiceLike(subscription.latest_invoice),
     items: {
       data: subscription.items.data.map((item) => ({

@@ -932,34 +932,34 @@ describe("the early users' free month (Phase 30): with the switch on, the low ti
 
   describe("earlyStanding: where an early user stands at a moment", () => {
     it("in the free month with no plan: the free month's end, and the 60 days open", () => {
-      expect(earlyStanding(early(), NOW)).toEqual({ freeUntil: FREE_UNTIL, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+      expect(earlyStanding(early(), NOW)).toEqual({ freeUntil: FREE_UNTIL, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null, freeMonthEnds: FREE_UNTIL, firstPaymentAt: null });
     });
 
     it("the free month's end is there one second before it and gone at the end moment, exactly when the reader answers free", () => {
       expect(earlyStanding(early(), at(FREE_UNTIL, -SECOND))?.freeUntil).toEqual(FREE_UNTIL);
       expect(tierAt(early(), at(FREE_UNTIL, -SECOND))).toBe("low");
-      expect(earlyStanding(early(), FREE_UNTIL)).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+      expect(earlyStanding(early(), FREE_UNTIL)).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null, freeMonthEnds: null, firstPaymentAt: null });
       expect(tierAt(early(), FREE_UNTIL)).toBe("free");
     });
 
     it("one second before the 60 days' end they are open and no ended day is named; at the end moment they are closed and it is", () => {
-      expect(earlyStanding(early(), at(HALF_PRICE_UNTIL, -SECOND))).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
-      expect(earlyStanding(early(), HALF_PRICE_UNTIL)).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL });
-      expect(earlyStanding(early(), at(HALF_PRICE_UNTIL, SECOND))).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL });
+      expect(earlyStanding(early(), at(HALF_PRICE_UNTIL, -SECOND))).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null, freeMonthEnds: null, firstPaymentAt: null });
+      expect(earlyStanding(early(), HALF_PRICE_UNTIL)).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL, freeMonthEnds: null, firstPaymentAt: null });
+      expect(earlyStanding(early(), at(HALF_PRICE_UNTIL, SECOND))).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL, freeMonthEnds: null, firstPaymentAt: null });
     });
 
     it("a year on the account still has a standing, and it names the day the 60 days ended", () => {
-      expect(earlyStanding(early(), at(LAUNCH, 365 * DAY))).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL });
+      expect(earlyStanding(early(), at(LAUNCH, 365 * DAY))).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL, freeMonthEnds: null, firstPaymentAt: null });
     });
 
     it("before the launch moment there is no standing at all, and at it there is", () => {
       expect(earlyStanding(early(), at(LAUNCH, -SECOND))).toBeNull();
-      expect(earlyStanding(early(), LAUNCH)).toEqual({ freeUntil: FREE_UNTIL, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+      expect(earlyStanding(early(), LAUNCH)).toEqual({ freeUntil: FREE_UNTIL, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null, freeMonthEnds: FREE_UNTIL, firstPaymentAt: null });
     });
 
     it("a shaper on a paid plan or a grant is on that, not on the free month: no free month's end, and the 60 days still open", () => {
       for (const record of [early(paidFor("low")), early(paidFor("high")), early({ grantTier: "low" }), early({ grantTier: "high" }), early({ grantTier: "low", grantEndsAt: TOMORROW })]) {
-        expect(earlyStanding(record, NOW)).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+        expect(earlyStanding(record, NOW)).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null, freeMonthEnds: FREE_UNTIL, firstPaymentAt: null });
       }
     });
 
@@ -978,10 +978,10 @@ describe("the early users' free month (Phase 30): with the switch on, the low ti
         early({ ...paidFor("low"), paidStatus: "past_due", pastDueSince: at(ended, -14 * DAY) }),
       ]) {
         const justAfter = earlyStanding(record, at(ended, SECOND));
-        expect(justAfter).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+        expect(justAfter).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null, freeMonthEnds: null, firstPaymentAt: null });
         expect(earlyStanding(record, at(HALF_PRICE_UNTIL, -SECOND))?.halfPriceUntil).toEqual(HALF_PRICE_UNTIL);
         // After that date a plan that has ended is a new purchase at the normal price, as D-02 says.
-        expect(earlyStanding(record, HALF_PRICE_UNTIL)).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL });
+        expect(earlyStanding(record, HALF_PRICE_UNTIL)).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL, freeMonthEnds: null, firstPaymentAt: null });
       }
     });
 
@@ -1025,7 +1025,7 @@ describe("the early users' free month (Phase 30): with the switch on, the low ti
     });
 
     it("an account whose top-tier plan came from the old Pro tag is an early user like any other (Phase 30, D-22)", () => {
-      expect(earlyStanding(OWNER, NOW)).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+      expect(earlyStanding(OWNER, NOW)).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null, freeMonthEnds: FREE_UNTIL, firstPaymentAt: null });
     });
 
     it.each([

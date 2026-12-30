@@ -28,6 +28,16 @@
  * `why: "price"` and the moment the 60 days ended, so the window can say that half price has passed, and on which day.
  * Every other mismatch (a word changed, the free month ended, a version nobody knows) is `why: "words"` with no day.
  *
+ * **A plan bought in the free month is first paid for the day the free month ends (plan 30-11, D-24).** While an
+ * early user's free month is open and its end is at least two hours ahead (`firstPaymentLaterAt` in
+ * `first-payment.ts`), the offer carries that moment: the words say that nothing is paid today and name the day, and
+ * Stripe is told to take the first payment at that moment and to charge nothing for the time before it
+ * (`billing_cycle_anchor` in whole seconds, rounded up, with `proration_behavior: "none"`). Never a trial: Stripe's
+ * page would then say days free. The decision is made from the account's own record and the server's clock alone. The
+ * browser's one part is to name its time zone, which the day in the words is written for; a different zone gives
+ * different words and the same moment. In the free month's last two hours, and for everyone not in a free month,
+ * nothing of this is sent and the plan is charged at the purchase, as it always was.
+ *
  * **An account held for good is never sold a plan (D-21).** The site owner's own account and the accounts marked by
  * hand hold the top tier by a grant with no end date, and are never to be charged. The action hands that fact in from
  * the server's own read of the record (`heldForGood`), and such a press is answered as already having the plan before
@@ -72,12 +82,15 @@
  */
 
 import { CONSENT_KIND_NEW } from "@/lib/db/billing-writes";
+import { HALF_PRICE_DAYS, foundingDates } from "@/lib/entitlements/founding";
 import type { EarlyStanding } from "@/lib/entitlements/reader";
 import { isTermsDay } from "@/lib/legal/documents";
 import { OFFERED_PLANS, agreementText, agreementWords, agreementWordsVersion, offeredPlanOf, type AgreementWords, type OfferedPlan } from "./billing-copy";
 import { earlyAgreementText, earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "./early-copy";
+import { firstPaymentLaterAt, firstPaymentSeconds } from "./first-payment";
 import { foundersCents, foundersOfferAt, offeredLookupKey } from "./founders-guard";
 import { hasLivePlan, isLiveStatus, tierOfProduct, type StripeSubscriptionLike } from "./plan-state";
+import { planDayText } from "./plan-view";
 import { PLAN_MARK_WELCOME, withPlanMark, type ReturnPath } from "./return-path";
 import { STRIPE_CURRENCY, isFoundersLookupKey } from "./stripe-catalog";
 import { syncFromStripe, type CheckoutParams, type StripePriceLike, type SyncDeps } from "./sync";
@@ -133,6 +146,11 @@ export interface CheckoutInput {
    * browser's request. Null, or anything that is not a day as that page writes one, and nothing is sold.
    */
   termsDay: string | null;
+  /**
+   * From the browser, already cut down to a time zone's name by the action: where the shaper is. Read for one thing
+   * only, the calendar day a first payment is written as in the words. Left out, the server's own zone.
+   */
+  timeZone?: string;
 }
 
 export type CheckoutOutcome =
@@ -180,14 +198,23 @@ export interface CheckoutParamsInput {
   origin: string;
   returnPath: ReturnPath;
   now: Date;
+  /**
+   * For a plan bought in the free month: the moment of its first payment, from the server's own offer. Left out or
+   * null, the plan is charged at the purchase.
+   */
+  firstPaymentAt?: Date | null;
 }
 
 /**
  * The request for one checkout. Stripe is the seller (Managed Payments), so none of the parameters it refuses there
  * is sent (`refusedParamsIn` in `test-checkout.ts` lists the sixteen, and the test holds this against it).
+ *
+ * With a first payment that waits (`firstPaymentAt`), the plan carries that moment in whole seconds, rounded up, and
+ * no part-charge for the time before it. Without one it carries neither. It never carries a trial.
  */
 export function buildCheckoutParams(input: CheckoutParamsInput): CheckoutParams {
   const marks = { [CONSENT_ID_KEY]: input.consentId, [OWNER_ID_KEY]: input.clerkUserId };
+  const later = input.firstPaymentAt instanceof Date && !Number.isNaN(input.firstPaymentAt.getTime()) ? input.firstPaymentAt : null;
   return {
     mode: "subscription",
     managed_payments: { enabled: true },
@@ -195,7 +222,10 @@ export function buildCheckoutParams(input: CheckoutParamsInput): CheckoutParams 
     client_reference_id: input.clerkUserId,
     line_items: [{ price: input.priceId, quantity: 1 }],
     metadata: { ...marks },
-    subscription_data: { metadata: { ...marks } },
+    subscription_data: {
+      metadata: { ...marks },
+      ...(later === null ? {} : { billing_cycle_anchor: firstPaymentSeconds(later), proration_behavior: "none" as const }),
+    },
     // Paid: back where they were, with the mark that makes the page ask the server what their plan is.
     success_url: `${input.origin}${withPlanMark(input.returnPath, PLAN_MARK_WELCOME)}`,
     // Backed out: back where they were, and nothing else.
@@ -219,6 +249,17 @@ export interface CheckoutOffer {
   text: string;
   /** The version a press must send to agree to this offer. */
   version: string;
+  /**
+   * For a plan bought in the free month: the moment of its first payment, the free month's end. Null for a plan
+   * charged at the purchase. The words say which, so the version does too.
+   */
+  firstPaymentAt: Date | null;
+}
+
+/** The moment an offer is made at, and where the shaper is. Both are the server's to supply: its clock, and the zone the action cleaned. */
+export interface OfferMoment {
+  now: Date;
+  timeZone?: string;
 }
 
 /**
@@ -228,13 +269,19 @@ export interface CheckoutOffer {
  *
  * The price's name comes from the guard's one rule (`offeredLookupKey`) for the offer `foundersOfferAt` answers: the
  * founders' key while the account's 60 days are open, and the normal key for everyone else. A founders' key carries the
- * price list's own cents and the early user's words, with the charged-today line only while the free month is what the
- * account is on. A normal key carries the tier table's cents and the normal words.
+ * price list's own cents and the early user's words. A normal key carries the tier table's cents and the normal words.
+ *
+ * `at` is the moment of the offer and where the shaper is. With it, an early user whose free month is open by the
+ * calendar, with its end at least the lead away, is offered a first payment at that end (D-24): the words name its day
+ * in that zone, and the offer carries the moment. The free month's end is read from `early`, the server's own answer
+ * for the account's record, and from nothing else. Otherwise, and whenever `at` is left out, the plan is charged at
+ * the purchase: the words carry the charged-today line while the free month is what the account is on, and nothing
+ * about a day.
  *
  * Null when the price list could not stand behind an offer (no key, no figure, or words that can't be said, which
  * includes a Terms' day that is not a day): nothing is then sold at any price.
  */
-export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null | undefined, termsDay: string | null): CheckoutOffer | null {
+export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null | undefined, termsDay: string | null, at?: OfferMoment | null): CheckoutOffer | null {
   const standing = early ?? null;
   const offered = offeredLookupKey({ foundersOffer: foundersOfferAt(standing), tier: plan.tier, interval: plan.interval });
   if (offered.status !== "ok") return null;
@@ -246,35 +293,59 @@ export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null 
     const text = agreementText(plan.lookupKey, termsDay);
     const version = agreementWordsVersion(termsDay);
     if (words === null || text === null || version === null) return null;
-    return { lookupKey: plan.lookupKey, cents: plan.cents, words, text, version };
+    return { lookupKey: plan.lookupKey, cents: plan.cents, words, text, version, firstPaymentAt: null };
   }
 
   const cents = foundersCents(plan.tier, plan.interval);
   if (cents === null) return null;
+  // The first payment waits for the free month's end only when the server's own clock and the account's own record
+  // say that end is far enough ahead. Its day is written for where the shaper is.
+  const firstPaymentAt = at === null || at === undefined ? null : firstPaymentLaterAt(standing?.freeMonthEnds, at.now.getTime());
+  const firstPaymentDay = firstPaymentAt === null ? null : planDayText(firstPaymentAt, at?.timeZone);
+  if (firstPaymentAt !== null && firstPaymentDay === null) return null;
   const said: EarlyAgreementInput = {
     lookupKey: plan.lookupKey,
     earlyCents: cents,
     usualCents: plan.cents,
     freeMonth: standing !== null && standing.freeUntil !== null,
     termsDay,
+    firstPaymentDay,
   };
   const words = earlyAgreementWords(said);
   const text = earlyAgreementText(said);
   const version = earlyAgreementVersion(said);
   if (words === null || text === null || version === null) return null;
-  return { lookupKey: offered.lookupKey, cents, words, text, version };
+  return { lookupKey: offered.lookupKey, cents, words, text, version, firstPaymentAt };
+}
+
+/** The length of the 60 days, as a time. */
+const HALF_PRICE_MS = HALF_PRICE_DAYS * 24 * 60 * 60 * 1000;
+
+/**
+ * The day an account's free month ended, written for where the shaper is, worked out from the moment its 60 days
+ * ended: that moment is the launch moment and the 60 days, and the free month's end is counted from the same launch
+ * moment (`foundingDates`). Null where there is no such moment.
+ */
+function freeMonthEndDayOf(halfPriceEndedAt: Date | null | undefined, timeZone: string | undefined): string | null {
+  if (!(halfPriceEndedAt instanceof Date) || Number.isNaN(halfPriceEndedAt.getTime())) return null;
+  const dates = foundingDates(new Date(halfPriceEndedAt.getTime() - HALF_PRICE_MS));
+  return dates === null ? null : planDayText(dates.freeUntil, timeZone);
 }
 
 /**
- * The versions the early user's words for one plan can have today: with the charged-today line, and without it, each
- * for the day the Terms are dated now.
+ * The versions the early user's words for one plan can have, each for the day the Terms are dated now: with the
+ * charged-today line, without it, and (with `firstPaymentDay`) the words that name the day a first payment waits for.
  */
-function earlyVersionsOf(plan: OfferedPlan, termsDay: string | null): string[] {
+function earlyVersionsOf(plan: OfferedPlan, termsDay: string | null, firstPaymentDay: string | null): string[] {
   const cents = foundersCents(plan.tier, plan.interval);
   if (cents === null) return [];
-  return [true, false]
-    .map((freeMonth) => earlyAgreementVersion({ lookupKey: plan.lookupKey, earlyCents: cents, usualCents: plan.cents, freeMonth, termsDay }))
-    .filter((version): version is string => version !== null);
+  const said = { lookupKey: plan.lookupKey, earlyCents: cents, usualCents: plan.cents, termsDay };
+  return [
+    earlyAgreementVersion({ ...said, freeMonth: true }),
+    earlyAgreementVersion({ ...said, freeMonth: false }),
+    // Named for a day, the words are the same with and without the free month being what the account is on.
+    firstPaymentDay === null ? null : earlyAgreementVersion({ ...said, freeMonth: true, firstPaymentDay }),
+  ].filter((version): version is string => version !== null);
 }
 
 /**
@@ -285,6 +356,9 @@ function earlyVersionsOf(plan: OfferedPlan, termsDay: string | null): string[] {
  * Terms' day now (`termsDay`). Then the moment they ended rides along, for the window to name the day. A stranger who
  * sends an early version was never offered half price, so nothing is said to them about a day it ended: theirs is a
  * change of words, like any other. So is a version built with an older date of the Terms.
+ *
+ * The early words that name a first payment's day (D-24) are among the versions recognised, for the day that account's
+ * own free month ended, written for `timeZone`: where the shaper is, as the press named it.
  */
 export function wordsChangedFor(
   plan: OfferedPlan,
@@ -292,10 +366,15 @@ export function wordsChangedFor(
   early: EarlyStanding | null | undefined,
   sentVersion: unknown,
   termsDay: string | null,
+  timeZone?: string,
 ): WordsChanged {
   const ended = early?.halfPriceEndedAt;
   const endedAt = ended instanceof Date && !Number.isNaN(ended.getTime()) ? ended.toISOString() : null;
-  const priceChanged = endedAt !== null && !isFoundersLookupKey(offer.lookupKey) && typeof sentVersion === "string" && earlyVersionsOf(plan, termsDay).includes(sentVersion);
+  const priceChanged =
+    endedAt !== null &&
+    !isFoundersLookupKey(offer.lookupKey) &&
+    typeof sentVersion === "string" &&
+    earlyVersionsOf(plan, termsDay, freeMonthEndDayOf(ended, timeZone)).includes(sentVersion);
   return {
     kind: "words-changed",
     words: offer.words,
@@ -354,10 +433,11 @@ export async function startCheckoutFor(deps: SyncDeps, input: CheckoutInput): Pr
   // and nothing is sold: said before anything is read, written or asked of Stripe.
   const termsDay = isTermsDay(input.termsDay) ? input.termsDay : null;
   if (termsDay === null) return { kind: "no-terms-day" };
-  // The offer for this account now, from the server's own read of its record. The browser named only the plan.
-  const offer = checkoutOfferFor(plan, input.early, termsDay);
+  // The offer for this account now, from the server's own read of its record and the server's own clock. The browser
+  // named only the plan, and where it is.
+  const offer = checkoutOfferFor(plan, input.early, termsDay, { now: deps.now(), timeZone: input.timeZone });
   if (offer === null) return { kind: "price-mismatch" };
-  if (input.wordsVersion !== offer.version) return wordsChangedFor(plan, offer, input.early, input.wordsVersion, termsDay);
+  if (input.wordsVersion !== offer.version) return wordsChangedFor(plan, offer, input.early, input.wordsVersion, termsDay, input.timeZone);
 
   const customerId = await customerFor(deps, input.clerkUserId);
 
@@ -406,6 +486,7 @@ export async function startCheckoutFor(deps: SyncDeps, input: CheckoutInput): Pr
     origin: input.origin,
     returnPath: input.returnPath,
     now,
+    firstPaymentAt: offer.firstPaymentAt,
   });
   const session = await deps.stripe.createCheckoutSession(params, `checkout:${consentId}`);
   await deps.store.attachCheckoutSession(consentId, session.id);

@@ -18,6 +18,12 @@
  * - **A tier only goes up on a paid invoice.** When Stripe's plan is on a higher tier than the stored one, the higher
  *   tier is written only if the plan's latest invoice is paid. Otherwise the stored tier stays. This is what stops a
  *   declined card from handing out a plan, on a first purchase and on a move up alike.
+ * - **One exception: a plan an early user bought in their free month** (Phase 30, plan 30-11; the founder's ruling
+ *   D-24). Its card was taken and nothing is charged until the free month ends, so there is no paid bill to wait for.
+ *   `opensBeforeFirstCharge` is the one rule that says a plan is such a plan, and `paidFactsFrom` is its one caller.
+ *   Where it holds, the tier Stripe has is written though no bill is paid, and the paid time is written as ending at
+ *   the first payment's own moment, whatever period Stripe reports before it. The rule holds only while that moment
+ *   is still ahead: from then on the plan is read like any other.
  * - **A stored plan that has ended is no plan.** A stored tier counts only while the stored status is one of
  *   `LIVE_STATUSES`. So buying again after a plan ended is a first purchase, and an unpaid one unlocks nothing.
  * - **A stored tier belongs to the stored plan.** It counts only when the plan Stripe is being read for is that same
@@ -43,13 +49,14 @@
  *   never finished, a product that is not ours) stores no price. So a shaper is never shown one plan at another
  *   plan's price.
  *
- * Every time here is one of Stripe's own, in seconds, turned into a date. Nothing reads a clock.
+ * Every time here is one of Stripe's own, in seconds, turned into a date. Nothing reads a clock: the one rule that
+ * needs the time of the read is handed it.
  *
- * Pure on purpose: no Stripe SDK, no database, no framework. It imports only the price list, for the two products
- * (`lib/billing/stripe-isolation.test.ts` holds that).
+ * Pure on purpose: no Stripe SDK, no database, no framework. It imports only the price list, for the two products and
+ * the early users' prices (`lib/billing/stripe-isolation.test.ts` holds that).
  */
 
-import { PRODUCTS, type BillingInterval, type Tier } from "./stripe-catalog";
+import { PRICES, PRODUCTS, type BillingInterval, type Tier } from "./stripe-catalog";
 
 /**
  * Stripe's statuses for a plan that still exists and may yet be paid for. A customer with a plan in any of them is
@@ -75,6 +82,11 @@ export interface StripeSubscriptionLike {
   cancel_at_period_end: boolean;
   canceled_at: number | null;
   ended_at: number | null;
+  /**
+   * The moment the plan's billing is counted from, in seconds. For a plan bought in the free month it is the moment of
+   * the first payment (plan 30-11, D-24). Optional, so a plan built by hand without one still reads, as a plan with none.
+   */
+  billing_cycle_anchor?: number | null;
   items: {
     data: readonly {
       current_period_start: number;
@@ -225,26 +237,95 @@ export function centsOf(value: unknown): number | null {
 }
 
 /**
+ * What the rule for a plan bought in the free month is told about the account and the moment of the read. All three
+ * come from the server: the account's own launch moment, the free month's end worked out from it, and the clock.
+ */
+export interface FirstChargeContext {
+  /** The moment the account became an early user. Null for an account that is not one. */
+  launchAt: Date | null;
+  /** The moment that account's free month ends. Null for an account that is not an early user. */
+  freeMonthEnds: Date | null;
+  /** The time of this read of Stripe. */
+  now: Date;
+}
+
+/** A Date's time, or null for anything that is not a real Date holding a real time. */
+function timeOfDate(value: unknown): number | null {
+  if (!(value instanceof Date)) return null;
+  const time = value.getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+/**
+ * True for a plan an early user bought in their free month whose first payment is still ahead (plan 30-11, D-24): the
+ * one plan that is stored, and opens, before any bill is paid. True only when ALL of these hold:
+ *
+ * - the context carries the account's launch moment, its free month's end and the time of the read;
+ * - Stripe's word for the plan is `active` or `trialing`;
+ * - the plan's first payment moment (Stripe's `billing_cycle_anchor`) is a whole number of seconds, later than the
+ *   time of the read;
+ * - that moment is later than the launch moment and no later than the free month's end, rounded up to the whole
+ *   second Stripe was told;
+ * - the plan has exactly one item, on one of our two products, and what it charges is the early user's price for that
+ *   plan and interval, from the price list.
+ *
+ * Anything else is false, and the plan is then read by the paid-invoice rule like any other. So a plan at the normal
+ * price, a plan of an account that is not an early user, a first payment set for after the free month, and a plan
+ * whose first payment's moment has come all wait for a paid bill.
+ *
+ * Nothing here rests on what Stripe reports for the plan's period or its bill before the first payment: neither is
+ * read.
+ */
+export function opensBeforeFirstCharge(subscription: StripeSubscriptionLike | null, context: FirstChargeContext | null | undefined): boolean {
+  if (subscription === null || context === null || context === undefined) return false;
+  const launch = timeOfDate(context.launchAt);
+  const freeMonthEnds = timeOfDate(context.freeMonthEnds);
+  const now = timeOfDate(context.now);
+  if (launch === null || freeMonthEnds === null || now === null) return false;
+  if (subscription.status !== "active" && subscription.status !== "trialing") return false;
+
+  const anchor = subscription.billing_cycle_anchor;
+  if (typeof anchor !== "number" || !Number.isInteger(anchor)) return false;
+  const firstPayment = anchor * 1000;
+  if (!(firstPayment > now)) return false;
+  if (!(firstPayment > launch) || !(firstPayment <= Math.ceil(freeMonthEnds / 1000) * 1000)) return false;
+
+  if (subscription.items.data.length !== 1) return false;
+  const [item] = subscription.items.data;
+  const tier = tierOfSubscription(subscription);
+  const interval = INTERVALS.find((each) => each === item.price.recurring?.interval) ?? null;
+  if (tier === null || interval === null) return false;
+  const early = PRICES.find((price) => price.set === "founders" && price.tier === tier && price.interval === interval);
+  return early !== undefined && centsOf(item.price.unit_amount) === early.cents;
+}
+
+/**
  * The facts to store for the plan that governs, given what the record held before. `subscription` is null when Stripe
  * lists no plan at all, and the facts are then all null. See the header for each rule.
+ *
+ * `firstCharge` is what `opensBeforeFirstCharge` needs to know of the account. Left out, no plan is ever taken for one
+ * bought in the free month, and every tier waits for a paid bill.
  */
-export function paidFactsFrom(subscription: StripeSubscriptionLike | null, stored: StoredPlan | null): PaidFacts {
+export function paidFactsFrom(subscription: StripeSubscriptionLike | null, stored: StoredPlan | null, firstCharge?: FirstChargeContext | null): PaidFacts {
   if (subscription === null) return { ...NO_PAID_FACTS };
 
   const item = subscription.items.data[0];
   const invoice = typeof subscription.latest_invoice === "object" ? subscription.latest_invoice : null;
   const live = isLiveStatus(subscription.status);
 
-  // A tier only goes up on a paid invoice. At or below the stored tier it is written as Stripe has it.
+  // A tier only goes up on a paid invoice, or for a plan bought in the free month whose first payment is still ahead.
+  // At or below the stored tier it is written as Stripe has it.
   const held = storedTier(stored, subscription.id);
   const atStripe = tierOfSubscription(subscription);
-  const tier = rank(atStripe) > rank(held) && invoice?.status !== "paid" ? held : atStripe;
+  const waiting = opensBeforeFirstCharge(subscription, firstCharge);
+  const tier = rank(atStripe) > rank(held) && invoice?.status !== "paid" && !waiting ? held : atStripe;
   // The price belongs to the tier. With no tier stored there is no price to store. Where the tier is held back, so is
   // the price the record held for this plan. Otherwise it is the figure on the plan's own price at Stripe.
   const heldBack = tier !== atStripe;
   const amountCents = tier === null ? null : centsOf(heldBack ? stored?.amountCents : item?.price.unit_amount);
 
-  const periodEnd = item?.current_period_end ?? null;
+  // A plan waiting for its first payment is paid up to that payment's own moment, whatever period Stripe reports.
+  const periodEnd = waiting ? (subscription.billing_cycle_anchor ?? null) : (item?.current_period_end ?? null);
   const ending = subscription.cancel_at ?? (subscription.cancel_at_period_end ? periodEnd : null);
   const cancelAt = live ? ending : (subscription.ended_at ?? ending ?? subscription.canceled_at);
 

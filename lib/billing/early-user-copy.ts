@@ -8,6 +8,10 @@
  * the day it stopped (`planDayText`), which is the day after. Both are written by the page, in the shaper's own time
  * zone, and are handed in here already written out.
  *
+ * **A plan bought in the free month (plan 30-11, D-24).** Its first payment is taken the day the free month ends. That
+ * day is the day the month stops (`planDayText`), the same day the agreement window named. Your plan says it where it
+ * would have said when the plan renews, and the note on the way back from Stripe's page says the plan starts then.
+ *
  * Loaded by the browser: it types no price and imports no price list. The early user's price on the strip arrives as a
  * number from the server, for that one account. Nothing here says a price never changes (D-16), and the sentence that
  * says a plan or a free month is over is followed by the app's own words that every board is kept.
@@ -35,6 +39,16 @@ export const EARLY_USER_COPY = {
     keptBoards: KEPT_BOARDS_WORDS,
     /** Under the price of a plan at the early user's price. */
     halfPrice: "Half price for as long as your plan keeps running.",
+    /**
+     * For a plan bought in the free month and not yet charged, where a plan that renews says its renewal's day (D-24).
+     * `day` is the day the free month ends.
+     */
+    firstPayment: (day: string): string => `First payment on ${day}, when your free month ends.`,
+  },
+  /** The note on the way back from Stripe's page, for a plan bought in the free month (D-24). */
+  note: {
+    /** `name` is the plan's, from the tier table; `day` is the day the free month ends. */
+    startsOn: (name: string, day: string): string => `Your ${name} plan starts ${day}. You pay nothing until then.`,
   },
   /** The strip above the rack and on the design pages, in the free month's last week. */
   strip: {
@@ -96,4 +110,24 @@ export function noPlanLines(usual: string, view: Pick<PlanView, "ended" | "halfP
   if (day === null) return [usual];
   const { freeMonthEnded, keptBoards } = EARLY_USER_COPY.yourPlan;
   return [freeMonthEnded(day), keptBoards, startBy];
+}
+
+/**
+ * Your plan's line for a plan bought in the free month and not yet charged: the day of its first payment, in a time
+ * zone (the browser's own when none is given). Null for every other view, and then the page says what it always did.
+ */
+export function firstPaymentLine(view: Pick<PlanView, "kind" | "firstPaymentAt">, timeZone?: string): string | null {
+  if (view.kind !== "paid") return null;
+  const day = planDayText(view.firstPaymentAt, timeZone);
+  return day === null ? null : EARLY_USER_COPY.yourPlan.firstPayment(day);
+}
+
+/**
+ * The note on the way back from Stripe's page for a plan bought in the free month: that it starts the day its first
+ * payment is taken, in a time zone (the browser's own when none is given). Null when there is no such moment, and then
+ * the note is the one every buyer reads.
+ */
+export function planStartsNote(name: string, firstPaymentAt: string | null | undefined, timeZone?: string): string | null {
+  const day = planDayText(firstPaymentAt ?? null, timeZone);
+  return day === null ? null : EARLY_USER_COPY.note.startsOn(name, day);
 }

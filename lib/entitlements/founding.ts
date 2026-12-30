@@ -56,9 +56,9 @@ export interface FoundingWindow {
 
 /**
  * What a page is handed about an early user, as plain values it can be sent as they are: the two ends as text instants,
- * each null once it no longer applies, and what each paid plan costs an early user in cents, by the month and by the
- * year, or null when half price is not on offer. The prices are put in by the server, and only for an account it found
- * to be an early user; this file types none.
+ * each null once it no longer applies, what each paid plan costs an early user in cents, by the month and by the
+ * year, or null when half price is not on offer, and the two moments a plan bought in the free month is worded by.
+ * The prices are put in by the server, and only for an account it found to be an early user; this file types none.
  */
 export interface EarlyUserView {
   /** The free month's end, while the free month is what the shaper is on. */
@@ -67,6 +67,13 @@ export interface EarlyUserView {
   halfPriceUntil: string | null;
   /** The early user's price of each paid plan, in cents. */
   cents: { low: { month: number; year: number }; high: { month: number; year: number } } | null;
+  /**
+   * The free month's end for as long as the month is open by the calendar, whatever the account holds (plan 30-11,
+   * D-24): a plan bought before it is first paid for at it. Left out or null where there is none.
+   */
+  freeMonthEnds?: string | null;
+  /** When a plan bought in the free month is first paid for, while that is still ahead. Left out or null where there is none. */
+  firstPaymentAt?: string | null;
 }
 
 /** A time that can be compared, or null: only a real Date that is a real time counts. */

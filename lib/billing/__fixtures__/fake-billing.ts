@@ -24,6 +24,12 @@
  *   price the pretend Stripe was asked for, in order, so a test can hold that a half price was never even asked about
  *   for an account that is not owed one.
  *
+ * - **A plan bought in the free month** (Phase 30, plan 30-11; D-24): a checkout that carries a first payment's moment
+ *   is finished by `pay` the way Stripe's documents say it will be: the plan is in force, there is no bill, the moment
+ *   is kept as the plan's `billing_cycle_anchor`, and its period ends at that moment. `billFirstPayment` then plays
+ *   Stripe taking that first payment, paid or failed. What the real Stripe reports before the first payment has not
+ *   been seen, so no rule of the app may rest on the period or the missing bill played here.
+ *
  * `calls` lists everything asked of either, in order, so a test can hold that the consent row was written before the
  * checkout was made, or that Stripe was not asked at all.
  */
@@ -121,8 +127,17 @@ export interface FakeBilling {
     loseCustomer(customerId: string): void;
     /** Gives a customer a plan. With nothing said it is the low tier by the month, active, with a paid invoice. */
     addSubscription(customerId: string, overrides?: Partial<Omit<FakeSubscription, "items" | "customer">> & { lookupKey?: string }): FakeSubscription;
-    /** The buyer pays on Stripe's page: the checkout is complete and its plan is active with a paid invoice. */
+    /**
+     * The buyer finishes on Stripe's page: the checkout is complete and its plan is active with a paid invoice. For a
+     * checkout that carries a first payment's moment, nothing is charged: the plan is active with no bill, and its
+     * period ends at that moment.
+     */
     pay(sessionId: string): FakeSubscription;
+    /**
+     * Stripe takes the first payment of a plan bought in the free month, at its moment: a new period begins there,
+     * with a bill that is paid, or (with `paid: false`) one that is not and the plan past due.
+     */
+    billFirstPayment(subscriptionId: string, outcome: { paid: boolean }): FakeSubscription;
     /**
      * The buyer's card is declined on Stripe's page, or their bank's check is left half done: the checkout stays open
      * and its plan waits, `incomplete`, with an unpaid bill. Expiring the checkout then ends that plan, as at Stripe.
@@ -248,6 +263,8 @@ export function fakeBilling(): FakeBilling {
       cancel_at_period_end: false,
       canceled_at: null,
       ended_at: null,
+      // As at Stripe: a plan charged when it is bought counts its billing from that moment.
+      billing_cycle_anchor: start,
       latest_invoice: paidInvoice(start),
       items: {
         data: [
@@ -502,7 +519,25 @@ export function fakeBilling(): FakeBilling {
         session.status = "complete";
         const price = prices.find((one) => one.id === session.params.line_items[0].price);
         if (!price) throw new Error("the fake's checkout names a price it does not have");
-        return addSubscription(session.customer, { lookupKey: price.lookupKey });
+        const anchor = session.params.subscription_data.billing_cycle_anchor;
+        if (anchor === undefined) return addSubscription(session.customer, { lookupKey: price.lookupKey });
+        // A first payment that waits: nothing is charged, there is no bill, and the period runs up to that moment.
+        if (!(anchor > seconds())) throw new Error("the fake, like Stripe, takes a first payment's moment only when it is ahead");
+        const waiting = addSubscription(session.customer, { lookupKey: price.lookupKey, billing_cycle_anchor: anchor, latest_invoice: null });
+        waiting.items.data[0].current_period_end = anchor;
+        return waiting;
+      },
+      billFirstPayment: (subscriptionId, outcome) => {
+        const plan = subscriptions.find((one) => one.id === subscriptionId);
+        const anchor = plan?.billing_cycle_anchor;
+        if (!plan || typeof anchor !== "number" || plan.latest_invoice !== null) throw new Error("the fake can only bill a plan that waits for its first payment");
+        if (seconds() < anchor) throw new Error("the fake bills a first payment at its moment, never before");
+        const [item] = plan.items.data;
+        item.current_period_start = anchor;
+        item.current_period_end = anchor + (item.price.recurring?.interval === "year" ? 365 : 30) * DAY_SECONDS;
+        plan.latest_invoice = outcome.paid ? paidInvoice(anchor) : { status: "open", created: anchor };
+        if (!outcome.paid) plan.status = "past_due";
+        return plan;
       },
       declineFirstPayment: (sessionId, options = {}) => {
         const session = sessions.find((one) => one.id === sessionId);

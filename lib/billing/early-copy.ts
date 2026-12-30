@@ -4,11 +4,17 @@
  *
  * The window is the same window every buyer gets (`lib/billing/billing-copy.ts`), with two things said differently:
  * the price is the early user's, with the usual one beside it and that half price lasts as long as the plan keeps
- * running; and, only while the free month is still what the shaper is on, that they pay today and the free month ends
- * today. Every other sentence (that the plan renews, where to cancel, the refund), the line that names the Terms of
- * Service by their date, the words beside the box and both buttons are the normal window's own, read from it and never
- * typed a second time, so a change made there is made here too. That is how these words carry the terms line and the
- * renewing sentence beside the box (D-17, D-18): the day the Terms are dated arrives with the prices.
+ * running; and when the first payment is. Every other sentence (that the plan renews, where to cancel, the refund),
+ * the line that names the Terms of Service by their date and both buttons are the normal window's own, read from it and
+ * never typed a second time, so a change made there is made here too. That is how these words carry the terms line and
+ * the renewing sentence beside the box (D-17, D-18): the day the Terms are dated arrives with the prices.
+ *
+ * **A plan bought in the free month is first paid for the day the free month ends (plan 30-11, D-24).** While that day
+ * is far enough ahead for Stripe to be told it (`lib/billing/first-payment.ts`), the window says that nothing is paid
+ * today and names the day, and the words beside the box ask for the plan to start on that day, not now. The day
+ * arrives already written out for where the shaper is (`firstPaymentDay`). In the free month's last two hours there is
+ * no such day to hand in, and the window says what it said before this ruling: they pay today, and the free month ends
+ * today. Without the free month, neither is said.
  *
  * **Built from the normal window's parts, by name (D-23).** The early price is said with the normal window's own price
  * sentence (`priceWords`, `moveUpRenewalWords`), handed the early user's figure. The normal line it stands in for is
@@ -18,12 +24,14 @@
  * **These words are evidence, like the normal ones (D-15).** What is ticked is stored with the account: the words
  * themselves (`earlyAgreementText`), the price really charged, and the words' version. The version is worked out from
  * that very text (`earlyAgreementVersion`), so it is different for each plan, different with and without the free-month
- * sentence, and different from the normal window's. That makes the version the proof of which offer was shown: the
- * server only takes a yes whose version is the one it would show this account now, so a press can never be charged a
- * price it did not read (`lib/billing/checkout.ts`).
+ * sentence, different for each day a first payment is named for, and different from the normal window's. That makes
+ * the version the proof of which offer was shown: the server only takes a yes whose version is the one it would show
+ * this account now, so a press can never be charged a price, or on a day, it did not read (`lib/billing/checkout.ts`).
  *
- * The one date a first purchase's words carry is the day the Terms of Service are dated, a text read from their own
- * page and the same for everybody, so those words and their version are the same in every time zone.
+ * The day the Terms of Service are dated is a text read from their own page and the same for everybody. The day of a
+ * first payment is a calendar day where the shaper is, so the words that name one differ by time zone: the window
+ * writes it for the browser's zone, and the server writes it again for the zone the browser named before it takes a
+ * yes.
  *
  * **Moving up (plan 30-04, D-10).** An early user whose lower plan is at half price moves up through the same window
  * every move up uses, with one line more (`earlyMoveUpWords`). Inside the 60 days the higher plan is at half price too:
@@ -45,7 +53,19 @@
 
 import { priceText } from "@/lib/pricing/price-text";
 import { isTermsDay } from "@/lib/legal/documents";
-import { agreementTextOf, agreementWords, moveUpRenewalWords, moveUpWords, offeredPlanOf, priceWords, wordsMark, type AgreementWords, type PlanInterval } from "./billing-copy";
+import {
+  START_NOW,
+  agreementTextOf,
+  agreementWords,
+  moveUpRenewalWords,
+  moveUpWords,
+  offeredPlanOf,
+  priceWords,
+  tickWords,
+  wordsMark,
+  type AgreementWords,
+  type PlanInterval,
+} from "./billing-copy";
 
 /** What the early user's words for one plan are made from. One object, so a later line needs no new parameter. */
 export interface EarlyAgreementInput {
@@ -59,6 +79,12 @@ export interface EarlyAgreementInput {
   freeMonth: boolean;
   /** The day the Terms of Service are dated, as their own page writes it. Not a day, and nothing can be said. */
   termsDay: string | null | undefined;
+  /**
+   * For a plan bought in the free month whose first payment waits for the month's end (D-24): that day, already written
+   * out for where the shaper is. Left out or null, the plan is charged at the purchase and nothing here changes. Given
+   * and not a day that can be written, nothing can be said.
+   */
+  firstPaymentDay?: string | null;
 }
 
 /** The last whole day half price could be started. `day` is already written out in the shaper's own time zone. */
@@ -71,8 +97,18 @@ export const EARLY_COPY = Object.freeze({
    * already written out. It promises nothing about what the usual price will be.
    */
   halfTheUsual: (usual: string): string => `Half the usual ${usual}, for as long as your plan keeps running.`,
-  /** Only while the free month is in force (D-11). */
+  /**
+   * Only while the free month is in force, and only when its end is too near for the first payment to wait for it: the
+   * free month's last two hours (D-11, D-24).
+   */
   chargedToday: "You pay today, and your free month ends today.",
+  /**
+   * In the free month, in the pay-today line's place, when the first payment waits for the month's end (D-24). `day`
+   * is the day the free month ends, already written out in the shaper's own time zone.
+   */
+  payNothingToday: (day: string): string => `You pay nothing today. Your plan starts ${day}, when your free month ends.`,
+  /** Beside the box, for that same purchase: the normal window's own sentence, asking for the plan to start on that day. */
+  startOnDay: (day: string): string => tickWords(`on ${day}`),
   /** In a move up after the 60 days, before the line that names the price: why it is the usual one. */
   halfPriceEnded,
   /**
@@ -95,8 +131,11 @@ function isPrice(cents: unknown): cents is number {
  * of cents, or the early price is not exactly half the usual one (the price line says "half", so it is only ever
  * written when that is so).
  *
- * In order: the title, the early price with the usual one beside it, the pay-today line (the free month only), then
- * that it renews and where to cancel, and the refund; under them the normal window's own terms line.
+ * In order: the title, the early price with the usual one beside it, when the first payment is (that nothing is paid
+ * today, with the day, for a plan bought in the free month; the pay-today line in the free month's last two hours;
+ * nothing without the free month), then that it renews and where to cancel, and the refund; under them the normal
+ * window's own terms line. The words beside the box are the normal window's own, except that a plan whose first
+ * payment waits is asked to start on that day.
  */
 export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords | null {
   const plan = offeredPlanOf(input.lookupKey);
@@ -104,20 +143,22 @@ export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords 
   const normal = agreementWords(plan.lookupKey, input.termsDay);
   if (normal === null) return null;
   if (!isPrice(input.earlyCents) || !isPrice(input.usualCents) || input.earlyCents * 2 !== input.usualCents) return null;
+  // A first payment that waits is named by its day. A day that can't be written, and nothing is said.
+  const later = input.firstPaymentDay ?? null;
+  if (later !== null && !isDayText(later)) return null;
 
   // The normal window's first line is its price and nothing else. It is the one line replaced, and only when it is
   // that very sentence; every line after it is carried over as it stands.
   const [usualPrice, ...rest] = normal.lines;
   if (usualPrice !== priceWords(plan.cents, plan.interval) || rest.length === 0) return null;
+  // The words beside the box are replaced only when they are the normal window's own sentence that the plan starts now.
+  if (later !== null && normal.tick !== tickWords(START_NOW)) return null;
+  const whenPaid = later !== null ? [EARLY_COPY.payNothingToday(later)] : input.freeMonth === true ? [EARLY_COPY.chargedToday] : [];
   return {
     title: normal.title,
-    lines: [
-      `${priceWords(input.earlyCents, plan.interval)} ${EARLY_COPY.halfTheUsual(priceText(input.usualCents))}`,
-      ...(input.freeMonth === true ? [EARLY_COPY.chargedToday] : []),
-      ...rest,
-    ],
+    lines: [`${priceWords(input.earlyCents, plan.interval)} ${EARLY_COPY.halfTheUsual(priceText(input.usualCents))}`, ...whenPaid, ...rest],
     terms: normal.terms,
-    tick: normal.tick,
+    tick: later !== null ? EARLY_COPY.startOnDay(later) : normal.tick,
     go: normal.go,
     cancel: normal.cancel,
   };
@@ -135,8 +176,9 @@ export function earlyAgreementText(input: EarlyAgreementInput): string | null {
 
 /**
  * The version of one set of early words: the mark of that very text, worked out as the normal words' version is. It
- * changes with a word, either price, the plan, the free-month sentence and the day the Terms are dated, so a yes can
- * only ever be given to the words the server would show that account at that moment. Null when the words can't be said.
+ * changes with a word, either price, the plan, the free-month sentence, the day of a first payment that waits and the
+ * day the Terms are dated, so a yes can only ever be given to the words the server would show that account at that
+ * moment. Null when the words can't be said.
  */
 export function earlyAgreementVersion(input: EarlyAgreementInput): string | null {
   const text = earlyAgreementText(input);

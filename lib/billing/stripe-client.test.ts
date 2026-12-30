@@ -132,6 +132,7 @@ function sdkSubscription(overrides: Record<string, unknown> = {}) {
     cancel_at_period_end: false,
     canceled_at: null,
     ended_at: null,
+    billing_cycle_anchor: 1_800_000_000,
     customer: "cus_test",
     default_payment_method: "pm_never_read",
     latest_invoice: { id: "in_test", status: "paid", created: 1_800_000_001, amount_paid: 600, hosted_invoice_url: "https://invoice.example/never-read" },
@@ -164,11 +165,21 @@ describe("the seven requests, as the SDK is asked them", () => {
         cancel_at_period_end: false,
         canceled_at: null,
         ended_at: null,
+        // The moment billing is counted from rides along (plan 30-11): a plan bought in the free month is known by it.
+        billing_cycle_anchor: 1_800_000_000,
         latest_invoice: { status: "paid", created: 1_800_000_001 },
         // The price's own id and what it charges ride along (Phase 30): the figure a plan really charges is Stripe's.
         items: { data: [{ current_period_start: 1_800_000_000, current_period_end: 1_802_592_000, price: { id: "price_test", unit_amount: 311, product: "shaper_low", recurring: { interval: "month" } } }] },
       },
     ]);
+  });
+
+  it("the moment a plan's billing is counted from is handed over as Stripe gives it, and anything that is not a number is none", async () => {
+    const { calls, stripe } = sdk();
+    calls.subscriptionsList.mockResolvedValue({
+      data: [sdkSubscription({ billing_cycle_anchor: 1_802_000_000 }), sdkSubscription({ billing_cycle_anchor: undefined }), sdkSubscription({ billing_cycle_anchor: "1802000000" })],
+    });
+    expect((await stripe.listSubscriptions("cus_test")).map((plan) => plan.billing_cycle_anchor)).toEqual([1_802_000_000, null, null]);
   });
 
   it("a customer Stripe no longer has is a customer with no plans, and any other failure is the caller's", async () => {
