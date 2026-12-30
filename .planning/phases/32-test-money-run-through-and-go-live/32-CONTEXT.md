@@ -53,6 +53,8 @@ new pages go up, the email goes out, and plans are switched on for every shaper 
 - **D-15: The site is already on Vercel's paid plan** (2026-12-30: "I'm already on Vercel Pro"). That half of LAUNCH-02 is met.
   **Corrected the same day:** sitting one can start at any time on Thursday. Only the END of the pretend free month can't come before 4 PM Pacific that day, so
   the agent types more minutes than 200 and it ends at 4:10 PM. Sitting two stays at about 5:15 PM.
+- **D-16: Plans can start without the window** (2026-12-30: "1 yes"). If the choose-a-plan window isn't ready by Sunday noon, plans start on Monday without it and it follows a few days later.
+- **D-17: He switches on at about 7 AM Pacific on Monday, January 4** (2026-12-30: "about 7am pacific").
 </decisions>
 
 <canonical_refs>
