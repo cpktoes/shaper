@@ -2,13 +2,21 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BILLING_STAND_IN_CHOICES, BILLING_STAND_IN_COOKIE, billingStandInFacts, billingStandInLaunch, type BillingStandInChoice } from "@/lib/billing/billing-stand-in";
+import {
+  BILLING_STAND_IN_CHOICES,
+  BILLING_STAND_IN_COOKIE,
+  billingStandInFacts,
+  billingStandInLastHoursEnd,
+  billingStandInLaunch,
+  type BillingStandInChoice,
+} from "@/lib/billing/billing-stand-in";
+import { EARLY_USER_COPY, cancelledNotChargedLine, firstPaymentLine, moveUpHowLine } from "@/lib/billing/early-user-copy";
 import { moveUpTarget, type MoveUpPlanLike } from "@/lib/billing/move-up";
-import { planViewOf, type PlanFacts } from "@/lib/billing/plan-view";
+import { planDayText, planViewOf, type PlanFacts } from "@/lib/billing/plan-view";
 import { PRICES, PRODUCTS } from "@/lib/billing/stripe-catalog";
 import { BRAND_STAND_IN_COOKIE } from "@/lib/brand/brand-stand-in";
-import { FREE_MONTH_STRIP_DAYS, HALF_PRICE_DAYS, foundingDates } from "@/lib/entitlements/founding";
-import { TIER_VIEW_COOKIE, earlyStanding, type AccountRecord } from "@/lib/entitlements/reader";
+import { FREE_MONTH_STRIP_DAYS, HALF_PRICE_DAYS, foundingDates, lastWholeDayText } from "@/lib/entitlements/founding";
+import { TIER_VIEW_COOKIE, earlyStanding, entitlementsFor, type AccountRecord } from "@/lib/entitlements/reader";
 import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import { buildPricingModel } from "@/lib/pricing/pricing-model";
@@ -20,6 +28,11 @@ import { buildPricingModel } from "@/lib/pricing/pricing-model";
  */
 
 const SHAPER = "user_shaper_30_02";
+/**
+ * The one choice whose pretend shaper is on the top tier because they bought it (plan 30-13): an early user whose own
+ * plan, bought in the free month, is the top one. Drawn on the top tier, it is no account held for good.
+ */
+const BOUGHT_TOP = "early-waiting-epic" satisfies BillingStandInChoice;
 const NOW = new Date("2027-02-01T18:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
 const daysFromNow = (days: number) => new Date(NOW.getTime() + days * DAY_MS);
@@ -320,10 +333,25 @@ describe("signed out", () => {
   });
 
   it("a pretend shaper held on the top tier is shown nothing, for every choice: an account held for good, the site owner's own or a plan given with no end date (D-21)", async () => {
-    for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
+    // All but one, changed in the open by plan 30-13: the early user who is on the top tier because they bought it.
+    for (const choice of (Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]).filter((one) => one !== BOUGHT_TOP)) {
       pretend(choice, "high");
       expect(await resolveEarlyUserNow(), choice).toBeNull();
     }
+  });
+
+  it("the early user who bought the top plan in the free month is drawn on the top tier and is no account held for good: the 60 days and the first payment's moment are theirs (plan 30-13)", async () => {
+    pretend(BOUGHT_TOP, "high");
+    const dates = foundingDates(billingStandInLaunch(BOUGHT_TOP, NOW))!;
+    expect(await resolveEarlyUserNow()).toEqual({
+      // On a plan of their own, so not on the free month; the month is still open by the calendar.
+      freeUntil: null,
+      halfPriceUntil: dates.halfPriceUntil.toISOString(),
+      cents: ALL_FOUR,
+      freeMonthEnds: dates.freeUntil.toISOString(),
+      firstPaymentAt: dates.freeUntil.toISOString(),
+      firstPaymentTier: "high",
+    });
   });
 
   it.each(["live-today", "live-interim", "unreadable"])("the early-free choice seen as %s: nothing", async (view) => {
@@ -343,7 +371,7 @@ describe("signed out", () => {
 
 describe("the suite's pretend record", () => {
   it("is the launch moment and the paid facts the choice names, with no grant unless the pretend shaper is held on the top tier", () => {
-    for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
+    for (const choice of (Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]).filter((one) => one !== BOUGHT_TOP)) {
       for (const tier of ["free", "low"] as const) {
         expect(standInEarlyRecord(choice, tier, NOW), `${choice} on ${tier}`).toEqual({
           grantTier: null,
@@ -371,10 +399,25 @@ describe("the suite's pretend record", () => {
 
   it("a pretend shaper held on the top tier is held for good, whatever Stripe is said to hold, and no other is (D-21)", () => {
     for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
-      expect(standInHeldForGood(choice, "high", NOW), choice).toBe(true);
+      // All but one, changed in the open by plan 30-13: see the next case.
+      if (choice !== BOUGHT_TOP) expect(standInHeldForGood(choice, "high", NOW), choice).toBe(true);
       expect(standInHeldForGood(choice, "low", NOW), choice).toBe(false);
       expect(standInHeldForGood(choice, "free", NOW), choice).toBe(false);
     }
+  });
+
+  it("one pretend shaper is on the top tier because they bought it: the early user whose own plan is the top one has no grant, and is not held for good (plan 30-13)", () => {
+    // The suite draws a pretend shaper on the tier its record opens, and this record opens the top tier by its own plan.
+    const bare = { grantTier: null, grantEndsAt: null, ...billingStandInFacts(BOUGHT_TOP, NOW), foundingLaunchAt: billingStandInLaunch(BOUGHT_TOP, NOW) };
+    expect(entitlementsFor({ record: bare, mode: "on", signedIn: true, view: null, now: NOW }).tier).toBe("high");
+    for (const tier of ["free", "low", "high"] as const) {
+      expect(standInEarlyRecord(BOUGHT_TOP, tier, NOW), tier).toEqual(bare);
+      expect(standInHeldForGood(BOUGHT_TOP, tier, NOW), tier).toBe(false);
+    }
+    // It is the only one: every other choice whose plan is the top one is not an early user's, and keeps the rule.
+    const others = (Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]).filter((choice) => choice !== BOUGHT_TOP);
+    for (const choice of others) expect(standInEarlyRecord(choice, "high", NOW), choice).toMatchObject({ grantTier: "high", grantEndsAt: null });
+    expect(others.filter((choice) => billingStandInFacts(choice, NOW).paidTier === "high")).toEqual(["epic-month"]);
   });
 });
 
@@ -387,9 +430,62 @@ describe("what the stand-in hands Your plan (plan 30-04)", () => {
     return planViewOf(facts.row, facts.grant, NOW, facts.early);
   };
 
-  it("there are nine older choices and seven early ones", () => {
+  it("there are nine older choices and ten early ones", () => {
     expect(OLDER).toHaveLength(9);
-    expect(EARLY).toHaveLength(7);
+    expect(EARLY).toHaveLength(10);
+  });
+
+  /** What a choice's pretend record opens, by the reader's own rule for an account, drawn on `tier`. */
+  const opens = (choice: BillingStandInChoice, tier: "free" | "low" | "high") =>
+    entitlementsFor({ record: standInEarlyRecord(choice, tier, NOW), mode: "on", signedIn: true, view: null, now: NOW }).tier;
+
+  it("early-waiting-epic is the higher plan by the year at half price, bought in the free month and not yet charged: open now, first paid for the moment the free month ends, with nothing above it to move to (plan 30-13)", () => {
+    const ends = foundingDates(billingStandInLaunch("early-waiting-epic", NOW))!.freeUntil;
+    // Drawn on the top tier, as the suite draws it, and on any other: the same, with no grant.
+    for (const tier of ["high", "low"] as const) {
+      const facts = standInPlanFacts("early-waiting-epic", tier, NOW);
+      expect(facts.grant, tier).toBeNull();
+      expect(facts.row, tier).toEqual({ ...billingStandInFacts("early-waiting-epic", NOW), paidAmountCents: cents("high", "year") });
+      expect(facts.early, tier).toMatchObject({ freeUntil: null, freeMonthEnds: ends, firstPaymentAt: ends, firstPaymentTier: "high" });
+      expect(opens("early-waiting-epic", tier), tier).toBe("high");
+      const view = viewOf("early-waiting-epic", tier);
+      expect(view, tier).toMatchObject({
+        kind: "paid",
+        tier: "high",
+        interval: "year",
+        priceText: priceText(cents("high", "year")),
+        halfPrice: true,
+        canMoveUp: false,
+        firstPaymentAt: ends.toISOString(),
+      });
+      expect(firstPaymentLine(view, "UTC"), tier).toBe(EARLY_USER_COPY.yourPlan.firstPayment(planDayText(ends, "UTC")!));
+      expect(moveUpHowLine(view, "UTC"), tier).toBeNull();
+    }
+  });
+
+  it("early-waiting-cancelled is the lower plan by the month, bought in the free month and cancelled before its first payment: theirs until that moment, and told it won't be charged (plan 30-13)", () => {
+    const ends = foundingDates(billingStandInLaunch("early-waiting-cancelled", NOW))!.freeUntil;
+    const facts = standInPlanFacts("early-waiting-cancelled", "low", NOW);
+    expect(facts.grant).toBeNull();
+    expect(facts.row).toEqual({ ...billingStandInFacts("early-waiting-cancelled", NOW), paidAmountCents: cents("low", "month") });
+    expect(facts.row).toMatchObject({ paidStatus: "active", paidPeriodEnd: ends, paidCancelAt: ends });
+    expect(facts.early).toMatchObject({ freeUntil: null, freeMonthEnds: ends, firstPaymentAt: ends, firstPaymentTier: "low" });
+    expect(opens("early-waiting-cancelled", "low")).toBe("low");
+    const view = viewOf("early-waiting-cancelled", "low");
+    expect(view).toMatchObject({ kind: "ending", tier: "low", interval: "month", day: ends.toISOString(), firstPaymentAt: ends.toISOString(), canMoveUp: false });
+    expect(cancelledNotChargedLine(view, "UTC")).toBe(EARLY_USER_COPY.yourPlan.cancelledNotCharged(lastWholeDayText(ends, "UTC")!));
+  });
+
+  it("early-last-hours has no plan and under two hours of the free month left: on the free month, with nothing bought in it (plan 30-13)", () => {
+    const ends = billingStandInLastHoursEnd(NOW);
+    expect(ends.getTime() - NOW.getTime()).toBeLessThan(2 * 60 * 60 * 1000);
+    const facts = standInPlanFacts("early-last-hours", "low", NOW);
+    expect(facts.grant).toBeNull();
+    expect(facts.row).toEqual(billingStandInFacts("none", NOW));
+    expect(facts.early).toMatchObject({ freeUntil: ends, freeMonthEnds: ends, firstPaymentAt: null });
+    expect(opens("early-last-hours", "low")).toBe("low");
+    expect(viewOf("early-last-hours", "low")).toMatchObject({ kind: "free-month", tier: "low", freeUntil: ends.toISOString() });
+    expect(earlyUserViewOf(facts.early)).toMatchObject({ freeUntil: ends.toISOString(), freeMonthEnds: ends.toISOString(), firstPaymentAt: null, cents: ALL_FOUR });
   });
 
   it("early-good-month is a plan that has been paid for: it renews, with no first payment ahead (D-24)", () => {
@@ -703,10 +799,20 @@ describe("what a paying shaper's own plan really charges (plan 30-07)", () => {
       as(choice, "low");
       expect(await resolvePaidPriceNow(), choice).toBeNull();
     }
-    for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
+    for (const choice of (Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]).filter((one) => one !== BOUGHT_TOP)) {
       as(choice, "high");
       expect(await resolvePaidPriceNow(), choice).toBeNull();
     }
+    // Plan 30-13: the early user who bought the top plan is on the top tier by that plan, and pays its early price.
+    as(BOUGHT_TOP, "high");
+    expect(await resolvePaidPriceNow()).toEqual({ tier: "high", interval: "year", cents: cents("high", "year"), early: true });
+    // And the two more who bought in the free month pay the early price of the lower plan by the month, cancelled or not.
+    for (const choice of ["early-waiting-good", "early-waiting-cancelled"] as const) {
+      as(choice, "low");
+      expect(await resolvePaidPriceNow(), choice).toEqual({ tier: "low", interval: "month", cents: cents("low", "month"), early: true });
+    }
+    as("early-last-hours", "low");
+    expect(await resolvePaidPriceNow()).toBeNull();
     expect(readPaidPlanFacts).not.toHaveBeenCalled();
   });
 

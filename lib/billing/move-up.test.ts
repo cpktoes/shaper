@@ -1449,6 +1449,8 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
     // 29-REVIEW WR-02 added `unfinished` on purpose: a first payment that was never finished.
     // Plan 30-02 added the six early users on purpose. The list was nine.
     // Plan 30-11 added `early-waiting-good` on purpose: a plan bought in the free month and not yet charged (D-24).
+    // Plan 30-13 added three more on purpose: the top plan bought in the free month, the lower one cancelled before
+    // its first payment, and an early user with no plan in the free month's last two hours.
     expect(Object.keys(BILLING_STAND_IN_CHOICES).sort()).toEqual([
       "cancelling",
       "card-failed",
@@ -1457,7 +1459,10 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
       "early-free",
       "early-good-late",
       "early-good-month",
+      "early-last-hours",
       "early-last-week",
+      "early-waiting-cancelled",
+      "early-waiting-epic",
       "early-waiting-good",
       "epic-month",
       "good-month",
@@ -1471,10 +1476,17 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
 
   // Plan 30-04 changed this case on purpose. Until then the two early users who pay were offered the normal move, in
   // the normal words, because the stand-in built only normal prices.
-  it("the four early users who do not pay buy, as anyone with no plan does", () => {
-    for (const choice of ["early-free", "early-last-week", "early-after-free", "early-after-60"] as const) {
+  it("the five early users who do not pay buy, as anyone with no plan does", () => {
+    for (const choice of ["early-free", "early-last-week", "early-last-hours", "early-after-free", "early-after-60"] as const) {
       expect(offerFor(choice), choice).toEqual({ kind: "buy" });
     }
+  });
+
+  it("early-waiting-epic already holds the top plan and early-waiting-cancelled is ending: neither moves up, and each is sent to Your plan (plan 30-13)", () => {
+    expect(standingFor("early-waiting-epic")).toMatchObject({ firstPaymentTier: "high" });
+    expect(offerFor("early-waiting-epic")).toEqual({ kind: "your-plan", standing: "not-good" });
+    expect(standingFor("early-waiting-cancelled")).toMatchObject({ firstPaymentTier: "low" });
+    expect(offerFor("early-waiting-cancelled")).toEqual({ kind: "your-plan", standing: "ending" });
   });
 
   it("early-good-month: the pretend plan is on the half price of the lower plan by the month, and is offered the higher plan at half price", () => {

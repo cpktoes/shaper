@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { FEATURES, FEATURE_IDS, TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS, type FeatureId, type TierId } from "../entitlements/tier-table";
 import {
@@ -131,9 +134,18 @@ describe("what an early user reads on the cards (Phase 30, plan 30-02; D-06, D-1
     expect(early.halfPrice("THE-USUAL")).toBe("Half price. Usually THE-USUAL.");
   });
 
-  it("the button that starts paying in the free month says that it is now", () => {
-    expect(early.startPayingNow).toBe("Start Paying Now");
-    expect(early.payNow(NAME)).toBe(`Pay for ${NAME} Plan Now`);
+  // Changed in the open by plan 30-13 (D-24, the founder's ruling): a plan bought in the free month is first paid for
+  // the day the free month ends, so neither button says that paying starts now. The free month's own card keeps its
+  // plan; the card above it gets its plan now.
+  it("the free month's two buttons say keep and get, each with the plan's name it is handed", () => {
+    expect(early.keepPlan(NAME)).toBe(`Keep ${NAME} Plan`);
+    expect(early.getPlanNow(NAME)).toBe(`Get ${NAME} Plan Now`);
+    expect(early.keepPlan(TIER_NAMES.low)).toBe(`Keep ${TIER_NAMES.low} Plan`);
+    expect(early.getPlanNow(TIER_NAMES.high)).toBe(`Get ${TIER_NAMES.high} Plan Now`);
+  });
+
+  it("neither button says anything is paid, today or ever: the window says when the first payment is", () => {
+    for (const written of [early.keepPlan(NAME), early.getPlanNow(NAME)]) expect(written).not.toMatch(/\bpa(?:y|id)/i);
   });
 
   // Changed in the open by plan 30-10 (the founder's "shorten"): three forms became two. In the free month and after
@@ -142,7 +154,7 @@ describe("what an early user reads on the cards (Phase 30, plan 30-02; D-06, D-1
     const high = TIER_NAMES.high;
     expect(early.aboveStart("Mar 5, 2027")).toBe("You're an early user. Start either plan by Mar 5, 2027 for half price.");
     expect(early.aboveMoveUp(high, "Mar 5, 2027")).toBe(`You're an early user. Move up to the ${high} plan by Mar 5, 2027 for half price.`);
-    expect(Object.keys(early).sort()).toEqual(["aboveMoveUp", "aboveStart", "freeThrough", "halfPrice", "payNow", "startPayingNow"]);
+    expect(Object.keys(early).sort()).toEqual(["aboveMoveUp", "aboveStart", "freeThrough", "getPlanNow", "halfPrice", "keepPlan"]);
   });
 
   it("the half-price line reads by the month and by the year", () => {
@@ -154,14 +166,14 @@ describe("what an early user reads on the cards (Phase 30, plan 30-02; D-06, D-1
   const ABOVE = [early.aboveStart(""), early.aboveMoveUp("", "")];
 
   it("each is a function of what it is handed: no day, no price and no plan's name is typed", () => {
-    for (const written of [early.freeThrough(""), early.halfPrice(""), early.payNow(""), early.startPayingNow, ...ABOVE]) {
+    for (const written of [early.freeThrough(""), early.halfPrice(""), early.getPlanNow(""), early.keepPlan(""), ...ABOVE]) {
       expect(written).not.toMatch(/\d/);
       for (const tier of TIER_IDS) expect(written).not.toMatch(new RegExp(`\\b${TIER_NAMES[tier]}\\b`));
     }
   });
 
   it("calls the shaper an early user, never a founder, and promises nothing about what a price will be", () => {
-    for (const written of [early.freeThrough(NAME), early.halfPrice(NAME), early.payNow(NAME), early.startPayingNow, ...ABOVE]) {
+    for (const written of [early.freeThrough(NAME), early.halfPrice(NAME), early.getPlanNow(NAME), early.keepPlan(NAME), ...ABOVE]) {
       expect(written).not.toMatch(/found(er|ing)/i);
       expect(written).not.toMatch(PRICE_PROMISE);
     }
@@ -169,6 +181,63 @@ describe("what an early user reads on the cards (Phase 30, plan 30-02; D-06, D-1
     // are held where they are now said, at the head of each sentence above the cards.
     for (const above of ABOVE) expect(above).toMatch(/^You're an early user\. /);
     expect(early.halfPrice(NAME)).not.toMatch(/early|found/i);
+  });
+});
+
+/**
+ * The two labels that said paying starts now are gone (plan 30-13, D-24). Held over the real files, in the house form
+ * of a source test: each detector is tried on an invented offender first, and every string looked for is put together
+ * from parts so that this file does not find itself.
+ */
+describe("the two labels that said paying starts now are in no file (plan 30-13, D-24)", () => {
+  const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+  const FOLDERS = ["app", "components", "lib", "e2e", "scripts"];
+  const SKIPPED = new Set(["node_modules", ".next"]);
+
+  function filesUnder(folder: string): string[] {
+    return readdirSync(folder).flatMap((entry) => {
+      if (SKIPPED.has(entry)) return [];
+      const path = join(folder, entry);
+      if (statSync(path).isDirectory()) return filesUnder(path);
+      return /\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx)$/.test(entry) ? [path] : [];
+    });
+  }
+
+  /** The lower card's old label, word for word. */
+  const OLD_KEEP = ["Start", "Paying", "Now"].join(" ");
+  /** The higher card's old label, with whatever plan's name stood in it. */
+  const OLD_GET = new RegExp(`${["Pay", "for"].join(" ")} [^\n]{0,40}${["Plan", "Now"].join(" ")}`);
+  /** The two names the labels were kept under. */
+  const OLD_NAMES = new RegExp(`\\b(?:${["start", "Paying", "Now"].join("")}|${["pay", "Now"].join("")})\\b`);
+
+  /** What is wrong with one file's text, or nothing. Comments count: a comment that quotes an old label is stale. */
+  const complaint = (text: string): string | null => {
+    if (text.includes(OLD_KEEP)) return `holds "${OLD_KEEP}"`;
+    const get = OLD_GET.exec(text);
+    if (get !== null) return `holds "${get[0]}"`;
+    const name = OLD_NAMES.exec(text);
+    return name === null ? null : `names ${name[0]}`;
+  };
+
+  it("each detector sees an invented offender, and passes what is said now", () => {
+    expect(complaint(`const label = "${OLD_KEEP}";`)).toBe(`holds "${OLD_KEEP}"`);
+    expect(complaint(`// reads "${["Pay", "for"].join(" ")} (the plan) ${["Plan", "Now"].join(" ")}"`)).toContain("holds");
+    expect(complaint(`PRICING_COPY.early.${["start", "Paying", "Now"].join("")}`)).toContain("names");
+    expect(complaint(`early.${["pay", "Now"].join("")}(name)`)).toContain("names");
+    // What stands in their place, the mark the tests find both buttons by, and a longer name that only begins the same.
+    expect(complaint(`${PRICING_COPY.early.keepPlan(NAME)} ${PRICING_COPY.early.getPlanNow(NAME)}`)).toBeNull();
+    expect(complaint("data-pricing-start-paying")).toBeNull();
+    expect(complaint(`summary.${["pay", "Now"].join("")}Url`)).toBeNull();
+  });
+
+  it("no file under app, components, lib, e2e or scripts holds either label or either name", () => {
+    const files = FOLDERS.flatMap((folder) => filesUnder(join(REPO_ROOT, folder)));
+    expect(files.length).toBeGreaterThan(500);
+    const found = files.flatMap((path) => {
+      const said = complaint(readFileSync(path, "utf8"));
+      return said === null ? [] : [`${relative(REPO_ROOT, path).split(sep).join("/")} ${said}`];
+    });
+    expect(found).toEqual([]);
   });
 });
 
