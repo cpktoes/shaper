@@ -78,6 +78,8 @@ AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
   The founder, 2026-12-29, on seeing the first pictures: "i feel like those are really long. Can we shorten to about 1/2 that?" The price, how often
   it is charged, that it renews until cancelled, where to cancel, the refund, the Terms and the seller stay in the window. The rest is in the Terms.
   The words are in 30-10-PLAN.md. The seller's email sentence is shorter too: "Email support@shaperassistant.com for a copy of this and our refund policy."
+  The same evening: no sentence may read as a refund of more than was paid, and every sentence a shaper reads is "simple direct and short". The delete-account
+  box says only "Ask within 14 days of your first payment for a full refund." What the law adds is said in the Terms, not on the screens.
 
 ### Defaults he was not asked about
 He is told of them, sees them at his look, and may overturn any.

@@ -38,4 +38,4 @@ On FAIR and GOOD, new boards join the Community Board Shop. GOOD lets you make u
 Link is Stripe's service, and Stripe takes our payments. You'll also see "Sold through Link" at checkout and get your receipts from Link. We never get your card number.
 
 **12. What if I delete my account?**
-Your plan ends at once and you aren't charged again. Ask within 14 days of your first payment for a full refund. No refunds after that, unless the law requires one. Your boards are deleted, so export any you want first.
+Your plan ends at once and you aren't charged again. Ask within 14 days of your first payment for a full refund. Your boards are deleted, so export any you want first.
