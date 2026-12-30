@@ -82,8 +82,11 @@ AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
   box says only "Ask within 14 days of your first payment for a full refund." What the law adds is said in the Terms, not on the screens.
 - **D-24: A plan bought during the free month starts, and is first charged, on the day the free month ends.** This overturns D-11.
   The founder, 2026-12-29: "these say "free month ends today" I want the paid subscription to start the day the free month ends, even if they
-  pay for a plan early." The card is taken at the purchase and nothing is charged that day; nobody loses a free day. Until that day the account
-  stays on its free GOOD plan, whichever plan was bought (read from his words as one rule for GOOD and EPIC; EPIC he is being asked to confirm).
+  pay for a plan early." The card is taken at the purchase and nothing is charged that day; nobody loses a free day. A GOOD plan
+  bought early changes nothing until that day: the account is on free GOOD already. **EPIC opens right away** (the founder, 2026-12-29: "epic right
+  away", told that someone could take the EPIC files and cancel without paying), and is still first charged on the day the free month ends.
+  Defaults he was not asked about: a plan cancelled before that day keeps what it opened until that day and is never charged; a first charge that
+  fails is treated like any failed card (D-04, the 14 days).
   Tried in Stripe's sandbox the same evening with Managed Payments on: `billing_cycle_anchor` at the free month's end with
   `proration_behavior: "none"` is accepted by the month and by the year, and even two hours ahead, and Stripe's page reads "$0.00 due today, Then
   $3.00 per month starting on January 18, 2027". `trial_end` is refused under 2 days ahead and its page reads "Try ... 19 days free", which would
