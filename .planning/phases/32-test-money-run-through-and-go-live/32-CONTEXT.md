@@ -50,6 +50,7 @@ new pages go up, the email goes out, and plans are switched on for every shaper 
   payment goes through, and its month or year counts from that day; a payment that fails opens nothing. The GOOD plan stays as D-24 has it: bought in the
   free month, it is first charged the day the free month ends. Someone who bought GOOD in the free month and then moves up pays for EPIC that day, and the
   GOOD plan ends with nothing charged for it. Every word that says otherwise changes: the windows, the pricing page, Your plan, the notes, the terms, the FAQ.
+- **D-15: The site is already on Vercel's paid plan** (2026-12-30: "I'm already on Vercel Pro"). That half of LAUNCH-02 is met.
 </decisions>
 
 <canonical_refs>
