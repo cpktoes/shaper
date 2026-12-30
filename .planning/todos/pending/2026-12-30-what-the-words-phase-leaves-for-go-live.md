@@ -43,7 +43,7 @@ written right counts as none, and leaves a line in the server's log. A day that 
 "soon", with no date. So look for the date.
 
 **A Preview shows it first.** Give a Preview the same setting and it shows all of this with plans off, so you can look
-before production. Never set it for Development: the browser tests on this Mac prove the site with no launch day.
+before production. While you are there, open the pricing page and press where a button will be: nothing opens. Never set it for Development: the browser tests on this Mac prove the site with no launch day.
 
 **Why 15 days.** The pages are live for a day before the email goes. The email then gives 14 days' notice of the new
 terms. So the new-terms day is never sooner than the notice day plus 15, and the command refuses anything sooner.

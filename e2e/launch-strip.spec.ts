@@ -232,7 +232,10 @@ test.describe("the note on the site until launch day (plan 31-07)", () => {
     }
   });
 
-  test("ls3. the line about the new terms follows the terms page: none while that page is today's, and its own day once it carries one", async ({ page }) => {
+  // It runs the half this checkout's terms page is in, and its name says which. The other half is held by
+  // `lib/launch/new-terms-day.test.ts` until the page is filled in on go-live day.
+  const ls3Half = newTermsLine() === null ? "the terms page carries no new-terms day, so the window has no line about it" : "the terms page carries its new-terms day, so the window has a line that names it";
+  test(`ls3. the line about the new terms follows the terms page. This half: ${ls3Half}`, async ({ page }) => {
     await dismissStrips(page);
     await launchDay(page, LAUNCH_DAY_AHEAD);
     await asShaperBeforePlans(page);
@@ -507,6 +510,33 @@ test.describe("the note on the site until launch day (plan 31-07)", () => {
           }
         }
       }
+    }
+  });
+
+  test("ls8b. on an iPhone upright with Safari's bars showing, the whole window fits without scrolling, Close included, and every link and Close is a finger tall", async ({ page }) => {
+    test.skip(!onPhone(), "a phone's own size");
+    const size = { width: 390, height: 664 };
+    await page.setViewportSize(size);
+    await dismissStrips(page);
+    // The founder's example day, January 12, in a year no run reaches.
+    await launchDay(page, "2098-01-12");
+    await asShaperBeforePlans(page);
+    for (const path of [HOME, RAILS]) {
+      await open(page, path);
+      await expect(strip(page)).toBeVisible(SERVER);
+      await openNote(page);
+      // Once the terms page carries its day there is a line about it, and with that one the window may scroll.
+      if (newTermsLine() !== null) await lines(page).nth(4).evaluate((el) => (el.style.display = "none"));
+      await look(page, `launch-window-fits-${path === HOME ? "home" : "rails"}`);
+      const { scrollHeight, clientHeight } = await note(page).evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
+      expect(scrollHeight, `${path}: nothing to scroll to`).toBeLessThanOrEqual(clientHeight);
+      const frame = await box(note(page));
+      expect(frame.y, path).toBeGreaterThanOrEqual(0);
+      expect(frame.y + frame.height, path).toBeLessThanOrEqual(size.height);
+      const close = await box(closeNote(page));
+      expect(close.y + close.height, `${path}: Close is whole`).toBeLessThanOrEqual(frame.y + frame.height);
+      await expect(links(page)).toHaveCount(3);
+      for (const control of [...(await links(page).all()), closeNote(page)]) expect((await box(control)).height, path).toBeGreaterThanOrEqual(44);
     }
   });
 
