@@ -175,6 +175,13 @@ export interface LaunchEmailTiming {
   newTermsDay: string | null;
 }
 
+/**
+ * The last day of a month plans may start on. The free month ends on the same day number a month on, and a day the next
+ * month does not have becomes its last. After the 27th, plans switched on late in the day in California could then end the
+ * free month a day before the one the email names, and the email can't be taken back.
+ */
+export const LAST_LAUNCH_DAY_OF_MONTH = 27;
+
 const inDays = (count: number): string => `${count} ${count === 1 ? "day" : "days"}`;
 
 /**
@@ -189,6 +196,9 @@ export function launchEmailRefusal({ launchDay, sendDay, noticeDay, newTermsDay 
   const unreal = real("launch day", launchDay) ?? real("send day", sendDay) ?? real("notice day", noticeDay) ?? real("new-terms day", newTermsDay);
   if (unreal !== null) return unreal;
 
+  if (Number(launchDay.slice(-2)) > LAST_LAUNCH_DAY_OF_MONTH) {
+    return `The launch day (${shortDayText(launchDay)}) has to be on the 1st to the ${LAST_LAUNCH_DAY_OF_MONTH}th of a month, or some shapers could get a day less than the email says.`;
+  }
   // Days are written so that they compare as texts.
   if (launchDay <= sendDay) return `The launch day (${shortDayText(launchDay)}) has to come after the day you send (${shortDayText(sendDay)}).`;
   const lastSendDay = addDays(newTermsDay, -NEW_TERMS_NOTICE_DAYS);

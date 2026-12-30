@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { CONTACT_ADDRESS, CONTACT_SENDER } from "@/lib/contact/message";
+import { foundingDates, lastWholeDayText } from "@/lib/entitlements/founding";
 import { FEATURES, LIMITS, TIER_NAMES, type FeatureId } from "@/lib/entitlements/tier-table";
 import { LEGAL_DOCUMENTS, TERMS_ROUTE } from "@/lib/legal/documents";
 import { EARLIEST_NEW_TERMS_GAP_DAYS, LegalDaysRefusal, NEW_TERMS_DAY_SLOT, NEW_TERMS_NOTICE_DAYS, PAGES_LIVE_BEFORE_EMAIL_DAYS, fillLegalDays, slotLeftIn } from "@/lib/legal/fill-days";
@@ -21,7 +22,7 @@ import { buildLaunchEmailCommand, insideCheckout } from "@/scripts/build-launch-
 import { SLOTS, WORDS_PAGE_NAME, forbiddenPhrasesIn, planNameRuleBreaks, wordsOf } from "./__fixtures__/words-page";
 import { addDays, shortDayText } from "./calendar-day";
 import { launchDatesOf } from "./launch-day";
-import { LAUNCH_EMAIL_ADDRESS_LINE, LAUNCH_EMAIL_UNSUBSCRIBE, launchEmail, launchEmailRefusal, type LaunchEmailDays } from "./launch-email";
+import { LAST_LAUNCH_DAY_OF_MONTH, LAUNCH_EMAIL_ADDRESS_LINE, LAUNCH_EMAIL_UNSUBSCRIBE, launchEmail, launchEmailRefusal, type LaunchEmailDays } from "./launch-email";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -175,6 +176,8 @@ describe("when the email may be made", () => {
     ["a new-terms day that is not real", { newTermsDay: "2027-13-01" }, 'The new-terms day "2027-13-01" is not a real day'],
     ["no notice day", { noticeDay: null }, "doesn't say which day it went live"],
     ["a terms page not filled in yet", { newTermsDay: null }, "has no new-terms day yet"],
+    ["a launch day on the 28th", { launchDay: "2027-01-28" }, "has to be on the 1st to the 27th of a month"],
+    ["a launch day on the 31st", { launchDay: "2027-01-31" }, "has to be on the 1st to the 27th of a month"],
     ["launch day on the send day", { launchDay: SEND_DAY }, "has to come after the day you send"],
     ["launch day before the send day", { launchDay: addDays(SEND_DAY, -1) }, "has to come after the day you send"],
     ["new terms a day too soon after the email", { newTermsDay: addDays(NEW_TERMS_DAY, -1) }, `the last day to send it is ${shortDayText(addDays(SEND_DAY, -1))}`],
@@ -184,6 +187,27 @@ describe("when the email may be made", () => {
     expect(refusal).toContain(said);
     expect(refusal).toMatch(/^[A-Z][^\n]*\.$/);
     expect(refusal!.match(/\.(?:\s|$)/g)).toHaveLength(1);
+  });
+
+  it("takes a launch day up to the 27th, and for each of those a switch from 4 in the morning to 4 in the afternoon in California keeps every day the email names", () => {
+    expect(LAST_LAUNCH_DAY_OF_MONTH).toBe(27);
+    for (let launchDay = "2027-01-07"; launchDay < "2028-01-01"; launchDay = addDays(launchDay, 1)) {
+      const refused = launchEmailRefusal({ ...GOOD_DAYS, launchDay }) !== null;
+      expect(refused, launchDay).toBe(Number(launchDay.slice(-2)) > 27);
+      // A few days of each month are enough, its last ones among them.
+      if (refused || !/-(?:01|14|26|27)$/.test(launchDay)) continue;
+      const said = launchDatesOf(launchDay)!;
+      // 4 in the morning and a minute before 4 in the afternoon, by California's own clock that day.
+      const hour = (at: Date) => Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Los_Angeles" }).format(at));
+      const morning = [11, 12].map((utc) => new Date(`${launchDay}T${utc}:00:00Z`)).find((at) => hour(at) === 4)!;
+      for (const launchAt of [morning, new Date(morning.getTime() + (12 * 60 - 1) * 60 * 1000)]) {
+        const { freeUntil, halfPriceUntil } = foundingDates(launchAt)!;
+        for (const zone of ["Pacific/Honolulu", "America/Los_Angeles", "America/New_York", "Europe/Paris"]) {
+          expect(new Date(lastWholeDayText(freeUntil, zone)!) >= new Date(said.lastFreeDay), `${launchDay}, ${zone}: free month`).toBe(true);
+          expect(new Date(lastWholeDayText(halfPriceUntil, zone)!) >= new Date(said.halfPriceDay), `${launchDay}, ${zone}: half price`).toBe(true);
+        }
+      }
+    }
   });
 
   it("agrees with the command that fills in the terms on every pair of days", () => {

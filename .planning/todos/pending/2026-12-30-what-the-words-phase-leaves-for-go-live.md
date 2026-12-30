@@ -61,7 +61,8 @@ the email may go. (An agent's default of 2026-12-30. Say so if you would rather 
 **Pick the new-terms day with the email in mind.** With the earliest one, the email can go on one day only: the day after
 go-live day. Each day later gives you one more day to choose from.
 
-**Why the 1st to the 27th.** The early users' page says why, under "First, choose the launch day".
+**Why the 1st to the 27th.** The early users' page says why, under "First, choose the launch day". The command
+that makes the email refuses a launch day after the 27th.
 
 ## Before go-live day
 
