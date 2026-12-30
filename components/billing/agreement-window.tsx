@@ -45,10 +45,19 @@
  * server (`early`, from the root layout): what the paid plans cost them while half price can still be started, and
  * whether the free month is what they are on. For them the first-purchase window draws the early user's words
  * (`lib/billing/early-copy.ts`): their price with the usual one beside it, that half price lasts while the plan keeps
- * running, and, in the free month, that they are charged today and the free month ends today. It sends those words'
- * own version. The server works the same words out again from the account's own record before it stores a yes, and it
- * alone picks the price, so a view that has gone stale costs nobody anything: the press comes back with the server's
- * words, unticked. For everyone else `early` is null and the window is exactly what it was.
+ * running, and when the first payment is. It sends those words' own version. The server works the same words out
+ * again from the account's own record before it stores a yes, and it alone picks the price, so a view that has gone
+ * stale costs nobody anything: the press comes back with the server's words, unticked. For everyone else `early` is
+ * null and the window is exactly what it was.
+ *
+ * **Bought in the free month, first paid for the day it ends (plan 30-11, D-24).** While an early user's free month is
+ * open and its end is at least two hours off, the window says that nothing is paid today and names the day the plan
+ * starts, and the words beside the box ask for it to start on that day. The day is the free month's end, from the
+ * view the server handed down, written for this browser's time zone; whether it is far enough off is asked of the
+ * same rule the server uses (`lib/billing/first-payment.ts`), with this browser's clock, read once as the window
+ * opens. The press sends the time zone along, so the server writes the same day. In the free month's last two hours
+ * the window says what it always said there: they pay today, and the free month ends today. The server decides
+ * again at the press, from its own clock and the account's own record, and its words are the ones a yes is taken for.
  *
  * When the words came back because the price changed (the 60 days in which half price could be started ended while the
  * window stood open), the window says that, with the last day half price could be started in the shaper's own time
@@ -114,7 +123,9 @@ import {
   type AgreementWords,
 } from "@/lib/billing/billing-copy";
 import { EARLY_COPY, earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "@/lib/billing/early-copy";
+import { firstPaymentLaterAt } from "@/lib/billing/first-payment";
 import { PLAN_RETURN_PATH_KEY } from "@/lib/billing/plan-return-rules";
+import { planDayText } from "@/lib/billing/plan-view";
 import { HOME_PATH } from "@/lib/billing/return-path";
 import { SELLER_BY_EMAIL, SELLER_COPY } from "@/lib/billing/seller-line";
 import { lastWholeDayText, type EarlyUserView } from "@/lib/entitlements/founding";
@@ -180,8 +191,9 @@ function rememberedPath(): string | null {
 }
 
 /**
- * The time zone this browser is set to, for the server to write the renewal day in, or null where the browser will not
- * say. Your plan writes its days in the same zone, so the two read alike.
+ * The time zone this browser is set to, for the server to write a day in (a plan's renewal day, or the day of a first
+ * payment that waits), or null where the browser will not say. Your plan writes its days in the same zone, so they
+ * read alike.
  */
 function browserTimeZone(): string | null {
   try {
@@ -243,7 +255,7 @@ function viewFor(request: AgreementRequest, answer: MoveUpOfferResult): View | n
 
 /** A first purchase's press, as the window reads it. */
 async function pressToBuy(lookupKey: string, ticked: boolean, version: string): Promise<PressAnswer> {
-  const answer = await startCheckout(lookupKey, ticked, version, rememberedPath() ?? HOME_PATH);
+  const answer = await startCheckout(lookupKey, ticked, version, rememberedPath() ?? HOME_PATH, browserTimeZone());
   switch (answer.kind) {
     case "go":
       return answer;
@@ -321,8 +333,10 @@ function noRequest(): AgreementRequest | null {
 /**
  * What the early user's words for one plan are made from, or null when this shaper is shown the normal words: nobody's
  * view, a view with no prices (half price can no longer be started), or a plan that is not on offer.
+ * `firstPaymentDay` is the day a plan bought now is first paid for, already written out, or null for a plan charged at
+ * the purchase.
  */
-function earlyWordsFor(lookupKey: string, early: EarlyUserView | null, termsDay: string): EarlyAgreementInput | null {
+function earlyWordsFor(lookupKey: string, early: EarlyUserView | null, termsDay: string, firstPaymentDay: string | null): EarlyAgreementInput | null {
   const plan = offeredPlanOf(lookupKey);
   if (plan === null || early === null || early.cents === null) return null;
   return {
@@ -331,7 +345,18 @@ function earlyWordsFor(lookupKey: string, early: EarlyUserView | null, termsDay:
     usualCents: plan.cents,
     freeMonth: early.freeUntil !== null,
     termsDay,
+    firstPaymentDay,
   };
+}
+
+/**
+ * The day a plan bought at `nowMs` is first paid for, written for a time zone (this browser's own when none is
+ * named), or null when it is charged at the purchase: nobody's view, no free month open, or its end less than two
+ * hours off. The free month's end is the server's, from the view; the rule is the one the server uses at the press.
+ */
+function firstPaymentDayFor(early: EarlyUserView | null, nowMs: number, timeZone: string | null): string | null {
+  const later = firstPaymentLaterAt(early?.freeMonthEnds, nowMs);
+  return later === null ? null : planDayText(later, timeZone ?? undefined);
 }
 
 export function AgreementWindow({
@@ -445,7 +470,10 @@ export function AgreementWindow({
  * day neither can be built, and the window that opens can only be closed (`ClosedContent`).
  */
 function BuyContent({ serial, lookupKey, early, termsDay }: { serial: number; lookupKey: string; early: EarlyUserView | null; termsDay: string | null }) {
-  const said = termsDay === null ? null : earlyWordsFor(lookupKey, early, termsDay);
+  // This browser's clock and time zone, read once as the window opens: a window is drawn for one opening, and the
+  // server decides again at the press.
+  const [opened] = useState(() => ({ ms: Date.now(), timeZone: browserTimeZone() }));
+  const said = termsDay === null ? null : earlyWordsFor(lookupKey, early, termsDay, firstPaymentDayFor(early, opened.ms, opened.timeZone));
   const earlyWords = said === null ? null : earlyAgreementWords(said);
   const earlyVersion = said === null ? null : earlyAgreementVersion(said);
   const mine = earlyWords !== null && earlyVersion !== null ? { words: earlyWords, version: earlyVersion } : null;

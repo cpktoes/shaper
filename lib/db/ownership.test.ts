@@ -254,7 +254,9 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     expect(fns.find((fn) => fn.name === "myPlanStamp")!.params.trim()).toBe("");
     expect(fns.find((fn) => fn.name === "readMyPlan")!.params.trim()).toBe("");
     expect(fns.find((fn) => fn.name === "openPortal")!.params).toBe("page: unknown, returnTo: unknown");
-    expect(fns.find((fn) => fn.name === "startCheckout")!.params).toBe("lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown");
+    // Plan 30-11 (D-24): one thing more, the browser's time zone, which only decides how the day of a first payment is
+    // written in the words. Still no price, no amount, no customer and no moment.
+    expect(fns.find((fn) => fn.name === "startCheckout")!.params).toBe("lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown, timeZone: unknown");
     // Moving up (plan 29-06): the browser names no plan, no price and no amount. It sends its yes, the version of the
     // words it showed, the page to come back to, and its time zone, which only decides how a day is written.
     expect(fns.find((fn) => fn.name === "moveUpOffer")!.params).toBe("timeZone: unknown");

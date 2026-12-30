@@ -254,7 +254,8 @@ describe("the stamp is the caller's own, read and never written (T-29-48)", () =
 describe("the remembered page is only ever sent to the server (T-29-47)", () => {
   it("the window sends it as the page to come back to, and the home page when there is none", () => {
     const source = code(WINDOW);
-    expect(source).toMatch(/startCheckout\(lookupKey, ticked, [^,]+, rememberedPath\(\) \?\? HOME_PATH\)/);
+    // Plan 30-11 (D-24): the browser's time zone follows it, for the day of a first payment that waits.
+    expect(source).toMatch(/startCheckout\(lookupKey, ticked, [^,]+, rememberedPath\(\) \?\? HOME_PATH, browserTimeZone\(\)\)/);
     expect(source.match(/startCheckout\(/g)).toHaveLength(1);
   });
 

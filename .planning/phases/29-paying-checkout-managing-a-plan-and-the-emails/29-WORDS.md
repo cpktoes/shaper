@@ -126,7 +126,7 @@ You will not find these, and nothing is missing. You put them off on 2026-12-27.
 |---|---|---|---|
 | The note, on GOOD | a shaper who has just paid, across the top of the page they came from | You're on the GOOD plan. |  |
 | The note, on EPIC | a shaper who has just paid, across the top of the page they came from | You're on the EPIC plan. |  |
-| The note, while Stripe is still checking | the same shaper, if Stripe is slow | We're still checking your payment. Your plan will show as soon as it's through. |  |
+| The note, while Stripe is still checking | the same shaper, if Stripe is slow | We're still checking with Stripe. Your plan will show as soon as it's through. |  |
 | Its cross, as a screen reader says it | a shaper who has just paid, across the top of the page they came from | Dismiss |  |
 
 ### The pricing page

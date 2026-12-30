@@ -7,8 +7,9 @@
  * end while the free month is what the shaper is on, and the end of the 60 days while a plan can still be started at
  * half price). Nothing the browser sends is read, and the record is not read a second time.
  *
- * **What the page is handed** is an `EarlyUserView`: the two ends as text instants, and, only while half price is on
- * offer, what each paid plan costs this early user in cents, by the month and by the year. Those four figures are the
+ * **What the page is handed** is an `EarlyUserView`: the two ends as text instants, the free month's end for as long as
+ * the month is open by the calendar and the moment a plan bought in it is first paid for (plan 30-11, D-24), and, only
+ * while half price is on offer, what each paid plan costs this early user in cents, by the month and by the year. Those four figures are the
  * founders' prices. They are typed once, in Stripe's price list, and they leave the server only here, inside the view
  * of an account the server itself found to be an early user. No other account's page is ever handed them.
  *
@@ -163,7 +164,16 @@ export function earlyUserViewOf(standing: EarlyStanding | null): EarlyUserView |
     freeUntil: standing.freeUntil === null ? null : standing.freeUntil.toISOString(),
     halfPriceUntil: standing.halfPriceUntil === null ? null : standing.halfPriceUntil.toISOString(),
     cents: foundersOfferAt(standing) === "none" ? null : earlyCents(),
+    // The two moments a plan bought in the free month is worded by (D-24). A window only words a purchase with them:
+    // whether a first payment really waits is decided on the server at the press, from the account's own record.
+    freeMonthEnds: instantOf(standing.freeMonthEnds),
+    firstPaymentAt: instantOf(standing.firstPaymentAt),
   };
+}
+
+/** A moment as a text instant, or null for none and for a date that is not a time. */
+function instantOf(moment: Date | null | undefined): string | null {
+  return moment instanceof Date && !Number.isNaN(moment.getTime()) ? moment.toISOString() : null;
 }
 
 /** Works out this request's answer. `resolveEarlyUser` below is the same thing remembered for the request. */

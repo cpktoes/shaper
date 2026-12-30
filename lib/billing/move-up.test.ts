@@ -1300,6 +1300,7 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
   it("every choice is answered", () => {
     // 29-REVIEW WR-02 added `unfinished` on purpose: a first payment that was never finished.
     // Plan 30-02 added the six early users on purpose. The list was nine.
+    // Plan 30-11 added `early-waiting-good` on purpose: a plan bought in the free month and not yet charged (D-24).
     expect(Object.keys(BILLING_STAND_IN_CHOICES).sort()).toEqual([
       "cancelling",
       "card-failed",
@@ -1309,6 +1310,7 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
       "early-good-late",
       "early-good-month",
       "early-last-week",
+      "early-waiting-good",
       "epic-month",
       "good-month",
       "good-year",

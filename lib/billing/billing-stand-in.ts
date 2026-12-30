@@ -30,7 +30,7 @@
  *   word for it is `incomplete`, nothing is in force, and a press on Continue to Payment is told so.
  * - `no-key`: a server with no Stripe key, where payment is not open.
  *
- * **Six early users (Phase 30).** Each of these also says when the pretend shaper's launch moment was
+ * **Seven early users (Phase 30).** Each of these also says when the pretend shaper's launch moment was
  * (`billingStandInLaunch`), which is what makes an account an early user; every choice above has none. What a launch
  * moment is worth (a free month, 60 days of half price) is never decided here: the reader's own `earlyStanding` decides
  * it, as for a real account.
@@ -39,8 +39,13 @@
  * - `early-last-week`: no plan at Stripe, and a launch moment that leaves three days of the free month.
  * - `early-after-free`: launched forty days ago, no plan at Stripe. The free month is over; the 60 days are open.
  * - `early-after-60`: launched seventy days ago, no plan at Stripe. The free month and the 60 days are both over.
- * - `early-good-month`: launched ten days ago, and pays for the lower plan by the month, paid up and renewing.
+ * - `early-good-month`: launched forty days ago, and pays for the lower plan by the month, paid up and renewing. (Ten
+ *   days ago until plan 30-11: a plan whose paid time ends inside the free month now reads as one bought in it and not
+ *   yet charged, and this choice is a plan that has been paid for.)
  * - `early-good-late`: launched seventy days ago, and pays for the lower plan by the month, paid up and renewing.
+ * - `early-waiting-good` (plan 30-11, D-24): a launch moment that leaves three days of the free month, and the lower
+ *   plan by the month bought in it and not yet charged. Stripe's word for it is `active`, and its paid time ends at
+ *   the moment the free month ends, which is when its first payment is taken.
  *
  * The dates are counted from the start of today (by the world clock), so a choice reads the same all day and never
  * runs out, however long the suite is kept.
@@ -76,8 +81,11 @@ export function billingStandInEnabled(input: { nodeEnv: string | undefined; flag
 interface StandInPlan {
   tier: PaidTierId;
   interval: PlanInterval;
-  /** Paid up and renewing, cancelled and running out, kept while its card is failing, or stopped because it was never fixed. */
-  state: "renewing" | "cancelling" | "card-failed" | "stopped";
+  /**
+   * Paid up and renewing, cancelled and running out, kept while its card is failing, stopped because it was never
+   * fixed, or bought in the free month and waiting for its first payment.
+   */
+  state: "renewing" | "cancelling" | "card-failed" | "stopped" | "waiting";
 }
 
 /** Every answer a test can ask for, by cookie value. See the header for what each stands for. */
@@ -91,7 +99,7 @@ export const BILLING_STAND_IN_CHOICES = {
   stopped: { tier: "low", interval: "month", state: "stopped" },
   unfinished: "unfinished",
   "no-key": "no-key",
-  // Phase 30: six early users. What Stripe holds for each is here; when each one's launch moment was is
+  // Phase 30: seven early users. What Stripe holds for each is here; when each one's launch moment was is
   // `billingStandInLaunch`.
   "early-free": null,
   "early-last-week": null,
@@ -99,6 +107,7 @@ export const BILLING_STAND_IN_CHOICES = {
   "early-after-60": null,
   "early-good-month": { tier: "low", interval: "month", state: "renewing" },
   "early-good-late": { tier: "low", interval: "month", state: "renewing" },
+  "early-waiting-good": { tier: "low", interval: "month", state: "waiting" },
 } as const satisfies Record<string, StandInPlan | "unfinished" | "no-key" | null>;
 
 export type BillingStandInChoice = keyof typeof BILLING_STAND_IN_CHOICES;
@@ -165,6 +174,13 @@ export function billingStandInFacts(choice: BillingStandInChoice, now: Date): Bi
   if (plan.state === "renewing") {
     return { ...facts, paidStatus: "active", paidPeriodEnd: daysFromToday(DAYS_LEFT[plan.interval]) };
   }
+  if (plan.state === "waiting") {
+    // Bought in the free month and not yet charged: in force, and paid up to the moment the free month ends. That
+    // moment is asked of the reader's own rule, for a shaper with this launch moment and nothing else.
+    const launch = billingStandInLaunch(choice, now);
+    const ends = earlyStanding({ grantTier: null, grantEndsAt: null, foundingLaunchAt: launch }, now)?.freeMonthEnds ?? null;
+    return { ...facts, paidStatus: "active", paidPeriodEnd: ends };
+  }
   if (plan.state === "cancelling") {
     const stops = daysFromToday(CANCELLING_DAYS_LEFT);
     return { ...facts, paidStatus: "active", paidPeriodEnd: stops, paidCancelAt: stops };
@@ -174,16 +190,17 @@ export function billingStandInFacts(choice: BillingStandInChoice, now: Date): Bi
   return { ...facts, paidStatus: "past_due", paidPeriodEnd: failed, pastDueSince: failed };
 }
 
-/** How many days before today each early choice's launch moment was. `early-last-week` is worked out, below. */
+/** How many days before today each early choice's launch moment was. The two with three days of the free month left are worked out, below. */
 const LAUNCHED_DAYS_AGO: Partial<Record<BillingStandInChoice, number>> = {
   "early-free": 10,
-  "early-good-month": 10,
+  // Past the free month: a plan paid up to a day inside the free month would read as one not yet charged (D-24).
+  "early-good-month": 40,
   "early-after-free": 40,
   "early-after-60": 70,
   "early-good-late": 70,
 };
 
-/** How many days of the free month `early-last-week` has left. */
+/** How many days of the free month `early-last-week` and `early-waiting-good` have left. */
 const LAST_WEEK_DAYS_LEFT = 3;
 
 /**
@@ -216,7 +233,7 @@ function launchLeavingDays(today: number, daysLeft: number): Date {
  */
 export function billingStandInLaunch(choice: BillingStandInChoice, now: Date): Date | null {
   const today = Math.floor(now.getTime() / DAY_MS) * DAY_MS;
-  if (choice === "early-last-week") return launchLeavingDays(today, LAST_WEEK_DAYS_LEFT);
+  if (choice === "early-last-week" || choice === "early-waiting-good") return launchLeavingDays(today, LAST_WEEK_DAYS_LEFT);
   const ago = LAUNCHED_DAYS_AGO[choice];
   return ago === undefined ? null : new Date(today - ago * DAY_MS);
 }

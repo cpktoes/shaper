@@ -29,7 +29,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { BILLING_COPY, OFFERED_PLANS, agreementWords, moveUpWords, termsLineText, type AgreementWords, type PlanInterval } from "@/lib/billing/billing-copy";
 import { EARLY_COPY, earlyAgreementWords, earlyMoveUpWords } from "@/lib/billing/early-copy";
-import { EARLY_USER_COPY, freeMonthLines, noPlanLines } from "@/lib/billing/early-user-copy";
+import { EARLY_USER_COPY, firstPaymentLine, freeMonthLines, noPlanLines, planStartsNote } from "@/lib/billing/early-user-copy";
 import { foundersCents } from "@/lib/billing/founders-guard";
 import { planDayText } from "@/lib/billing/plan-view";
 import { SELLER_BY_EMAIL, SELLER_COPY } from "@/lib/billing/seller-line";
@@ -64,6 +64,8 @@ const DATES = foundingDates(LAUNCH)!;
 /** The last whole day of the free month, and the last whole day half price can be started. */
 const FREE_DAY = lastWholeDayText(DATES.freeUntil, ZONE)!;
 const HALF_DAY = lastWholeDayText(DATES.halfPriceUntil, ZONE)!;
+/** The day the free month ends, which is the day a plan bought in it is first paid for (D-24). */
+const FIRST_PAYMENT_DAY = planDayText(DATES.freeUntil, ZONE)!;
 
 /** The day a plan renews, so many days after the made-up launch. */
 const renewal = (daysOn: number): string => planDayText(new Date(LAUNCH.getTime() + daysOn * DAY_MS), ZONE)!;
@@ -105,6 +107,7 @@ const SCREENS = {
   strip: "8. The strip in the free month's last seven days",
   notes: "9. Your own notes at support@",
   scripts: "10. What the two scripts print for you",
+  wayBack: "11. The note on the way back from Stripe's page",
 } as const;
 
 /** One sentence under a table, where the rows alone would mislead. */
@@ -120,10 +123,29 @@ const windowLines = (words: AgreementWords | null): string[] => {
   return [words.title, ...words.lines, termsLineText(words.terms), words.tick];
 };
 
-/** An early user's window for one plan. */
-const earlyWindow = (tier: PaidTierId, interval: PlanInterval, freeMonth: boolean) => {
+/** When an early user's window is opened: in the free month, in its last two hours, or after it. */
+type WindowWhen = "free" | "last-hours" | "after";
+
+/** How each of the three is named in a row's place. */
+const WHEN: readonly (readonly [string, WindowWhen])[] = [
+  ["in the free month", "free"],
+  ["in the free month's last two hours", "last-hours"],
+  ["after the free month", "after"],
+];
+
+/** An early user's window for one plan. Only a plan bought with two hours of the free month left is first paid for later. */
+const earlyWindow = (tier: PaidTierId, interval: PlanInterval, when: WindowWhen) => {
   const plan = OFFERED_PLANS.find((one) => one.tier === tier && one.interval === interval)!;
-  return windowLines(earlyAgreementWords({ lookupKey: plan.lookupKey, earlyCents: early(tier, interval), usualCents: usual(tier, interval), freeMonth, termsDay: TERMS_DAY }));
+  return windowLines(
+    earlyAgreementWords({
+      lookupKey: plan.lookupKey,
+      earlyCents: early(tier, interval),
+      usualCents: usual(tier, interval),
+      freeMonth: when !== "after",
+      termsDay: TERMS_DAY,
+      firstPaymentDay: when === "free" ? FIRST_PAYMENT_DAY : null,
+    }),
+  );
 };
 
 /** An early user's window for moving up, inside the 60 days or after them. */
@@ -180,11 +202,8 @@ export function phase30Words(): WordsEntry[] {
   add(SCREENS.pricing, `The ${GOOD} card after the 60 days, for a shaper paying half price for it by the month`, ...cardLines(HALF_PAYER_AFTER, "low", "month"));
 
   // 2.
-  for (const [when, free] of [
-    ["in the free month", true],
-    ["after the free month", false],
-  ] as const) {
-    for (const tier of TIERS) for (const interval of INTERVALS) add(SCREENS.firstEarly, `${nameOf(tier)} plan ${BY[interval]}, ${when}`, ...earlyWindow(tier, interval, free));
+  for (const [said, when] of WHEN) {
+    for (const tier of TIERS) for (const interval of INTERVALS) add(SCREENS.firstEarly, `${nameOf(tier)} plan ${BY[interval]}, ${said}`, ...earlyWindow(tier, interval, when));
   }
 
   // 3.
@@ -221,6 +240,14 @@ export function phase30Words(): WordsEntry[] {
       add(SCREENS.yourPlan, `On the ${nameOf(tier)} plan at half price, ${BY[interval]}`, mine.planName(nameOf(tier)), mine.price[interval](priceText(early(tier, interval))), EARLY_USER_COPY.yourPlan.halfPrice, mine.renews(renews));
     }
   }
+  add(
+    SCREENS.yourPlan,
+    `On the ${GOOD} plan by the month, bought in the free month and not yet paid for`,
+    mine.planName(GOOD),
+    mine.price.month(priceText(early("low", "month"))),
+    EARLY_USER_COPY.yourPlan.halfPrice,
+    firstPaymentLine({ kind: "paid", firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
+  );
   add(SCREENS.yourPlan, "After a plan that ended inside the 60 days", mine.planName(FAIR), ...noPlanLines(mine.ended(GOOD), { ended: true, halfPriceUntil: view.halfPriceUntil }, ZONE));
 
   // 8.
@@ -241,6 +268,11 @@ export function phase30Words(): WordsEntry[] {
   add(SCREENS.notes, "The same note: its first line", unearned.text.split("\n")[0]);
 
   scriptWords((place, lines) => add(SCREENS.scripts, place, ...lines));
+
+  // 11.
+  add(SCREENS.wayBack, `An early user who bought the ${GOOD} plan in the free month`, planStartsNote(GOOD, DATES.freeUntil.toISOString(), ZONE)!);
+  add(SCREENS.wayBack, "Every buyer, while Stripe has not yet answered (changed in this phase)", BILLING_COPY.stillChecking);
+  add(SCREENS.wayBack, "The same note before this phase", "We're still checking your payment. Your plan will show as soon as it's through.");
   return list;
 }
 
@@ -410,7 +442,7 @@ describe("the list leaves nothing out", () => {
   const said = WORDS.flatMap((entry) => entry.lines);
   const shown = (words: string) => said.some((line) => line.includes(words));
 
-  it("holds all ten tables, and no row with nothing in it", () => {
+  it("holds all eleven tables, and no row with nothing in it", () => {
     expect([...new Set(WORDS.map((entry) => entry.screen))]).toEqual(Object.values(SCREENS));
     for (const { screen, place, lines } of WORDS) {
       expect(lines.length, place).toBeGreaterThan(0);
@@ -433,9 +465,13 @@ describe("the list leaves nothing out", () => {
     "EARLY_COPY.halfTheUsual": [priceText(usual("low", "month"))],
     "EARLY_COPY.halfPriceEnded": [HALF_DAY],
     "EARLY_COPY.priceChanged": [HALF_DAY],
+    "EARLY_COPY.payNothingToday": [FIRST_PAYMENT_DAY],
+    "EARLY_COPY.startOnDay": [FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.yourPlan.freeThrough": [FREE_DAY],
     "EARLY_USER_COPY.yourPlan.startBy": [HALF_DAY],
     "EARLY_USER_COPY.yourPlan.freeMonthEnded": [planDayText(DATES.freeUntil, ZONE)],
+    "EARLY_USER_COPY.yourPlan.firstPayment": [FIRST_PAYMENT_DAY],
+    "EARLY_USER_COPY.note.startsOn": [GOOD, FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.strip.sentence": [FREE_DAY, early("low", "month")],
     "SELLER_COPY.soldBy": [SELLER_NAME, SELLER_ADDRESS],
     "SELLER_COPY.byEmail": [/Email (\S+)/.exec(SELLER_BY_EMAIL)?.[1]],
@@ -462,14 +498,20 @@ describe("the list leaves nothing out", () => {
     expect(missingFrom("EARLY_COPY", { ...EARLY_COPY, brandNew: "A line nobody put on the page.", withGap: (day: string) => day })).toEqual(["EARLY_COPY.brandNew", "EARLY_COPY.withGap"]);
   });
 
-  it("each window is there for both plans, by the month and by the year, and the free month's line only in the free month", () => {
+  it("each window is there for both plans, by the month and by the year, and each says when it is paid for only where that is so", () => {
     const first = WORDS.filter((entry) => entry.screen === SCREENS.firstEarly);
-    expect(first).toHaveLength(8);
-    for (const entry of first) expect(entry.lines.includes(EARLY_COPY.chargedToday), entry.place).toBe(entry.place.endsWith("in the free month"));
+    expect(first).toHaveLength(12);
+    // Bought in the free month: nothing is paid today, and the day is named (D-24). In its last two hours: paid today,
+    // as before. After it: neither line.
+    for (const entry of first) {
+      expect(entry.lines.includes(EARLY_COPY.payNothingToday(FIRST_PAYMENT_DAY)), entry.place).toBe(entry.place.endsWith("in the free month"));
+      expect(entry.lines.includes(EARLY_COPY.startOnDay(FIRST_PAYMENT_DAY)), entry.place).toBe(entry.place.endsWith("in the free month"));
+      expect(entry.lines.includes(EARLY_COPY.chargedToday), entry.place).toBe(entry.place.endsWith("last two hours"));
+    }
     const moves = WORDS.filter((entry) => entry.screen === SCREENS.moveUp && entry.lines.length > 1);
     expect(moves).toHaveLength(6);
     expect(moves.filter((entry) => entry.lines.includes(EARLY_COPY.halfPriceEnded(HALF_DAY)))).toHaveLength(2);
-    expect(WORDS.filter((entry) => entry.lines.some((line) => line.includes(TERMS_DAY)))).toHaveLength(8 + 4 + 1 + 6);
+    expect(WORDS.filter((entry) => entry.lines.some((line) => line.includes(TERMS_DAY)))).toHaveLength(12 + 4 + 1 + 6);
   });
 });
 

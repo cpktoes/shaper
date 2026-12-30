@@ -875,7 +875,8 @@ describe("a record that could not be read: nothing is sold, and the shaper is as
   });
 
   it("no action takes a price, an amount or a standing from the browser: the three doors' own parameters are the plan's name, the yes, the words' version, a page and a time zone", () => {
-    expect(/export async function startCheckout\(([^)]*)\)/.exec(code)?.[1]).toBe("lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown");
+    // Plan 30-11 (D-24): a first purchase sends its time zone too, as a move up always has. It only words a day.
+    expect(/export async function startCheckout\(([^)]*)\)/.exec(code)?.[1]).toBe("lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown, timeZone: unknown");
     expect(/export async function moveUpOffer\(([^)]*)\)/.exec(code)?.[1]).toBe("timeZone: unknown");
     expect(/export async function startMoveUp\(([^)]*)\)/.exec(code)?.[1]).toBe("agreed: unknown, wordsVersion: unknown, returnTo: unknown, timeZone: unknown");
   });

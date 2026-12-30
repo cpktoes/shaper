@@ -436,7 +436,7 @@ describe("the move-up window's words (plan 29-06; D-01, D-04)", () => {
 describe("the notes and the refusals", () => {
   it("the note on the way back names the plan, with plan after its name", () => {
     expect(BILLING_COPY.onPlan(TIER_NAMES.low)).toBe(`You're on the ${TIER_NAMES.low} plan.`);
-    expect(BILLING_COPY.stillChecking).toBe("We're still checking your payment. Your plan will show as soon as it's through.");
+    expect(BILLING_COPY.stillChecking).toBe("We're still checking with Stripe. Your plan will show as soon as it's through.");
   });
 
   it("payment not being open reads the same here as it always has on the pricing page", () => {

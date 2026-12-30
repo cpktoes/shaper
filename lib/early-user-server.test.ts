@@ -97,6 +97,9 @@ describe("a signed-in early user, from their own record", () => {
       freeUntil: dates.freeUntil.toISOString(),
       halfPriceUntil: dates.halfPriceUntil.toISOString(),
       cents: ALL_FOUR,
+      // Plan 30-11 (D-24): the free month's end by the calendar, and no plan bought in it.
+      freeMonthEnds: dates.freeUntil.toISOString(),
+      firstPaymentAt: null,
     });
     // Only the caller's own record is ever asked for, and it is read once.
     expect(readAccountEntitlement.mock.calls).toEqual([[SHAPER]]);
@@ -104,7 +107,7 @@ describe("a signed-in early user, from their own record", () => {
 
   it("past the free month and inside the 60 days: no free month, the end of the 60 days, and the four early prices", async () => {
     readAccountEntitlement.mockResolvedValue(launched(40));
-    expect(await resolveEarlyUserNow()).toEqual({ freeUntil: null, halfPriceUntil: foundingDates(daysFromNow(-40))!.halfPriceUntil.toISOString(), cents: ALL_FOUR });
+    expect(await resolveEarlyUserNow()).toEqual({ freeUntil: null, halfPriceUntil: foundingDates(daysFromNow(-40))!.halfPriceUntil.toISOString(), cents: ALL_FOUR, freeMonthEnds: null, firstPaymentAt: null });
   });
 
   it("one second before the 60 days end there is still a view; at their end, and after, there is none", async () => {
@@ -118,13 +121,29 @@ describe("a signed-in early user, from their own record", () => {
 
   it("paying inside the 60 days: on their paid plan, not the free month, and the early prices still ride along", async () => {
     readAccountEntitlement.mockResolvedValue(launched(10, PAID_UP));
-    expect(await resolveEarlyUserNow()).toEqual({ freeUntil: null, halfPriceUntil: foundingDates(daysFromNow(-10))!.halfPriceUntil.toISOString(), cents: ALL_FOUR });
+    const dates = foundingDates(daysFromNow(-10))!;
+    // The plan here is paid up to a day inside the free month, which is what a plan bought in the free month and not
+    // yet charged looks like on the record (plan 30-11, D-24): the month's end rides along, and the paid time's end
+    // is read as the first payment still ahead.
+    expect(await resolveEarlyUserNow()).toEqual({
+      freeUntil: null,
+      halfPriceUntil: dates.halfPriceUntil.toISOString(),
+      cents: ALL_FOUR,
+      freeMonthEnds: dates.freeUntil.toISOString(),
+      firstPaymentAt: PAID_UP.paidPeriodEnd.toISOString(),
+    });
   });
 
   it("a paid plan that ended inside the 60 days: the free month again while it is open, and half price until the same date (D-20)", async () => {
     readAccountEntitlement.mockResolvedValue(launched(10, { ...PAID_UP, paidStatus: "canceled" }));
     const dates = foundingDates(daysFromNow(-10))!;
-    expect(await resolveEarlyUserNow()).toEqual({ freeUntil: dates.freeUntil.toISOString(), halfPriceUntil: dates.halfPriceUntil.toISOString(), cents: ALL_FOUR });
+    expect(await resolveEarlyUserNow()).toEqual({
+      freeUntil: dates.freeUntil.toISOString(),
+      halfPriceUntil: dates.halfPriceUntil.toISOString(),
+      cents: ALL_FOUR,
+      freeMonthEnds: dates.freeUntil.toISOString(),
+      firstPaymentAt: null,
+    });
   });
 
   it.each([
@@ -204,11 +223,23 @@ describe("the view a standing is worth", () => {
     for (const daysAgo of [HALF_PRICE_DAYS, 61, 90]) expect(earlyUserViewOf(at(daysAgo)), `${daysAgo} days`).toBeNull();
   });
 
-  it("carries no date as a Date, no account and no price's name: only two texts and four numbers", () => {
+  it("carries no date as a Date, no account and no price's name: only texts and four numbers", () => {
     const view = earlyUserViewOf(at(10))!;
-    expect(Object.keys(view).sort()).toEqual(["cents", "freeUntil", "halfPriceUntil"]);
+    // Plan 30-11 (D-24) added two: the free month's end by the calendar, and the first payment of a plan bought in it.
+    expect(Object.keys(view).sort()).toEqual(["cents", "firstPaymentAt", "freeMonthEnds", "freeUntil", "halfPriceUntil"]);
     expect(JSON.parse(JSON.stringify(view))).toEqual(view);
     expect(JSON.stringify(view)).not.toMatch(/founders|price_|low_month|user_/);
+  });
+
+  it("the free month's end rides along while the month is open by the calendar, and a first payment only for a plan bought in it and not yet charged (D-24)", () => {
+    const ends = foundingDates(daysFromNow(-10))!.freeUntil;
+    // Nothing paid for: the month's end, and no first payment.
+    expect(earlyUserViewOf(at(10))).toMatchObject({ freeUntil: ends.toISOString(), freeMonthEnds: ends.toISOString(), firstPaymentAt: null });
+    // Bought in the free month, paid up to its end: not "on the free month", and the first payment is the month's end.
+    const bought = at(10, { paidTier: "low", paidStatus: "active", paidPeriodEnd: ends });
+    expect(earlyUserViewOf(bought)).toMatchObject({ freeUntil: null, freeMonthEnds: ends.toISOString(), firstPaymentAt: ends.toISOString() });
+    // Past the free month: neither.
+    expect(earlyUserViewOf(at(40))).toMatchObject({ freeUntil: null, freeMonthEnds: null, firstPaymentAt: null });
   });
 });
 
@@ -231,7 +262,14 @@ describe("signed out", () => {
   it("the suite's early-free choice: the free month's end and the four prices, the same all day", async () => {
     pretend("early-free");
     const dates = foundingDates(billingStandInLaunch("early-free", NOW))!;
-    const expected = { freeUntil: dates.freeUntil.toISOString(), halfPriceUntil: dates.halfPriceUntil.toISOString(), cents: ALL_FOUR };
+    // Plan 30-11 (D-24): the free month's end by the calendar rides along too, and nothing has been bought in it.
+    const expected = {
+      freeUntil: dates.freeUntil.toISOString(),
+      halfPriceUntil: dates.halfPriceUntil.toISOString(),
+      cents: ALL_FOUR,
+      freeMonthEnds: dates.freeUntil.toISOString(),
+      firstPaymentAt: null,
+    };
     expect(await resolveEarlyUserNow()).toEqual(expected);
     vi.setSystemTime(new Date("2027-02-01T23:59:00.000Z"));
     expect(await resolveEarlyUserNow()).toEqual(expected);
@@ -247,6 +285,9 @@ describe("signed out", () => {
         freeUntil: null,
         halfPriceUntil: foundingDates(billingStandInLaunch(choice, NOW))!.halfPriceUntil.toISOString(),
         cents: ALL_FOUR,
+        // Plan 30-11 (D-24): past the free month, so no end of it to name and no first payment ahead.
+        freeMonthEnds: null,
+        firstPaymentAt: null,
       });
     }
   });
@@ -332,9 +373,32 @@ describe("what the stand-in hands Your plan (plan 30-04)", () => {
     return planViewOf(facts.row, facts.grant, NOW, facts.early);
   };
 
-  it("there are nine older choices and six early ones", () => {
+  it("there are nine older choices and seven early ones", () => {
     expect(OLDER).toHaveLength(9);
-    expect(EARLY).toHaveLength(6);
+    expect(EARLY).toHaveLength(7);
+  });
+
+  it("early-good-month is a plan that has been paid for: it renews, with no first payment ahead (D-24)", () => {
+    const facts = standInPlanFacts("early-good-month", "low", NOW);
+    expect(facts.early?.firstPaymentAt).toBeNull();
+    expect(viewOf("early-good-month", "low")).toMatchObject({ kind: "paid", firstPaymentAt: null, day: billingStandInFacts("early-good-month", NOW).paidPeriodEnd!.toISOString() });
+  });
+
+  it("early-waiting-good is the lower plan by the month at half price, bought in the free month and not yet charged: its first payment is the moment the free month ends", () => {
+    const ends = foundingDates(billingStandInLaunch("early-waiting-good", NOW))!.freeUntil;
+    const facts = standInPlanFacts("early-waiting-good", "low", NOW);
+    expect(facts.grant).toBeNull();
+    expect(facts.row).toEqual({ ...billingStandInFacts("early-waiting-good", NOW), paidAmountCents: cents("low", "month") });
+    expect(facts.early).toMatchObject({ freeUntil: null, freeMonthEnds: ends, firstPaymentAt: ends });
+    expect(viewOf("early-waiting-good", "low")).toMatchObject({
+      kind: "paid",
+      tier: "low",
+      interval: "month",
+      priceText: priceText(cents("low", "month")),
+      halfPrice: true,
+      firstPaymentAt: ends.toISOString(),
+    });
+    expect(earlyUserViewOf(facts.early)).toMatchObject({ freeMonthEnds: ends.toISOString(), firstPaymentAt: ends.toISOString() });
   });
 
   it("early-free beside a pretend shaper on the lower plan: no grant, a standing with a free month, and the free month's view on the lower paid plan", () => {

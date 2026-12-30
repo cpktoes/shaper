@@ -11,9 +11,11 @@
  * 1. The mark is taken off the address at once, so a reload or a copied link never repeats it.
  * 2. The server is asked to read the shaper's own plan from Stripe (`refreshMyPlan`). Stripe can be a moment behind
  *    its own page, so while the answer is not yet a plan it is asked again, up to five times, a second apart.
- * 3. With a plan in force: a note names it, and the page is read again so every lock on it opens.
- *    Still none after five tries: the note says the payment is still being checked. The plan then arrives by
- *    Stripe's own message, and shows on the next page.
+ * 3. With a plan in force: a note names it, and the page is read again so every lock on it opens. For a plan an early
+ *    user bought in their free month, which is first paid for the day that month ends (Phase 30, D-24), the note says
+ *    which day the plan starts and that nothing is paid until then, with the day written for this browser's time zone.
+ *    Still none after five tries: the note says Stripe is still being asked. The plan then arrives by Stripe's own
+ *    message, and shows on the next page.
  *
  * Mounted once, beside the top bar. It draws nothing at all unless the address carried the mark, and nothing for a
  * visitor who is signed out or where payment is not open.
@@ -48,6 +50,7 @@ import { myPlanStamp, refreshMyPlan } from "@/app/actions/billing";
 import { planReadAgain, stripeOpenedMs } from "@/components/billing/stripe-tab";
 import { useEntitlements } from "@/components/entitlements-provider";
 import { BILLING_COPY } from "@/lib/billing/billing-copy";
+import { planStartsNote } from "@/lib/billing/early-user-copy";
 import { PLAN_CHANNEL, PLAN_RETURN_PATH_KEY, pathToRemember, planChanged, planCheckDue, stripeReadDue } from "@/lib/billing/plan-return-rules";
 import { PLAN_MARK, PLAN_MARK_CHANGED, planMarkOf, type PlanMarkValue } from "@/lib/billing/return-path";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
@@ -72,7 +75,9 @@ async function askForPlan(isStale: () => boolean, onPlan: () => void): Promise<s
     if (isStale()) return null;
     if (answer.kind === "plan") {
       onPlan();
-      return BILLING_COPY.onPlan(TIER_NAMES[answer.tier]);
+      const name = TIER_NAMES[answer.tier];
+      // Bought in the free month and not yet charged: the day it starts. Every other plan: that they are on it.
+      return planStartsNote(name, answer.firstPaymentAt) ?? BILLING_COPY.onPlan(name);
     }
     // Signed out, or payment is not open here: the mark was typed, or the session ended. Nothing to say.
     if (answer.kind === "sign-in" || answer.kind === "not-open") return null;

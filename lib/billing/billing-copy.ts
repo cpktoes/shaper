@@ -332,8 +332,11 @@ const FREE_PLAN = `${TIER_NAMES.free} plan`;
 export const BILLING_COPY = Object.freeze({
   /** The note on the way back from paying, once the plan is there. */
   onPlan: (name: string): string => `You're on the ${name} plan.`,
-  /** The same note while Stripe has not yet said the payment went through. */
-  stillChecking: "We're still checking your payment. Your plan will show as soon as it's through.",
+  /**
+   * The same note while Stripe has not yet said the plan is there. It names no payment: a plan bought in an early
+   * user's free month has none to check yet (Phase 30, D-24).
+   */
+  stillChecking: "We're still checking with Stripe. Your plan will show as soon as it's through.",
   /** The cross that puts the note away. */
   dismissNote: "Dismiss",
 

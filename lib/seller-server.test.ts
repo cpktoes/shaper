@@ -295,7 +295,7 @@ describe("sellerLine: the one action that answers a payment window's question", 
 });
 
 describe("a live site with no seller to show sells nothing", () => {
-  const press = () => startCheckout(offeredLookupKey("low", "month"), true, "any-version", "/");
+  const press = () => startCheckout(offeredLookupKey("low", "month"), true, "any-version", "/", "America/Los_Angeles");
   const move = () => startMoveUp(true, "any-version", "/", "America/Los_Angeles");
 
   it("startCheckout with the answer missing: try again, before any yes is stored or any page of Stripe's is made", async () => {
