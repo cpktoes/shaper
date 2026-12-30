@@ -123,7 +123,7 @@ describe("open access (D-01)", () => {
     expect(stripped).not.toMatch(/\bredirect\s*\(/);
     expect(stripped).not.toMatch(/\.protect\s*\(/);
     expect(stripped).not.toMatch(/RedirectToSignIn/);
-    // Not found is expected here, unlike the pages above: until charging starts the page does not exist for anyone.
+    // Not found is expected here, unlike the pages above: until charging starts, or a launch day is set (plan 31-05), the page does not exist for anyone.
     // It asks whether charging has started, never who is looking.
     expect(stripped).toMatch(/if \(!entitlements\.live\) notFound\(\)/);
     expect(stripped.match(/\bnotFound\s*\(/g)).toHaveLength(1);

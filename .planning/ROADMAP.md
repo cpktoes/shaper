@@ -635,7 +635,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 **Wave 3** *(blocked on Wave 2; 31-05 and 31-06 also wait for Phase 30's plans 30-11 to 30-13; two builders at a time)*
 
 - [x] 31-04-PLAN.md — The thank-you email, the list of addresses and the founder's sheet for sending it
-- [ ] 31-05-PLAN.md — The pricing page opens to be read before launch, and the server's refusal to sell is pinned
+- [x] 31-05-PLAN.md — The pricing page opens to be read before launch, and the server's refusal to sell is pinned
 - [ ] 31-06-PLAN.md — The foot of every page links to Pricing and the FAQ, and Your plan links to the FAQ
 
 **Wave 4** *(blocked on Wave 3)*
