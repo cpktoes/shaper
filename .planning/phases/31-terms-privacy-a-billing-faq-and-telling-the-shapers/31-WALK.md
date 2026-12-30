@@ -50,18 +50,18 @@ Say `start the app`, and an agent starts it. Then open `localhost:3000` in Chrom
 - [ ] **5. Play a launch day.** Press Option, Command and J. A panel opens. Click in it, paste this line, press Return, and reload the page.
 
   ```js
-  document.cookie = "shaper-launch-day-stand-in=2027-01-12; path=/"
+  document.cookie = "shaper-launch-day-stand-in=2027-01-04; path=/"
   ```
 
-  Chrome may ask you to type `allow pasting` first. The line changes this browser only. If today is past January 12, 2027, put in a day two weeks ahead.
+  Chrome may ask you to type `allow pasting` first. The line changes this browser only. If today is past January 4, 2027, put in a day two weeks ahead.
 
-- [ ] **6. The note.** On the home page, a thin strip reads "Paid plans start on Jan 12, 2027. You keep every board." Press **What Changes**.
+- [ ] **6. The note.** On the home page, a thin strip reads "Paid plans start on Jan 4, 2027. You keep every board." Press **What Changes**.
 
   You should see a small window with five short lines and three links. The line about the new terms isn't there yet. It comes by itself on go-live day.
 
 - [ ] **7. The pricing page.** In the window, press **Compare the Plans**.
 
-  You should see the day above the plans, what early users get, and "Starts Jan 12, 2027" where each buying button will be. Nothing there can be bought.
+  You should see the day above the plans, what early users get, and "Starts Jan 4, 2027" where each buying button will be. Nothing there can be bought.
 
 - [ ] **8. The questions and answers.** Under the plans, press **Plan questions and answers**. Read it as a shaper would.
 
@@ -81,7 +81,7 @@ Say `start the app`, and an agent starts it. Then open `localhost:3000` in Chrom
 
   The strip is back, because the day moved. Now the strip, its window and the pricing page all say "soon" and name no launch day.
 
-- [ ] **14. What a visitor reads.** Sign out, and paste the line from step 5 again. The home page says "Plans start on Jan 12, 2027. Designing stays free. From that day, printing needs a free account."
+- [ ] **14. What a visitor reads.** Sign out, and paste the line from step 5 again. The home page says "Plans start on Jan 4, 2027. Designing stays free. From that day, printing needs a free account."
 
 - [ ] **15. Put it all back.** Paste this and reload. Then sign in and press **My own account** in App Default Settings.
 
@@ -101,15 +101,15 @@ Say `start the app`, and an agent starts it. Then open `localhost:3000` in Chrom
 
 ## What only you can decide
 
-Go-live can't start without the first three.
+Go-live can't start without the two still open.
 
-- [ ] **Launch day.** January 12, 2027 is suggested. It should be about a week after the new pages go live, and on the 1st to the 27th of a month:
+- [x] **Launch day.** Monday, January 4, 2027 (your word, 2026-12-30).
 
-- [ ] **The day you will send the email.** At least a day after the new pages go live. The new terms start 14 days after it, or later:
+- [ ] **The day you will send the email.** At least a day after the new pages go live, and before January 4. Saturday, January 2 is planned, and Sunday, January 3 is the last day that works:
 
 - [ ] **Resend's rule on who may be written to.** It asks that people opted in. Nobody was asked. Ask Resend's support first, or go on:
 
-- [ ] **Any line of the words page you want changed:**
+- [x] **Any line of the words page you want changed:** none ("all seemed good to me", 2026-12-30).
 
 What happens on go-live day is on its own page: `2026-12-30-what-the-words-phase-leaves-for-go-live.md`, in `.planning/todos/pending`.
 
