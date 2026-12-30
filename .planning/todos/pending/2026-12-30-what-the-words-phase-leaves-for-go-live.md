@@ -38,8 +38,9 @@ Nothing is chosen yet. Launch day is yours to pick; Jan 12, 2027 is suggested. F
 | Last free day | Nowhere: the app works it out | Nobody types it | The day before launch day's date in the next month | __________ |
 | Half-price day | Nowhere: the app works it out | Nobody types it | Launch day plus 59 | __________ |
 
-With no launch day set, the pricing page and the FAQ stay "not found" and there is no note on the site. A mistyped day
-counts as none.
+With no launch day set, the pricing page and the FAQ stay "not found" and there is no note on the site. A day that is not
+written right counts as none, and leaves a line in the server's log. A day that has passed counts as one: the pages then say
+"soon", with no date. So look for the date.
 
 **A Preview shows it first.** Give a Preview the same setting and it shows all of this with plans off, so you can look
 before production. Never set it for Development: the browser tests on this Mac prove the site with no launch day.
@@ -96,7 +97,7 @@ The first four are an agent's, on your word. Do them on the day the branch is pu
 - [ ] Look at the live site:
       - the terms show the new date, and the day they reach existing accounts
       - the privacy page shows the day after that, and says the policy of December 24, 2026 applies until then
-      - the pricing page opens to be read, shows the launch day, and has no button to buy
+      - the pricing page opens to be read, shows a date and not "soon", and has no button to buy. The date is launch day
       - the FAQ opens, and its last link opens the pricing page
       - the foot of every page links to Pricing and FAQ, beside Terms and Privacy
       - signed in: the note stands on the home page and on a design page, and What Changes opens its window. The window
