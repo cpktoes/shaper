@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { FREE_MONTH_STRIP_DAYS, foundingDates, launchForFreeMonthEnd } from "@/lib/entitlements/founding";
 import { CARD_GRACE_DAYS, PAID_SLACK_DAYS, earlyStanding, entitlementsFor, paidStanding } from "@/lib/entitlements/reader";
+import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { LEGAL_DOCUMENTS, termsEffectiveDay } from "@/lib/legal/documents";
 import { fakeBilling } from "./__fixtures__/fake-billing";
 import { OFFERED_PLANS, agreementWords, agreementWordsVersion } from "./billing-copy";
