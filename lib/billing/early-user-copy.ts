@@ -45,6 +45,12 @@ export const EARLY_USER_COPY = {
      * `day` is the day the free month ends.
      */
     firstPayment: (day: string): string => `First payment on ${day}, when your free month ends.`,
+    /**
+     * Above the button that moves up, for the lower plan bought in the free month and not yet charged, in place of the
+     * sentence about paying the difference: nothing has been paid, so there is no difference (plan 30-12, D-24).
+     * `name` is the higher plan's, from the tier table; `day` is the day the free month ends.
+     */
+    moveUpOpensNow: (name: string, day: string): string => `Move up to the ${name} plan and it opens now. Your first payment stays ${day}.`,
   },
   /** The note on the way back from Stripe's page, for a plan bought in the free month (D-24). */
   note: {
@@ -123,6 +129,17 @@ export function firstPaymentLine(view: Pick<PlanView, "kind" | "firstPaymentAt">
   if (view.kind !== "paid") return null;
   const day = planDayText(view.firstPaymentAt, timeZone);
   return day === null ? null : EARLY_USER_COPY.yourPlan.firstPayment(day);
+}
+
+/**
+ * Your plan's sentence above the button that moves up, for a plan bought in the free month and not yet charged: the
+ * higher plan opens now and the first payment stays the day it was, in a time zone (the browser's own when none is
+ * given). Null for every other view, and then the page says what it always did above that button.
+ */
+export function moveUpHowLine(view: Pick<PlanView, "kind" | "canMoveUp" | "firstPaymentAt">, timeZone?: string): string | null {
+  if (view.kind !== "paid" || !view.canMoveUp) return null;
+  const day = planDayText(view.firstPaymentAt, timeZone);
+  return day === null ? null : EARLY_USER_COPY.yourPlan.moveUpOpensNow(HIGHER, day);
 }
 
 /**

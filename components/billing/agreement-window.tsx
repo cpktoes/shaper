@@ -122,7 +122,7 @@ import {
   offeredPlanOf,
   type AgreementWords,
 } from "@/lib/billing/billing-copy";
-import { EARLY_COPY, earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "@/lib/billing/early-copy";
+import { EARLY_COPY, earlyAgreementVersion, earlyAgreementWords, replacesLowerPlanOf, type EarlyAgreementInput } from "@/lib/billing/early-copy";
 import { firstPaymentLaterAt } from "@/lib/billing/first-payment";
 import { PLAN_RETURN_PATH_KEY } from "@/lib/billing/plan-return-rules";
 import { planDayText } from "@/lib/billing/plan-view";
@@ -347,6 +347,9 @@ function earlyWordsFor(lookupKey: string, early: EarlyUserView | null, termsDay:
     freeMonth: early.freeUntil !== null,
     termsDay,
     firstPaymentDay,
+    // The top plan, for a shaper whose lower plan was bought in the free month and not yet charged: the window says
+    // it takes that plan's place. The server decides the same from its own record, and its words are the ones kept.
+    replacesLowerPlan: replacesLowerPlanOf(plan.tier, firstPaymentDay !== null, early.firstPaymentAt == null ? null : early.firstPaymentTier),
   };
 }
 
@@ -456,7 +459,7 @@ export function AgreementWindow({
       </Dialog>
       {/* Beside the agreement window and never inside it or a menu: one window at a time. */}
       <YourPlanDialog open={planOpen} onOpenChange={handleOpenChange}>
-        {planFor !== null && <YourPlanPage key={planFor} heading={false} onMoveUp={() => requestAgreement("high", "month", "ask")} />}
+        {planFor !== null && <YourPlanPage key={planFor} heading={false} onMoveUp={(interval) => requestAgreement("high", interval, "ask")} />}
       </YourPlanDialog>
     </>
   );

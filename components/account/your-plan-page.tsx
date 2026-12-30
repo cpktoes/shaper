@@ -37,6 +37,11 @@
  * The offer is only a hint: the server decides at the press, from Stripe, whether the plan can move. It is drawn under
  * the plan's own block and outside it, so that block's buttons stay the ones that open Stripe's pages.
  *
+ * **Moving up before the first payment (plan 30-12, D-24).** A lower plan bought in the free month and not yet charged
+ * has nothing to pay a difference on, so the line above the button says instead that the higher plan opens now and
+ * the first payment stays the day it was. The button is the same one and asks the same question, for the plan's own
+ * period (by the month or by the year): the server answers with the window that buys the higher plan in its place.
+ *
  * **An early user (Phase 30, plan 30-07).** The free month, what comes after it, a plan at half price and a plan that ended
  * inside the 60 days each say a sentence or two more, from `lib/billing/early-user-copy.ts`. Every one of them is drawn
  * from what the server's view carries, so a plan that was given, and anyone past the 60 days, reads what they always did.
@@ -52,8 +57,8 @@ import { openPortal, readMyPlan, type MyPlanResult, type OpenPortalResult } from
 import { YOUR_DATA_CLASSES as CLASSES } from "@/components/account/your-data-classes";
 import { closeStripeTab, goToStripe, onPlanReadAgain, openStripeTab } from "@/components/billing/stripe-tab";
 import { YourPlanDialog } from "@/components/billing/your-plan-dialog";
-import { BILLING_COPY } from "@/lib/billing/billing-copy";
-import { EARLY_USER_COPY, firstPaymentLine, freeMonthLines, noPlanLines } from "@/lib/billing/early-user-copy";
+import { BILLING_COPY, type PlanInterval } from "@/lib/billing/billing-copy";
+import { EARLY_USER_COPY, firstPaymentLine, freeMonthLines, moveUpHowLine, noPlanLines } from "@/lib/billing/early-user-copy";
 import { fixedPlanView, planButtonsOf, planViewDayText, type PlanButton, type PlanView, type PortalPage } from "@/lib/billing/plan-view";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { requestAgreement } from "@/lib/pricing/choose-plan";
@@ -141,9 +146,10 @@ export function YourPlanPage({
   heading?: boolean;
   /**
    * In the app's own window: what Move Up does, which is to put this window away and ask for the agreement window.
-   * Left out in Clerk's window, where the same words are a link to the plans page.
+   * It is handed the period the plan on the page is paid by. Left out in Clerk's window, where the same words are a
+   * link to the plans page.
    */
-  onMoveUp?: () => void;
+  onMoveUp?: (interval: PlanInterval) => void;
 }) {
   // Not yet answered: null. The server's answer otherwise, which is a view or that nobody is signed in.
   const [answer, setAnswer] = useState<MyPlanResult | null>(null);
@@ -303,10 +309,11 @@ export function YourPlanPage({
     view.canMoveUp && (
       <section data-your-plan-move-up-block className={CLASSES.section}>
         <p data-your-plan-move-up-how className={CLASSES.body}>
-          {MOVE_UP.how(higher)}
+          {/* A plan not yet charged has no difference to pay: the higher plan opens now, first paid for on the same day. */}
+          {moveUpHowLine(view) ?? MOVE_UP.how(higher)}
         </p>
         {onMoveUp ? (
-          <button type="button" data-your-plan-move-up disabled={waiting !== null} onClick={onMoveUp} className={moveUpLook}>
+          <button type="button" data-your-plan-move-up disabled={waiting !== null} onClick={() => onMoveUp(view.interval ?? "month")} className={moveUpLook}>
             {MOVE_UP.button(higher)}
           </button>
         ) : (
@@ -340,9 +347,9 @@ export function useYourPlanWindow(opener: RefObject<HTMLElement | null>): { show
     setOpen(true);
   };
   // Move Up puts this window away and asks for the agreement window, which asks the server what the plan can do.
-  const moveUp = () => {
+  const moveUp = (interval: PlanInterval) => {
     setOpen(false);
-    requestAgreement("high", "month", "ask");
+    requestAgreement("high", interval, "ask");
   };
   // The second half of a double press lands behind the window that the first half opened, and must not shut it.
   const change = (next: boolean, { reason }: { reason: string }) => {

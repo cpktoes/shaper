@@ -76,6 +76,7 @@ import {
   tickWords,
   wordsMark,
   type AgreementWords,
+  type OfferedPlan,
   type PlanInterval,
 } from "./billing-copy";
 
@@ -150,6 +151,17 @@ export const EARLY_COPY = Object.freeze({
    */
   priceChanged: (day: string): string => `${halfPriceEnded(day)} Read the new price, then tick the box to go on.`,
 });
+
+/**
+ * True when a plan bought now takes the place of a lower plan that was bought in the free month and not yet charged
+ * (plan 30-12): the press is for the plan above the one the free month gives, its own first payment waits for the free
+ * month's end, and the first payment this shaper already has ahead is for the lower plan. The server asks it of its own
+ * record and the window of what the page was handed, so the two can only differ where the page is out of date, and
+ * then the server's words come back unticked.
+ */
+export function replacesLowerPlanOf(tier: OfferedPlan["tier"], firstPaymentWaits: boolean, heldFirstPaymentTier: unknown): boolean {
+  return firstPaymentWaits === true && tier !== FREE_MONTH_TIER && heldFirstPaymentTier === FREE_MONTH_TIER;
+}
 
 /** A price in cents that can be written: a whole number of cents above nothing. */
 function isPrice(cents: unknown): cents is number {

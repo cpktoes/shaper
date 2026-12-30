@@ -53,6 +53,7 @@ import { paidStanding, type EarlyStanding } from "@/lib/entitlements/reader";
 import { GRANT_TIERS, TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId, type TierId } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import type { PlanInterval } from "./billing-copy";
+import { firstPaymentLaterAt } from "./first-payment";
 
 /** Every view the page can draw. See the header. */
 export const PLAN_VIEW_KINDS = ["not-open", "unreadable", "none", "paid", "ending", "card-failed", "stopped", "granted", "free-month"] as const;
@@ -83,6 +84,10 @@ export interface PlanView {
   /**
    * True for the lower paid plan, paid up and renewing: the page offers moving up to the higher one (plan 29-06). Only
    * a hint for what to draw. Whether the plan really can move up is decided on the server at the press, from Stripe.
+   *
+   * A lower plan bought in the free month and not yet charged is offered the higher one too, while a first payment
+   * can still wait for the free month's end (plan 30-12, D-24): the higher plan is then bought in its place, with
+   * nothing charged until that day. In the free month's last two hours it is not offered, until its payment is taken.
    */
   canMoveUp: boolean;
   /** An instant, for the free month alone: when an early user's free month ends. Null on every other view. */
@@ -206,8 +211,11 @@ export function planViewOf(row: PlanFacts | null, grant: GrantFacts | null, now:
       const firstPaymentAt = aheadOf(early?.firstPaymentAt, now);
       if (cancelAt !== null) return { ...plan, kind: "ending", day: standing.until.toISOString(), firstPaymentAt };
       const renews = timeOf(row.paidPeriodEnd);
-      // The lower paid plan, paid up, by the month or the year: the one plan that can move up.
-      const canMoveUp = tier === "low" && status === "active" && interval !== null;
+      // The lower paid plan, paid up, by the month or the year: the one plan that can move up. One that was bought in
+      // the free month and not yet charged moves up by buying the higher plan in its place, which only a first
+      // payment that can still wait allows: the rule the checkout uses, with the free month's end from the reader.
+      const waits = firstPaymentAt === null || firstPaymentLaterAt(early?.freeMonthEnds, now.getTime()) !== null;
+      const canMoveUp = tier === "low" && status === "active" && interval !== null && waits;
       return { ...plan, kind: "paid", day: renews === null ? null : new Date(renews).toISOString(), canMoveUp, firstPaymentAt };
     }
     if (status === "past_due") return { ...plan, kind: "stopped" };

@@ -113,6 +113,7 @@ The name and address come from two settings on the live site. They are stored wi
 | On the EPIC plan at half price, by the month | EPIC plan<br>$7.50 a month, plus tax where it applies.<br>Half price for as long as your plan keeps running.<br>Renews on Feb 15, 2027. |
 | On the EPIC plan at half price, by the year | EPIC plan<br>$60 a year, plus tax where it applies.<br>Half price for as long as your plan keeps running.<br>Renews on Jan 15, 2028. |
 | On the GOOD plan by the month, bought in the free month and not yet paid for | GOOD plan<br>$3 a month, plus tax where it applies.<br>Half price for as long as your plan keeps running.<br>First payment on Feb 5, 2027, when your free month ends. |
+| Under that plan, above its button for the plan above, in place of the sentence about paying the difference | Move up to the EPIC plan and it opens now. Your first payment stays Feb 5, 2027. |
 | After a plan that ended inside the 60 days | FAIR plan<br>Your GOOD plan has ended. You're on the FAIR plan. You keep every board.<br>Start the GOOD or EPIC plan by Mar 5, 2027 for half price. |
 
 ### 8. The strip in the free month's last seven days

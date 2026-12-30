@@ -115,7 +115,7 @@ import { FREE_MONTH_TIER, HALF_PRICE_DAYS, foundingDates } from "@/lib/entitleme
 import type { EarlyStanding } from "@/lib/entitlements/reader";
 import { isTermsDay } from "@/lib/legal/documents";
 import { OFFERED_PLANS, agreementText, agreementWords, agreementWordsVersion, offeredPlanOf, type AgreementWords, type OfferedPlan } from "./billing-copy";
-import { earlyAgreementText, earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "./early-copy";
+import { earlyAgreementText, earlyAgreementVersion, earlyAgreementWords, replacesLowerPlanOf, type EarlyAgreementInput } from "./early-copy";
 import { anchorFitsFirstPeriod, firstPaymentLaterAt, firstPaymentSeconds } from "./first-payment";
 import { foundersCents, foundersOfferAt, offeredLookupKey } from "./founders-guard";
 import { hasNoPaidBill, isLiveStatus, opensBeforeFirstCharge, tierOfProduct, tierOfSubscription, type StripeSubscriptionLike } from "./plan-state";
@@ -355,12 +355,7 @@ export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null 
   const firstPaymentDay = firstPaymentAt === null ? null : planDayText(firstPaymentAt, at?.timeZone);
   if (firstPaymentAt !== null && firstPaymentDay === null) return null;
   // The top plan in place of the lower plan the record holds, bought in the free month and not yet charged.
-  const replacesLowerPlan =
-    firstPaymentAt !== null &&
-    plan.tier !== FREE_MONTH_TIER &&
-    standing !== null &&
-    standing.firstPaymentAt instanceof Date &&
-    standing.firstPaymentTier === FREE_MONTH_TIER;
+  const replacesLowerPlan = replacesLowerPlanOf(plan.tier, firstPaymentAt !== null, standing !== null && standing.firstPaymentAt instanceof Date ? standing.firstPaymentTier : null);
   const said: EarlyAgreementInput = {
     lookupKey: plan.lookupKey,
     earlyCents: cents,
