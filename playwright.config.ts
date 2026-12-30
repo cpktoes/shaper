@@ -116,15 +116,6 @@ export default defineConfig({
       // a production build (lib/entitlements-server.ts reads the literal process.env.NODE_ENV).
       // playwright.prod.config.ts strips this whole env block, so it never reaches a production server either.
       SHAPER_TIER_PICKER: "1",
-      // Phase 30 (plan 30-06, D-19): the seller's name and address the two payment windows show. On the live site they
-      // are the founder's own, kept in his own settings and in no file. Both values here are made up and say so, and a
-      // setting already in the server's process outranks any env file Next loads, so this suite's server draws these
-      // whatever this machine's own settings hold: no picture, trace or report of a run can ever carry a real name or
-      // a real address. Never type a real one here (lib/billing/seller-source.test.ts holds that each says Example).
-      // playwright.prod.config.ts strips this whole env block, so a production build under test has neither: its
-      // payment windows say try again and sell nothing, as a live site with no seller to show does.
-      SHAPER_SELLER_NAME: "Example Seller (a made-up name)",
-      SHAPER_SELLER_ADDRESS: "1 Example Street, Example Town, CA 00000",
     },
   },
   use: {

@@ -1,9 +1,10 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
-import { BILLING_COPY, agreementWords, moveUpWords, moveUpWordsVersion, offeredLookupKey, termsLineText, type AgreementWords, type PlanInterval } from "../lib/billing/billing-copy";
+import { BILLING_COPY, COPY_BY_EMAIL_WORDS, agreementWords, moveUpWords, moveUpWordsVersion, offeredLookupKey, termsLineText, type AgreementWords, type PlanInterval } from "../lib/billing/billing-copy";
 import { BILLING_STAND_IN_CHOICES, BILLING_STAND_IN_TO, billingStandInFacts, billingStandInLaunch, billingStandInStanding, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
 import { EARLY_COPY, earlyMoveUpVersion, earlyMoveUpWords, type EarlyMoveUpInput } from "../lib/billing/early-copy";
+import { EARLY_USER_COPY } from "../lib/billing/early-user-copy";
 import { foundersCents } from "../lib/billing/founders-guard";
 import { planDayText } from "../lib/billing/plan-view";
 import { HOME_PATH } from "../lib/billing/return-path";
@@ -187,6 +188,16 @@ async function expectWords(page: Page, words: AgreementWords): Promise<void> {
   await expect(agreement(page).locator("[data-agreement-title]")).toHaveText(words.title);
   await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
   await expect(agreement(page).locator("[data-agreement-terms]")).toHaveText(termsLineText(words.terms));
+  // The box can be ticked as soon as the window is open (D-25), how to get a copy by email stands above it and under
+  // the Terms line as one of the window's stored words, and nothing on the page says who is selling.
+  await expect(agreement(page).locator("[data-agreement-tick]")).toBeEnabled({ timeout: 1_000 });
+  const copyLine = agreement(page).locator("[data-agreement-copy-by-email]");
+  await expect(copyLine).toHaveText(words.copyByEmail);
+  expect(words.copyByEmail).toBe(COPY_BY_EMAIL_WORDS);
+  const [termsBox, copyBox, labelBox] = [await box(agreement(page).locator("[data-agreement-terms]")), await box(copyLine), await box(agreement(page).locator("label"))];
+  expect(copyBox.y).toBeGreaterThanOrEqual(termsBox.y + termsBox.height);
+  expect(labelBox.y).toBeGreaterThanOrEqual(copyBox.y + copyBox.height);
+  await expect(page.getByText(["Sold", "by"].join(" "))).toHaveCount(0);
   // The Terms' own name in that line is a link that opens them in a new tab, which can't reach back into this one.
   const termsLink = agreement(page).locator("[data-agreement-terms-link]");
   await expect(termsLink).toHaveText(words.terms.link);
@@ -379,14 +390,22 @@ test.describe("moving up to the higher plan (plan 29-06)", () => {
       await page.context().clearCookies();
       await holding(page, choice);
       await openYourPlan(page);
-      // The four who pay for the lower plan and are paid up: two as anyone, two as early users (plan 30-02).
-      const offered = choice === "good-month" || choice === "good-year" || choice === "early-good-month" || choice === "early-good-late";
+      // The four who pay for the lower plan and are paid up: two as anyone, two as early users (plan 30-02). And the
+      // early user whose lower plan was bought in the free month and not yet charged (plan 30-12, D-24): the top plan
+      // can be taken before that first payment.
+      const waiting = choice === "early-waiting-good";
+      const offered = choice === "good-month" || choice === "good-year" || choice === "early-good-month" || choice === "early-good-late" || waiting;
       await expect(moveUpButton(page), choice).toHaveCount(offered ? 1 : 0);
       await expect(moveUpBlock(page), choice).toHaveCount(offered ? 1 : 0);
       if (!offered) continue;
 
       await expect(moveUpButton(page)).toHaveText(BILLING_COPY.moveUp.button(higher));
-      await expect(page.locator("[data-your-plan-move-up-how]")).toHaveText(BILLING_COPY.moveUp.how(higher));
+      // Above the button: that they pay only the difference, for a plan that is paid for. For a plan not yet charged
+      // there is no difference to pay: the top plan opens now, and the first payment stays the day it was.
+      const firstPaymentDay = planDayText(foundingDates(billingStandInLaunch(choice, new Date()))?.freeUntil ?? null, await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
+      const how = waiting ? EARLY_USER_COPY.yourPlan.moveUpOpensNow(higher, firstPaymentDay!) : BILLING_COPY.moveUp.how(higher);
+      await expect(page.locator("[data-your-plan-move-up-how]")).toHaveText(how);
+      if (waiting) await expect(page.locator("[data-your-plan-move-up-how]")).not.toContainText(BILLING_COPY.moveUp.how(higher));
       // Under the plan's own block and outside it: that block's buttons stay the three that open Stripe's pages.
       await expect(yourPlan(page).locator("[data-your-plan-move-up]")).toHaveCount(0);
       const [plan, block] = [await box(yourPlan(page)), await box(moveUpBlock(page))];

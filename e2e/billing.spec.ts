@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { RACK_COPY, rackHeadingFor, type RackKind } from "../components/setup/rack-config";
-import { BILLING_COPY, agreementWords, agreementWordsVersion, offeredLookupKey, termsLineText, type PlanInterval } from "../lib/billing/billing-copy";
+import { BILLING_COPY, COPY_BY_EMAIL_WORDS, agreementWords, agreementWordsVersion, offeredLookupKey, termsLineText, type PlanInterval } from "../lib/billing/billing-copy";
 import { BILLING_STAND_IN_TO, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
 import { PLAN_CHANNEL, PLAN_CHECK_EVERY_MS, PLAN_RETURN_PATH_KEY } from "../lib/billing/plan-return-rules";
 import { HOME_PATH, PLAN_MARK, PLAN_MARK_WELCOME } from "../lib/billing/return-path";
@@ -262,6 +262,17 @@ test.describe("buying a plan (plan 29-11)", () => {
     await expect(page.getByRole("dialog", { name: words.title })).toBeVisible();
     await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
     await expect(agreement(page).locator("[data-agreement-terms]")).toHaveText(termsLineText(words.terms));
+    // The box can be ticked as soon as the window opens, with no wait (D-25): nothing is asked of the server first.
+    await expect(tick(page)).toBeEnabled({ timeout: 1_000 });
+    // How to get a copy by email stands above the box and under the Terms line, as one of the window's stored words,
+    // and nothing on the page says who is selling.
+    const copyLine = agreement(page).locator("[data-agreement-copy-by-email]");
+    await expect(copyLine).toHaveText(words.copyByEmail);
+    expect(words.copyByEmail).toBe(COPY_BY_EMAIL_WORDS);
+    const [termsBox, copyBox, labelBox] = [await box(agreement(page).locator("[data-agreement-terms]")), await box(copyLine), await box(agreement(page).locator("label"))];
+    expect(copyBox.y).toBeGreaterThanOrEqual(termsBox.y + termsBox.height);
+    expect(labelBox.y).toBeGreaterThanOrEqual(copyBox.y + copyBox.height);
+    await expect(page.getByText(["Sold", "by"].join(" "))).toHaveCount(0);
     // The Terms' own name in that line is a link that opens them in a new tab, which can't reach back into this one.
     const termsLink = agreement(page).locator("[data-agreement-terms-link]");
     await expect(termsLink).toHaveText(words.terms.link);
@@ -593,7 +604,7 @@ test.describe("buying a plan (plan 29-11)", () => {
 
     // A keyboard's first stop is still the box to tick.
     if (!onPhone()) {
-      // The box waits for the seller's lines, which come a moment after the window.
+      // The box waits for nothing: it can be ticked as soon as the window is open (D-25).
       await expect(tick(page)).toBeEnabled();
       await page.keyboard.press("Tab");
       await expect(tick(page)).toBeFocused();

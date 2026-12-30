@@ -221,9 +221,12 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     // Phase 29 (plan 29-01): the account is always the session's own. No action takes an account, a customer or a
     // plan's id, and nothing is asked of the reader, Stripe or the database before the caller is known.
     const fns = exportedAsyncFunctions(billingActionsSource);
-    // Phase 30 (plan 30-06, D-19): an eighth, `sellerLine`, which answers a payment window who is selling. It is held to
-    // the same walk as the other seven, unchanged.
-    expect(fns.map((fn) => fn.name).sort()).toEqual(["moveUpOffer", "myPlanStamp", "openPortal", "readMyPlan", "refreshMyPlan", "sellerLine", "startCheckout", "startMoveUp"]);
+    // Seven again since Phase 30's D-25: the eighth answered a payment window who is selling, and no window says that
+    // any more. None of the seven answers it (lib/billing/no-seller-source.test.ts holds the name gone).
+    const names = fns.map((fn) => fn.name).sort();
+    expect(names).toEqual(["moveUpOffer", "myPlanStamp", "openPortal", "readMyPlan", "refreshMyPlan", "startCheckout", "startMoveUp"]);
+    expect(names).toHaveLength(7);
+    expect(names.filter((name) => /sell/i.test(name))).toEqual([]);
     for (const fn of fns) {
       const authIndex = fn.body.indexOf("await auth()");
       expect(authIndex, `${fn.name} never calls await auth()`).toBeGreaterThanOrEqual(0);
@@ -261,9 +264,6 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     // words it showed, the page to come back to, and its time zone, which only decides how a day is written.
     expect(fns.find((fn) => fn.name === "moveUpOffer")!.params).toBe("timeZone: unknown");
     expect(fns.find((fn) => fn.name === "startMoveUp")!.params).toBe("agreed: unknown, wordsVersion: unknown, returnTo: unknown, timeZone: unknown");
-    // The seller's line (plan 30-06, D-19): the browser sends nothing at all, so nothing it sends can decide who is
-    // answered the seller's name and address.
-    expect(fns.find((fn) => fn.name === "sellerLine")!.params.trim()).toBe("");
   });
 
   it("app/actions/display-name.ts exports exactly the expected action and no others", () => {

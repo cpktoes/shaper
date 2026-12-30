@@ -4,14 +4,14 @@ Every word this phase adds or changes, as the site says it today. None of it is 
 
 To change one, write the new words beside the old ones, or in the space below. An agent then changes the site and this page together.
 
-The days are worked out from a made-up launch day. The name and address are made up too.
+The days are worked out from a made-up launch day.
 
 The other sentences that got shorter this week are on Phase 29's page, 29-WORDS.md, as they read now.
 
 Two rules behind the words are yours:
 
 - A plan that ended can start again at half price until the same last day (D-20).
-- The window shows the seller's name and address above the box (D-19).
+- The windows show no name and no address (D-25). The line on how to get a copy by email stays, and is stored with every yes.
 
 ## Your notes
 
@@ -71,6 +71,7 @@ You have not seen or been asked about these three. Each has one suggested answer
 | EPIC plan by the month | Start your EPIC plan<br>$15 a month, plus tax where it applies.<br>Renews every month until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>Email support@shaperassistant.com for a copy of this and our refund policy.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
 | EPIC plan by the year | Start your EPIC plan<br>$120 a year, plus tax where it applies.<br>Renews every year until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>Email support@shaperassistant.com for a copy of this and our refund policy.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
 | New in this phase: the line that names the Terms by their date | Our Terms of Service, dated October 6, 2026, apply. |
+| New in this phase: how to get a copy by email, in every window and stored with every yes | Email support@shaperassistant.com for a copy of this and our refund policy. |
 | New in this phase: the words beside the box | I agree that my plan renews until I cancel, and I ask for it to start now. |
 | The words beside the box before this phase | I agree, and I ask for my plan to start now. |
 
@@ -93,16 +94,7 @@ You have not seen or been asked about these three. Each has one suggested answer
 | The 60 days ended, so the price changed | The last day for half price was Mar 5, 2027. Read the new price, then tick the box to go on. |
 | The words changed and the price did not (as before) | These terms have changed since this page was opened. Read them again, then tick the box to go on. |
 
-### 6. Who is selling, in both windows
-
-| Where it shows | What it says |
-|---|---|
-| Above the box, on the live site | Sold by Example Seller (a made-up name), 1 Example Street, Example Town, CA 00000.<br>Email support@shaperassistant.com for a copy of this and our refund policy. |
-| In the same place on a copy with nothing set, such as your test sitting's | The seller's name and address are not set on this copy of the site.<br>Email support@shaperassistant.com for a copy of this and our refund policy. |
-
-The name and address come from two settings on the live site. They are stored with nobody's yes, and they are on no page of this folder: the two above are made up.
-
-### 7. Your plan, for an early user
+### 6. Your plan, for an early user
 
 | Where it shows | What it says |
 |---|---|
@@ -117,7 +109,7 @@ The name and address come from two settings on the live site. They are stored wi
 | The same plan, cancelled before its first payment | GOOD plan<br>Your plan is cancelled, and you won't be charged. Its last day is Feb 4, 2027, then you're on the FAIR plan. You keep every board.<br>Changed your mind? Press Billing History, then reactivate your plan on Stripe's page. |
 | After a plan that ended inside the 60 days | FAIR plan<br>Your GOOD plan has ended. You're on the FAIR plan. You keep every board.<br>Start the GOOD or EPIC plan by Mar 5, 2027 for half price. |
 
-### 8. The strip in the free month's last seven days
+### 7. The strip in the free month's last seven days
 
 | Where it shows | What it says |
 |---|---|
@@ -125,7 +117,7 @@ The name and address come from two settings on the live site. They are stored wi
 | Its link | See Plans |
 | Its cross, as a screen reader says it | Dismiss |
 
-### 9. Your own notes at support@
+### 8. Your own notes at support@
 
 | Where it shows | What it says |
 |---|---|
@@ -138,7 +130,7 @@ The name and address come from two settings on the live site. They are stored wi
 | A plan at the early user's price that nobody should have: the subject | Shaper Assistant plan: a plan is at the early user's price on an account that is not an early user's (GOOD plan, monthly) |
 | The same note: its first line | A plan is at the early user's price on an account that is not an early user's. Nothing was changed. Look at this plan in Stripe. |
 
-### 10. What the two scripts print for you
+### 9. What the two scripts print for you
 
 | Where it shows | What it says |
 |---|---|
@@ -153,7 +145,7 @@ The name and address come from two settings on the live site. They are stored wi
 
 No shaper reads any of these. The counts are made up.
 
-### 11. The note on the way back from Stripe's page
+### 10. The note on the way back from Stripe's page
 
 | Where it shows | What it says |
 |---|---|
