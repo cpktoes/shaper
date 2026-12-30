@@ -74,6 +74,10 @@ AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
   with it, so the two are always one instant (the plan's choice, his to overturn). (2026-12-29: "Let's ignore the pro tag I gave people
   earlier, period. Everybody who is signed up before launch gets the same deal. They are all early users, period. I just gave a few.
   Some extra features to test out during the trial." and "In fact, at launch, we should just manually remove the pro tags.")
+- **D-23: The payment windows say it in about half the words.**
+  The founder, 2026-12-29, on seeing the first pictures: "i feel like those are really long. Can we shorten to about 1/2 that?" The price, how often
+  it is charged, that it renews until cancelled, where to cancel, the refund, the Terms and the seller stay in the window. The rest is in the Terms.
+  The words are in 30-10-PLAN.md. The seller's email sentence is shorter too: "Email support@shaperassistant.com for a copy of this and our refund policy."
 
 ### Defaults he was not asked about
 He is told of them, sees them at his look, and may overturn any.

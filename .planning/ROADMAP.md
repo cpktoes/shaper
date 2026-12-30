@@ -575,7 +575,8 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 **Wave 4** *(blocked on Wave 3 completion)*
 
 - [ ] 30-06-PLAN.md — The window before payment, for every buyer: the Terms of Service line, the words that say the plan renews, and who is selling; every early user's window
-- [ ] 30-07-PLAN.md — The pricing page, Your plan and the last week's strip for an early user; the free month ending with every board kept
+- [x] 30-07-PLAN.md — The pricing page, Your plan and the last week's strip for an early user; the free month ending with every board kept
+- [ ] 30-10-PLAN.md — The payment windows in about half the words, as the founder asked when he saw them
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
@@ -653,6 +654,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
 | 28. Saved-Board Limits That Never Take a Board Away | 12/12 | Complete | 2026-12-28 |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 11/11 | Complete | 2026-12-29 |
-| 30. The Founders' Reward | 5/9 | In Progress| — |
+| 30. The Founders' Reward | 6/10 | In Progress| — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 0/0 | Not started | — |
 | 32. Test Money Run-Through and Go-Live | 0/0 | Not started | — |
