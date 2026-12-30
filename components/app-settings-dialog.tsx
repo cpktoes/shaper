@@ -35,13 +35,18 @@
  * to install the app on the shaper's own device, from `components/install/install-note.tsx`, drawn only where there is
  * a way to install and never inside the installed app.
  *
+ * THE EMAIL QUESTION (Phase 32, D-12) stands after the account groups, behind its own hairline: one switch for whether we
+ * may email the shaper news and offers. Its label and line are the words file's, the ones the choose-a-plan window asks
+ * with. A signed-out visitor has no such row, and neither has a shaper whose answer couldn't be read.
+ *
  * SEE THE APP AS (Phase 25, D-05, D-18) closes the account groups, behind its own hairline, on the founder's own machine
  * only: the dev-only tier picker (`components/tier-picker.tsx`), never part of a production build.
  */
 
-import { Suspense, lazy, useId, useRef } from "react";
+import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
 import { CheckIcon } from "lucide-react";
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import { myEmailAnswer, setEmailAnswer } from "@/app/actions/email-answer";
 import type { AppSettingsPlace } from "@/components/app-settings-provider";
 import { useBlankMakers } from "@/components/blank-makers-provider";
 import { useFitDefaults } from "@/components/fit-defaults-provider";
@@ -51,6 +56,7 @@ import { DisplayNameField } from "@/components/community/display-name-field";
 import { useUnits } from "@/components/units-provider";
 import { MeasureField } from "@/components/design/measure-field";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogClose,
@@ -72,6 +78,7 @@ import { KNOWN_BLANK_VENDORS } from "@/lib/blanks/vendors";
 import { GROUP_LABEL_CLASS } from "@/components/app-settings-styles";
 import { InstallNote } from "@/components/install/install-note";
 import { useEntitlements } from "@/components/entitlements-provider";
+import { CHOOSE_PLAN_COPY } from "@/lib/launch/choose-plan-copy";
 
 /**
  * SEE THE APP AS (Phase 25, D-05): the founder's dev-only tier picker. Loaded lazily, and only behind the literal
@@ -150,6 +157,72 @@ const GROUPS: { label: string; hint?: string; rows: DialogRow[] }[] = [
   },
 ];
 
+/**
+ * Whether we may email the shaper news and offers (Phase 32, D-12). The answer is asked for each time the pop-up opens,
+ * and nothing is drawn until it is known, so the row shows what is kept and never a guess. Off is both a no and a shaper
+ * never asked. A press shows at once and goes back, with one line, if it couldn't be saved; a press made while the last
+ * one is still being saved does nothing.
+ */
+function EmailAnswerSwitch() {
+  const lineId = useId();
+  const [on, setOn] = useState<boolean | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [notSaved, setNotSaved] = useState(false);
+
+  useEffect(() => {
+    let closed = false;
+    myEmailAnswer().then(
+      (answer) => {
+        if (!closed && answer.known) setOn(answer.saidYes === true);
+      },
+      () => {
+        // The server couldn't be reached: no row.
+      },
+    );
+    return () => {
+      closed = true;
+    };
+  }, []);
+
+  if (on === null) return null;
+
+  const change = async (next: boolean) => {
+    setOn(next);
+    setNotSaved(false);
+    setSaving(true);
+    const { saved } = await setEmailAnswer(next).catch(() => ({ saved: false }));
+    if (!saved) {
+      setOn(!next);
+      setNotSaved(true);
+    }
+    setSaving(false);
+  };
+
+  return (
+    <>
+      <div aria-hidden className="border-t border-surf-line-faint" />
+      <div data-email-answer="">
+        {/* The whole row is the switch, its words among them, as the photo menu's rows are. */}
+        <Switch
+          checked={on}
+          readOnly={saving}
+          onCheckedChange={(next) => void change(next)}
+          aria-describedby={lineId}
+          className="flex w-full items-center gap-4 rounded-md text-left text-sm text-surf-ink coarse:min-h-11"
+        >
+          <span className="min-w-0">{CHOOSE_PLAN_COPY.email.label}</span>
+        </Switch>
+        <p id={lineId} className="mt-0.5 text-xs text-surf-ink-muted">
+          {CHOOSE_PLAN_COPY.email.settingsLine}
+        </p>
+        <p role="status" aria-live="polite" data-email-answer-not-saved="" className="mt-1 text-xs text-surf-warning-ink empty:hidden">
+          {notSaved ? CHOOSE_PLAN_COPY.email.notSaved : null}
+        </p>
+      </div>
+    </>
+  );
+}
+
 export function AppSettingsDialog({
   open,
   onOpenChange,
@@ -163,7 +236,7 @@ export function AppSettingsDialog({
   const { defaults, setDefault, restoreDefaults } = useFitDefaults();
   const { system, setSystem } = useUnits();
   const { hidden, setMakerShown } = useBlankMakers();
-  const { picker } = useEntitlements();
+  const { picker, signedIn } = useEntitlements();
   const popupRef = useRef<HTMLDivElement>(null);
   // Set while YOUR BRAND's Remove Logo… question shows: the function that closes the question.
   const brandConfirmClose = useRef<(() => void) | null>(null);
@@ -397,6 +470,8 @@ export function AppSettingsDialog({
           }}
           onSeePlans={() => onOpenChange(false)}
         />
+
+        {signedIn && <EmailAnswerSwitch />}
 
         {/* SEE THE APP AS: the founder's machine only (D-05), never a production build. */}
         {process.env.NODE_ENV !== "production" && TierPicker !== null && picker !== null && (

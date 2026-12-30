@@ -30,6 +30,8 @@ const BRAND_IN_SHOP_ACTIONS_PATH = join(REPO_ROOT, "app/actions/brand-in-shop.ts
 const DISPLAY_NAME_ACTIONS_PATH = join(REPO_ROOT, "app/actions/display-name.ts");
 // Phase 29 (plan 29-01): starting a checkout and reading the caller's own plan back from Stripe.
 const BILLING_ACTIONS_PATH = join(REPO_ROOT, "app/actions/billing.ts");
+// Phase 32 (plan 32-07, D-12): the shaper's own answer to the email question.
+const EMAIL_ANSWER_ACTIONS_PATH = join(REPO_ROOT, "app/actions/email-answer.ts");
 const BLANKS_READ_PATH = join(REPO_ROOT, "lib/db/blanks.ts");
 const SCHEMA_PATH = join(REPO_ROOT, "lib/db/schema.ts");
 
@@ -91,6 +93,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
   const brandInShopActionsSource = stripComments(readFileSync(BRAND_IN_SHOP_ACTIONS_PATH, "utf8"));
   const displayNameActionsSource = stripComments(readFileSync(DISPLAY_NAME_ACTIONS_PATH, "utf8"));
   const billingActionsSource = stripComments(readFileSync(BILLING_ACTIONS_PATH, "utf8"));
+  const emailAnswerActionsSource = stripComments(readFileSync(EMAIL_ANSWER_ACTIONS_PATH, "utf8"));
 
   it("every exported async function in app/design/actions.ts, app/actions/units.ts, app/actions/print-instructions.ts, app/actions/fit-defaults.ts, app/actions/blank-makers.ts, app/actions/rack-order.ts, app/actions/starred-blanks.ts, app/actions/brand.ts, app/actions/brand-in-shop.ts and app/actions/display-name.ts awaits auth() before any database call", () => {
     const fns = [
@@ -107,6 +110,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
       ...exportedAsyncFunctions(brandInShopActionsSource),
       ...exportedAsyncFunctions(displayNameActionsSource),
       ...exportedAsyncFunctions(billingActionsSource),
+      ...exportedAsyncFunctions(emailAnswerActionsSource),
     ];
     expect(fns.length).toBeGreaterThan(0);
     for (const fn of fns) {
@@ -138,6 +142,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
       ...exportedFunctionSignatures(brandInShopActionsSource),
       ...exportedFunctionSignatures(displayNameActionsSource),
       ...exportedFunctionSignatures(billingActionsSource),
+      ...exportedFunctionSignatures(emailAnswerActionsSource),
     ];
     expect(signatures.length).toBeGreaterThan(0);
     const offenders = signatures.filter((fn) => /userId|ownerId|clerkUserId/.test(fn.params));
