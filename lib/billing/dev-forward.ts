@@ -36,6 +36,12 @@ export const NPM_DEV_SCRIPT = "next dev";
 /** What `npm run start` runs: the build already in the folder, served the way the live site is. Held to package.json too. */
 export const NPM_START_SCRIPT = "next start";
 
+/**
+ * The setting that lets a built app on this Mac send a shaper to Stripe's page and back (`localSittingOpen` in
+ * `return-path.ts`). Handed to the built app alone, in memory, as `1`. It does nothing on Vercel.
+ */
+export const LOCAL_SITTING_ENV = "SHAPER_LOCAL_SITTING";
+
 /** The two programs the app can be started with. There is no third. */
 export type AppScript = typeof NPM_DEV_SCRIPT | typeof NPM_START_SCRIPT;
 
@@ -387,6 +393,7 @@ function dryRunLines(port: number, tool: string | null, home: string | undefined
             ? "The build: there is a finished one in this folder."
             : `The build: there is none in this folder yet, so a real start would stop here. ${MAKE_A_BUILD}.`,
         ];
+  const sitting = buildReady === null ? "" : `, and ${LOCAL_SITTING_ENV} set to 1, so payments can come back to this Mac`;
   const app =
     buildReady === null ? `Start the app the way npm run dev does (${NPM_DEV_SCRIPT})` : `Start the built app the way npm run start does (${NPM_START_SCRIPT})`;
   return [
@@ -396,7 +403,7 @@ function dryRunLines(port: number, tool: string | null, home: string | undefined
     "A real start would do these four things, in this order:",
     `1. Ask Stripe's tool for its signing value (${TOOL_NAME} ${PRINT_SECRET_ARGS.join(" ")}) and keep the answer in memory only.`,
     `2. Start Stripe's tool listening and passing each test message on to ${forwardAddress(port)}.`,
-    `3. ${app} on port ${port}, with the signing value in its settings as ${secretName}.`,
+    `3. ${app} on port ${port}, with the signing value in its settings as ${secretName}${sitting}.`,
     "4. Stop both when either one ends, or on Ctrl-C.",
     "The signing value is never shown, never written to a file and never put on a command line.",
   ];
@@ -512,7 +519,8 @@ export async function runDevForward(deps: DevForwardDeps): Promise<number> {
 
   const appLines = lineHider(() => known);
   const showAppLine = (line: string) => say(`app: ${line}`);
-  const appChild = deps.startApp(devServerEnv(devServerEnv(deps.env, "PORT", String(port)), deps.secretName, value), options.built ? NPM_START_SCRIPT : NPM_DEV_SCRIPT);
+  const forApp = devServerEnv(devServerEnv(deps.env, "PORT", String(port)), deps.secretName, value);
+  const appChild = options.built ? deps.startApp(devServerEnv(forApp, LOCAL_SITTING_ENV, "1"), NPM_START_SCRIPT) : deps.startApp(forApp, NPM_DEV_SCRIPT);
   appChild.onOutput((chunk) => appLines.take(chunk).forEach(showAppLine));
 
   let over = false;

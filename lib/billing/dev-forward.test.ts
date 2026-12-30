@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_DEV_PORT,
   HIDDEN_SIGNING_VALUE,
+  LOCAL_SITTING_ENV,
   LONG_LINE_LEFT_OUT,
   NPM_DEV_SCRIPT,
   NPM_START_SCRIPT,
@@ -795,16 +796,18 @@ describe("runDevForward with --built: the built app in place of the developer's"
     await settle();
     expect(did).toEqual(["look for the tool", "look for the build", "ask about the port", "ask for the value", "start the tool", "start the app"]);
     expect(appScript()).toBe(NPM_START_SCRIPT);
-    expect(appEnv()).toEqual({ ...env, [SECRET_NAME]: VALUE, PORT: "3000" });
+    // One setting more than the developer's app gets: the one that lets a built app come back from Stripe to this Mac.
+    expect(appEnv()).toEqual({ ...env, [SECRET_NAME]: VALUE, PORT: "3000", [LOCAL_SITTING_ENV]: "1" });
     interrupt();
     expect(await run).toBe(0);
   });
 
-  it("without --built the developer's program is started and no build is looked for", async () => {
-    const { deps, did, said, appScript, interrupt } = rig();
+  it("without --built the developer's program is started, no build is looked for and the sitting's setting is not handed over", async () => {
+    const { deps, did, said, appScript, appEnv, interrupt } = rig();
     const run = runDevForward(deps);
     await settle();
     expect(appScript()).toBe(NPM_DEV_SCRIPT);
+    expect(appEnv()).not.toHaveProperty(LOCAL_SITTING_ENV);
     expect(did).not.toContain("look for the build");
     interrupt();
     await run;
@@ -869,6 +872,8 @@ describe("runDevForward with --built: the built app in place of the developer's"
     const built = await lines(["--dry-run", "--built"]);
     expect(built).toContain("3. Start the built app the way npm run start does (next start) on port 3000");
     expect(built).toContain("The build: there is a finished one in this folder.");
+    expect(built).toContain(`${LOCAL_SITTING_ENV} set to 1, so payments can come back to this Mac.`);
+    expect(await lines(["--dry-run"])).not.toContain(LOCAL_SITTING_ENV);
     expect(await lines(["--dry-run", "--built"], false)).toContain("The build: there is none in this folder yet, so a real start would stop here. Make one first (the walk sheet has the line).");
   });
 });

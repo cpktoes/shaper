@@ -35,16 +35,17 @@
  * The port is 3000 unless PORT says otherwise.
  *
  * THE SECOND WAY TO START (Phase 32, D-09). With `--built` at the end of the same line it starts the built app, the way
- * the live site runs it (`npm run start`), in place of the developer's app. Everything else is the same.
+ * the live site runs it (`npm run start`), in place of the developer's app. It is handed one setting more, in memory:
+ * SHAPER_LOCAL_SITTING as 1, because a built app otherwise lets Stripe send a shaper back only to the live site
+ * (`allowedOrigin` in lib/billing/return-path.ts). That setting does nothing on Vercel. Everything else is the same.
  *
  *   SHAPER_TIERS_LIVE=1 npx vercel env run -- npx tsx scripts/stripe-dev.ts --built
  *
  * Use it to see what only a built app can show, such as a page that kept an old plan after a purchase. A finished build
  * must be in this folder first, made with the plans switched on as well; with none, one line says so and nothing is
  * started. A change in the code needs a new build, so the line without `--built` is the way to go on after a fix. A
- * built app has no See the App As picker and reads no stand-in cookie. It also takes only the live site's own address
- * as the place to come back to from Stripe (`allowedOrigin` in lib/billing/return-path.ts), so on this Mac it can't
- * open Stripe's page for a purchase, a move up or a cancel unless that rule is changed.
+ * built app has no See the App As picker and reads no stand-in cookie. Open it as http://localhost and its port: no
+ * other name for this Mac can start a payment.
  *
  * To see what it would start, with nothing started, no key needed and Stripe's tool not run (`--built` may follow):
  *

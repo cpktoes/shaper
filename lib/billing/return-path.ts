@@ -8,7 +8,8 @@
  * - **The site** is matched against a fixed list, the live site and this machine's own dev servers, and the address
  *   used is the list's own spelling, never the text that was sent (`allowedOrigin`). Anything else is no site at all.
  *   A dev server's address is on the list only outside a production build (29-REVIEW IN-03): the live site is a
- *   production build, and there `localhost` is no site at all.
+ *   production build, and there `localhost` is no site at all. The one exception is a sitting with test money on the
+ *   built app, on the founder's own Mac (Phase 32, `localSittingOpen`). It is closed unless the start line opened it.
  * - **The page** is matched against a fixed list of the app's own pages (`safeReturnPath`). Anything else, however it
  *   is dressed up, is the home page. A question mark, a hash and everything after either are dropped.
  *
@@ -67,17 +68,37 @@ export function safeReturnPath(value: unknown): ReturnPath {
 }
 
 /**
+ * True only for a sitting with test money on the built app (Phase 32, plan 32-05): `scripts/stripe-dev.ts --built` hands
+ * the app the setting, in memory, as exactly `1`, and Vercel's own word for the place is missing, empty or
+ * `development`. Anything else is closed. So on Vercel, live or Preview, the setting does nothing even if somebody sets
+ * it there by mistake.
+ *
+ * In every place this can be open, the app has no use for a live key either: `keyPlace` (`stripe-client.ts`) takes one
+ * only where Vercel's word is `production`. A test holds the two rules together, so no key is asked about here.
+ */
+export function localSittingOpen(setting: string | undefined, vercelEnv: string | undefined): boolean {
+  return setting === "1" && (vercelEnv === undefined || vercelEnv === "" || vercelEnv === "development");
+}
+
+/**
  * The site to send a shaper back to, or null when the browser's own account of where it is cannot be used. The answer
  * is always the list's own spelling: the live site, or `http://localhost:` and a port number.
  *
  * `productionBuild` is true in a production build, where only the live site is a site. Left out, it is read from the
- * literal `process.env.NODE_ENV`, the form Next writes in as "production" when it builds, so on the live site the
- * `localhost` branch can never be reached. A test hands it in.
+ * literal `process.env.NODE_ENV`, the form Next writes in as "production" when it builds. A test hands it in.
+ *
+ * `localSitting` is the one way past that, and is closed on the live site (`localSittingOpen`). Its two settings are not
+ * written in by a build: the server looks them up on each press, so the same build takes `localhost` in a sitting and
+ * refuses it anywhere else.
  */
-export function allowedOrigin(origin: unknown, productionBuild: boolean = process.env.NODE_ENV === "production"): string | null {
+export function allowedOrigin(
+  origin: unknown,
+  productionBuild: boolean = process.env.NODE_ENV === "production",
+  localSitting: boolean = localSittingOpen(process.env.SHAPER_LOCAL_SITTING, process.env.VERCEL_ENV),
+): string | null {
   if (typeof origin !== "string") return null;
   if (origin === LIVE_ORIGIN) return LIVE_ORIGIN;
-  if (productionBuild) return null;
+  if (productionBuild && !localSitting) return null;
   const local = /^http:\/\/localhost:([1-9][0-9]{0,4})$/.exec(origin);
   if (local === null) return null;
   const port = Number(local[1]);
