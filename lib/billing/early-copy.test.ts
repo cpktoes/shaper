@@ -12,9 +12,11 @@ import {
   agreementTextOf,
   agreementWords,
   agreementWordsVersion,
+  moveUpRenewalWords,
   moveUpText,
   moveUpWords,
   moveUpWordsVersion,
+  priceWords,
   termsLineText,
   wordsMark,
   type OfferedPlan,
@@ -78,15 +80,63 @@ describe("the lower plan by the month, for an early user in the free month", () 
     expect(words.title).toBe(normal.title);
   });
 
-  it("says, in order: the early price beside the usual one, that it renews, that half price lasts while the plan runs, that the charge and the end of the free month are today, then how to cancel, the refund and when it starts", () => {
+  it("says, in order: the early price beside the usual one and how long it lasts, that they pay today and the free month ends today, then that it renews and where to cancel, and the refund (D-23)", () => {
     expect(words.lines).toEqual([
-      `The ${name} plan is ${early} a month for you, plus tax where it applies. That is the early user's price, half the usual ${usual}.`,
-      normal.lines[1],
-      "You keep half price for as long as your plan keeps running. A plan that ends and is started again later may be at the usual price.",
-      "You are charged today, and your free month ends today.",
-      ...normal.lines.slice(2),
+      `${early} a month, plus tax where it applies. Half the usual ${usual}, for as long as your plan keeps running.`,
+      "You pay today, and your free month ends today.",
+      "Renews every month until you cancel. Cancel any time in Your plan.",
+      "Full refund within 14 days of your first payment. Email support@shaperassistant.com.",
     ]);
-    expect(words.lines).toHaveLength(normal.lines.length + 2);
+    expect(words.lines.slice(2)).toEqual(normal.lines.slice(1));
+    expect(words.lines).toHaveLength(normal.lines.length + 1);
+  });
+
+  it("the whole text that is stored, word for word (D-23)", () => {
+    expect(earlyAgreementText(input(LOW_MONTH, true))).toBe(
+      [
+        `Start your ${name} plan`,
+        `${early} a month, plus tax where it applies. Half the usual ${usual}, for as long as your plan keeps running.`,
+        "You pay today, and your free month ends today.",
+        "Renews every month until you cancel. Cancel any time in Your plan.",
+        "Full refund within 14 days of your first payment. Email support@shaperassistant.com.",
+        `Our Terms of Service, dated ${TERMS_DAY}, apply.`,
+        "I agree that my plan renews until I cancel, and I ask for it to start now.",
+      ].join("\n"),
+    );
+    // After the free month the same text, without the one line about today.
+    expect(earlyAgreementText(input(LOW_MONTH, false))).toBe(
+      earlyAgreementText(input(LOW_MONTH, true))!
+        .split("\n")
+        .filter((line) => line !== "You pay today, and your free month ends today.")
+        .join("\n"),
+    );
+  });
+
+  it("by the year, the whole text that is stored, word for word (D-23)", () => {
+    const LOW_YEAR = OFFERED_PLANS.find((plan) => plan.tier === "low" && plan.interval === "year")!;
+    expect(earlyAgreementText(input(LOW_YEAR, true))).toBe(
+      [
+        `Start your ${name} plan`,
+        `${priceText(earlyCentsOf(LOW_YEAR))} a year, plus tax where it applies. Half the usual ${priceText(TIER_PRICE_CENTS.low.year)}, for as long as your plan keeps running.`,
+        "You pay today, and your free month ends today.",
+        "Renews every year until you cancel. Cancel any time in Your plan.",
+        "Full refund within 14 days of your first payment. Email support@shaperassistant.com.",
+        `Our Terms of Service, dated ${TERMS_DAY}, apply.`,
+        "I agree that my plan renews until I cancel, and I ask for it to start now.",
+      ].join("\n"),
+    );
+  });
+
+  it("the free-month window is stored in at most six tenths of the words it had before the founder cut it (D-23)", () => {
+    // 169 is the number of words that were stored for this very window before plan 30-10 (the lower plan by the month,
+    // in the free month, as the code stood at commit be66c297), counted the same way: split at white space.
+    const WORDS_BEFORE = 169;
+    const count = (text: string) => text.split(/\s+/).filter((word) => word !== "").length;
+    const now = count(earlyAgreementText(input(LOW_MONTH, true))!);
+    expect(now).toBe(82);
+    expect(now).toBeLessThanOrEqual(WORDS_BEFORE * 0.6);
+    // Every plan's free-month window is the same length: only a price and "month" or "year" differ.
+    for (const plan of OFFERED_PLANS) expect(count(earlyAgreementText(input(plan, true))!), plan.lookupKey).toBe(now);
   });
 
   it("the early price really is half the usual one, and the two are different sums on the screen", () => {
@@ -98,7 +148,7 @@ describe("the lower plan by the month, for an early user in the free month", () 
 
   it("the line that names the Terms by their date is the normal window's own, under the sentences and not among them (D-17)", () => {
     expect(words.terms).toEqual(normal.terms);
-    expect(termsLineText(words.terms)).toBe(`Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`);
+    expect(termsLineText(words.terms)).toBe(`Our Terms of Service, dated ${TERMS_DAY}, apply.`);
     expect(words.lines).not.toContain(termsLineText(words.terms));
   });
 
@@ -117,12 +167,14 @@ describe("every plan, in the free month and after it", () => {
       const normal = agreementWords(plan.lookupKey, TERMS_DAY)!;
       const period = plan.interval === "year" ? PRICING_COPY.aYear : PRICING_COPY.aMonth;
       expect(words.title).toBe(normal.title);
-      expect(words.lines[0]).toBe(EARLY_COPY.price(TIER_NAMES[plan.tier], priceText(earlyCentsOf(plan)), period, priceText(plan.cents)));
-      expect(words.lines[0]).toContain(`${priceText(earlyCentsOf(plan))} ${period} for you`);
-      // The renewing sentence is the normal window's for this plan's own period, never typed again.
-      expect(words.lines[1]).toBe(normal.lines[1]);
-      expect(words.lines[2]).toBe(EARLY_COPY.keepingIt);
-      expect(words.lines.slice(freeMonth ? 4 : 3)).toEqual(normal.lines.slice(2));
+      expect(words.title).toBe(`Start your ${TIER_NAMES[plan.tier]} plan`);
+      expect(words.lines[0]).toBe(`${priceText(earlyCentsOf(plan))} ${period}, plus tax where it applies. Half the usual ${priceText(plan.cents)}, for as long as your plan keeps running.`);
+      // The price is said with the normal window's own price sentence, handed the early figure, and then the one early sentence.
+      expect(words.lines[0]).toBe(`${priceWords(earlyCentsOf(plan), plan.interval)} ${EARLY_COPY.halfTheUsual(priceText(plan.cents))}`);
+      // Every line after the price is the normal window's for this plan's own period, never typed again.
+      expect(words.lines.slice(freeMonth ? 2 : 1)).toEqual(normal.lines.slice(1));
+      expect(words.lines).toHaveLength(normal.lines.length + (freeMonth ? 1 : 0));
+      if (freeMonth) expect(words.lines[1]).toBe(EARLY_COPY.chargedToday);
     }
   });
 
@@ -148,7 +200,7 @@ describe("every plan, in the free month and after it", () => {
     for (const said of ALL) {
       const words = earlyAgreementWords(said)!;
       for (const sentence of [words.title, ...words.lines, words.tick]) expect(sentence).not.toMatch(months);
-      expect(earlyAgreementText(said)!.split("\n").filter((line) => months.test(line))).toEqual([`Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`]);
+      expect(earlyAgreementText(said)!.split("\n").filter((line) => months.test(line))).toEqual([`Our Terms of Service, dated ${TERMS_DAY}, apply.`]);
     }
   });
 
@@ -159,7 +211,10 @@ describe("every plan, in the free month and after it", () => {
       expect(text).not.toMatch(/delet|remov|taken away|lose your|lost/i);
       expect(text).not.toMatch(/found(er|ing)/i);
       expect(text).not.toMatch(/\u2014/);
-      expect(text).toMatch(/early user's price/);
+      // Changed in the open by plan 30-10 (D-23): the price line now says "Half the usual" in place of "the early user's price".
+      expect(text).toMatch(/Half the usual \$[\d.,]+, for as long as your plan keeps running\./);
+      // What a plan that ends and is started again costs is in the Terms of Service, not here.
+      expect(text).not.toMatch(/started again|may be at the usual price/);
     }
   });
 });
@@ -190,7 +245,7 @@ describe("the version is the proof of which words were shown (D-15, T-30-06)", (
   it("the stored text is the title, each line, the terms line and the box's label, a line each, and the version is that text's own mark", () => {
     for (const said of ALL) {
       const words = earlyAgreementWords(said)!;
-      expect(earlyAgreementText(said)).toBe([words.title, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`, words.tick].join("\n"));
+      expect(earlyAgreementText(said)).toBe([words.title, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, words.tick].join("\n"));
       expect(earlyAgreementText(said)).toBe(agreementTextOf(words));
       expect(earlyAgreementVersion(said)).toBe(wordsMark(earlyAgreementText(said)!));
       expect(earlyAgreementVersion(said)).toMatch(/^[0-9a-f]{16}$/);
@@ -209,7 +264,7 @@ describe("the version is the proof of which words were shown (D-15, T-30-06)", (
     for (const said of ALL) {
       const versions = [TERMS_DAY, MADE_UP_DAY, LATER_MADE_UP_DAY].map((termsDay) => earlyAgreementVersion({ ...said, termsDay }));
       expect(new Set(versions).size).toBe(3);
-      expect(earlyAgreementText({ ...said, termsDay: MADE_UP_DAY })!.split("\n")).toContain(`Our Terms of Service, dated ${MADE_UP_DAY}, apply to your plan.`);
+      expect(earlyAgreementText({ ...said, termsDay: MADE_UP_DAY })!.split("\n")).toContain(`Our Terms of Service, dated ${MADE_UP_DAY}, apply.`);
       // Nothing but the terms line follows the day.
       expect({ ...earlyAgreementWords({ ...said, termsDay: MADE_UP_DAY })!, terms: null }).toEqual({ ...earlyAgreementWords({ ...said, termsDay: LATER_MADE_UP_DAY })!, terms: null });
     }
@@ -227,7 +282,7 @@ describe("the version is the proof of which words were shown (D-15, T-30-06)", (
     for (const said of ALL) {
       const text = earlyAgreementText(said)!;
       const version = earlyAgreementVersion(said)!;
-      for (const changed of [text.replace("half price", "half-price"), text.replace("early user", "early-user"), `${text}.`, text.replace(priceText(said.earlyCents), priceText(said.earlyCents + 1)), text.toUpperCase()]) {
+      for (const changed of [text.replace("Half the usual", "Half of the usual"), text.replace("keeps running", "keeps on running"), `${text}.`, text.replace(priceText(said.earlyCents), priceText(said.earlyCents + 1)), text.toUpperCase()]) {
         expect(changed).not.toBe(text);
         expect(wordsMark(changed)).not.toBe(version);
       }
@@ -236,13 +291,11 @@ describe("the version is the proof of which words were shown (D-15, T-30-06)", (
 });
 
 describe("the sentence for a price that changed under an open window", () => {
-  it("names the day it is handed and says the plan is now at its usual price, in plain words", () => {
-    expect(EARLY_COPY.priceChanged("Mar 5, 2027")).toBe(
-      "Half price could be started until Mar 5, 2027, and that day has passed. This plan is now at its usual price. Read the new price, then tick the box to go on.",
-    );
-    expect(EARLY_COPY.priceChanged("THE-DAY")).toBe(
-      "Half price could be started until THE-DAY, and that day has passed. This plan is now at its usual price. Read the new price, then tick the box to go on.",
-    );
+  it("names the day it is handed as the last day for half price and says to read the new price, in plain words (D-23)", () => {
+    expect(EARLY_COPY.priceChanged("Mar 5, 2027")).toBe("The last day for half price was Mar 5, 2027. Read the new price, then tick the box to go on.");
+    expect(EARLY_COPY.priceChanged("THE-DAY")).toBe("The last day for half price was THE-DAY. Read the new price, then tick the box to go on.");
+    // It opens with the very sentence a late move up carries, typed once.
+    expect(EARLY_COPY.priceChanged("THE-DAY").startsWith(`${EARLY_COPY.halfPriceEnded("THE-DAY")} `)).toBe(true);
   });
 
   it("is a function of what it is handed: it types no day, no price and no plan's name", () => {
@@ -260,7 +313,10 @@ describe("the sentence for a price that changed under an open window", () => {
   });
 
   it("is not one of the words a shaper agrees to: it changes no version", () => {
-    for (const said of ALL) expect(earlyAgreementText(said)!).not.toContain("could be started until");
+    for (const said of ALL) {
+      expect(earlyAgreementText(said)!).not.toContain("The last day for half price");
+      expect(earlyAgreementText(said)!).not.toContain("Read the new price");
+    }
   });
 });
 
@@ -293,46 +349,52 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
   const PERIOD: Record<PlanInterval, string> = { month: PRICING_COPY.aMonth, year: PRICING_COPY.aYear };
   const EVERY: Record<PlanInterval, string> = { month: "every month", year: "every year" };
 
-  it.each(INTERVALS)("inside the 60 days, by the %s: the price line names the half price, says it is the early user's beside the usual one, and keeps the rest of the sentence", (interval) => {
+  it.each(INTERVALS)("inside the 60 days, by the %s, word for word: the renewal line names the half price, and the line straight after it says it is half the usual one (D-23)", (interval) => {
     const words = earlyMoveUpWords(half(interval))!;
     const normal = moveUpWords(interval, RENEWS, TERMS_DAY);
-    const at = normal.lines.findIndex((line) => line.includes(`${priceText(usualOf(interval))} ${PERIOD[interval]},`));
-    expect(at).toBeGreaterThan(-1);
-    expect(words.lines[at]).toBe(
-      `From that day the ${name} plan is ${priceText(halfOf(interval))} ${PERIOD[interval]} for you, plus tax where it applies, and it renews ${EVERY[interval]} until you cancel. ` +
-        `That is the early user's price, half the usual ${priceText(usualOf(interval))}. ` +
-        "If the price is going to change, we tell you at least 30 days before you renew.",
+    expect(words.lines).toEqual([
+      "You pay the difference today, plus tax where it applies. Stripe's next page shows the exact amount.",
+      `From ${RENEWS} it is ${priceText(halfOf(interval))} ${PERIOD[interval]}, plus tax where it applies. Renews ${EVERY[interval]} until you cancel. Cancel any time in Your plan.`,
+      `Half the usual ${priceText(usualOf(interval))}, for as long as your plan keeps running.`,
+      "Full refund within 14 days of your first payment. Email support@shaperassistant.com.",
+    ]);
+    expect(earlyMoveUpText(half(interval))).toBe(
+      [`Move up to the ${name} plan`, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, `I agree that my ${name} plan renews until I cancel, and I ask for it to start now.`].join("\n"),
     );
-    // Every other line, the title, the box and both buttons are the normal move's own.
-    expect(words.lines).toHaveLength(normal.lines.length);
-    words.lines.forEach((line, index) => {
-      if (index !== at) expect(line).toBe(normal.lines[index]);
-    });
+    // The renewal line is the normal move's own, handed the half price; every other line, the title, the box and both
+    // buttons are the normal move's own, with the one early sentence added straight after the price.
+    expect(words.lines[1]).toBe(moveUpRenewalWords(interval, RENEWS, halfOf(interval)));
+    expect(words.lines[2]).toBe(EARLY_COPY.halfTheUsual(priceText(usualOf(interval))));
+    expect([words.lines[0], ...words.lines.slice(3)]).toEqual([normal.lines[0], ...normal.lines.slice(2)]);
+    expect(words.lines).toHaveLength(normal.lines.length + 1);
     expect({ title: words.title, tick: words.tick, go: words.go, cancel: words.cancel }).toEqual({ title: normal.title, tick: normal.tick, go: normal.go, cancel: normal.cancel });
     // Nobody is shown two prices to agree to: the usual one is named only as what the half price is half of.
-    expect(words.lines).not.toContain(normal.lines[at]);
+    expect(words.lines).not.toContain(normal.lines[1]);
     expect(halfOf(interval) * 2).toBe(usualOf(interval));
   });
 
-  it.each(INTERVALS)("after the 60 days, by the %s: the normal move's words whole, with the day half price could last be started said just before the price", (interval) => {
+  it.each(INTERVALS)("after the 60 days, by the %s, word for word: the normal move's words whole, with the last day for half price said straight before the price (D-23)", (interval) => {
     const words = earlyMoveUpWords(late(interval))!;
     const normal = moveUpWords(interval, RENEWS, TERMS_DAY);
-    const at = normal.lines.findIndex((line) => line.includes(`${priceText(usualOf(interval))} ${PERIOD[interval]},`));
     expect(words.lines).toEqual([
-      ...normal.lines.slice(0, at),
-      `Half price for the ${name} plan could be started until ${LAST_DAY}. That day has passed, so the ${name} plan is at its usual price.`,
-      ...normal.lines.slice(at),
+      "You pay the difference today, plus tax where it applies. Stripe's next page shows the exact amount.",
+      `The last day for half price was ${LAST_DAY}.`,
+      `From ${RENEWS} it is ${priceText(usualOf(interval))} ${PERIOD[interval]}, plus tax where it applies. Renews ${EVERY[interval]} until you cancel. Cancel any time in Your plan.`,
+      "Full refund within 14 days of your first payment. Email support@shaperassistant.com.",
     ]);
-    expect(words.lines[at + 1]).toBe(normal.lines[at]);
+    expect(earlyMoveUpText(late(interval))).toBe(
+      [`Move up to the ${name} plan`, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, `I agree that my ${name} plan renews until I cancel, and I ask for it to start now.`].join("\n"),
+    );
+    expect(words.lines).toEqual([normal.lines[0], EARLY_COPY.halfPriceEnded(LAST_DAY), ...normal.lines.slice(1)]);
     expect({ title: words.title, tick: words.tick, go: words.go, cancel: words.cancel }).toEqual({ title: normal.title, tick: normal.tick, go: normal.go, cancel: normal.cancel });
     // No half price is named anywhere: it is not what is charged.
     expect(earlyMoveUpText(late(interval))!).not.toContain(priceText(halfOf(interval)));
-    expect(earlyMoveUpText(late(interval))!).not.toMatch(/early user's price/);
+    expect(earlyMoveUpText(late(interval))!).not.toMatch(/Half the usual/);
   });
 
   it("the renewal day and the last day are written as they are handed in, so the server writes both for where the shaper is", () => {
-    expect(earlyMoveUpText(half("month", { renewsOn: "Feb 2, 2031" }))!).toContain("Your renewal day stays Feb 2, 2031.");
-    expect(earlyMoveUpText(late("month", { halfPriceLastDay: "Apr 9, 2031" }))!).toContain("could be started until Apr 9, 2031.");
+    expect(earlyMoveUpText(half("month", { renewsOn: "Feb 2, 2031" }))!).toContain("From Feb 2, 2031 it is ");
+    expect(earlyMoveUpText(late("month", { halfPriceLastDay: "Apr 9, 2031" }))!).toContain("The last day for half price was Apr 9, 2031.");
   });
 
   it.each([
@@ -362,7 +424,7 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
       const words = earlyMoveUpWords(said)!;
       const normal = moveUpWords(said.interval, RENEWS, TERMS_DAY);
       expect(words.terms).toEqual(normal.terms);
-      expect(termsLineText(words.terms)).toBe(`Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`);
+      expect(termsLineText(words.terms)).toBe(`Our Terms of Service, dated ${TERMS_DAY}, apply.`);
       expect(words.tick).toBe(`I agree that my ${name} plan renews until I cancel, and I ask for it to start now.`);
       const versions = [TERMS_DAY, MADE_UP_DAY, LATER_MADE_UP_DAY].map((termsDay) => earlyMoveUpVersion({ ...said, termsDay }));
       expect(new Set(versions).size).toBe(3);
@@ -372,7 +434,7 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
   it("the stored text is the title, each line, the terms line and the box's label, a line each, and the version is that text's own mark", () => {
     for (const said of [...INTERVALS.map((interval) => half(interval)), ...INTERVALS.map((interval) => late(interval))]) {
       const words = earlyMoveUpWords(said)!;
-      expect(earlyMoveUpText(said)).toBe([words.title, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`, words.tick].join("\n"));
+      expect(earlyMoveUpText(said)).toBe([words.title, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply.`, words.tick].join("\n"));
       expect(earlyMoveUpText(said)).toBe(agreementTextOf(words));
       expect(earlyMoveUpVersion(said)).toBe(wordsMark(earlyMoveUpText(said)!));
     }
@@ -405,11 +467,11 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
   });
 
   it("the two sentences are functions of what they are handed: they type no day, no price and no plan's name", () => {
-    const bare = `${EARLY_COPY.moveUpHalf("")} ${EARLY_COPY.moveUpLate("", "")}`;
+    const bare = `${EARLY_COPY.halfTheUsual("")} ${EARLY_COPY.halfPriceEnded("")}`;
     expect(bare).not.toMatch(/\$\s?\d|\b20\d\d\b/);
     for (const tier of Object.values(TIER_NAMES)) expect(bare).not.toMatch(new RegExp(`\\b${tier}\\b`));
     // The first purchase's price line ends in the very same sentence, typed once.
-    expect(EARLY_COPY.price("x", "y", "z", "w").endsWith(EARLY_COPY.moveUpHalf("w"))).toBe(true);
+    for (const plan of OFFERED_PLANS) expect(earlyAgreementWords(input(plan, false))!.lines[0].endsWith(` ${EARLY_COPY.halfTheUsual(priceText(plan.cents))}`)).toBe(true);
   });
 });
 
@@ -422,8 +484,10 @@ describe("the file a browser loads", () => {
   it("imports no price list and no file that knows one: an early user's prices arrive as numbers", () => {
     const imports = [...code.matchAll(/from "([^"]+)"/g)].map((found) => found[1]).sort();
     // Plan 30-06 added the legal pages' pure file, for the one question of whether a text is a day as the Terms page
-    // writes one. It knows no price either.
-    expect(imports).toEqual(["./billing-copy", "@/lib/entitlements/tier-table", "@/lib/legal/documents", "@/lib/pricing/price-text", "@/lib/pricing/pricing-copy"]);
+    // writes one. It knows no price either. Plan 30-10 (D-23) took two away: the shorter words name no plan and say
+    // "a month" through the normal window's own price sentence, so the tier table and the pricing page's words are
+    // no longer read here.
+    expect(imports).toEqual(["./billing-copy", "@/lib/legal/documents", "@/lib/pricing/price-text"]);
     expect(code).not.toMatch(/stripe-catalog|founders-guard|TIER_PRICE_CENTS/);
   });
 

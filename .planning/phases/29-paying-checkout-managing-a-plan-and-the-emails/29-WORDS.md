@@ -20,6 +20,9 @@ Changed after that, in both windows (the founder, 2026-12-29, Phase 30 D-17 and 
 
 1. A new line just above the box to tick names the Terms of Service by their date, and the words Terms of Service are a link that opens the Terms in a new tab. The date is read from the Terms page itself, so it is never typed twice.
 2. The words beside the box now say that the plan renews until it is cancelled, as well as asking for it to start now.
+3. Both windows say it in about half the words (the founder, 2026-12-29, Phase 30 D-23: "i feel like those are really long. Can we shorten to about 1/2 that?"). Each keeps the price, how often it is charged, that it renews until cancelled, where to cancel, the refund and which Terms apply. The notice of a price change, keeping a cancelled plan to the end of the time paid for, and what happens when a move up does not go through are said by the Terms of Service alone.
+4. No sentence about a refund reads as if more could come back than was paid (the founder, 2026-12-29). The windows say "Full refund within 14 days of your first payment." The last line of the Delete my account box now ends "Ask within 14 days of your first payment for a full refund."
+5. Your plan's sentences are shorter too (the founder, 2026-12-29: "shorten the pricing page and Your plan sentences too"). Every sentence about a plan ending still says "You keep every board." A card that failed and a plan that has stopped now say how to keep the plan or get it back, and no longer name the FAIR plan.
 
 ## Emails a shaper gets
 
@@ -50,7 +53,7 @@ These three can't stand once charging opens:
 2. **The privacy page, line 50** (`content/legal/privacy.md`): "| [PAYMENT PROVIDER] | Payments | Billing details for paid plans |"
    It will need to name Stripe.
 3. **The terms, line 62** (`content/legal/terms.md`): "except where the law requires otherwise, payments are not refundable."
-   It will need your rule: a full refund within 14 days of a shaper's first payment, once, and more where the law gives more. Moving up brings no new 14 days. (D-07, D-12)
+   It will need your rule: a full refund within 14 days of a shaper's first payment, once, and longer to ask, or another right to a refund, where the law gives one. Moving up brings no new 14 days. (D-07, D-12)
 
 Three more lines for Phase 31 to look at while it is there:
 
@@ -72,21 +75,19 @@ You will not find these, and nothing is missing. You put them off on 2026-12-27.
 | Where it shows | Who sees it, and when | The words | Note |
 |---|---|---|---|
 | GOOD by the month: the title | a signed-in shaper with no paid plan, pressing Choose | Start your GOOD plan |  |
-| GOOD by the month: the price | a signed-in shaper with no paid plan, pressing Choose | The GOOD plan is $6 a month, plus tax where it applies. |  |
-| GOOD by the month: that it renews | a signed-in shaper with no paid plan, pressing Choose | It renews every month until you cancel. If the price is going to change, we tell you at least 30 days before you renew. |  |
+| GOOD by the month: the price | a signed-in shaper with no paid plan, pressing Choose | $6 a month, plus tax where it applies. |  |
+| GOOD by the month: that it renews, and where to cancel | a signed-in shaper with no paid plan, pressing Choose | Renews every month until you cancel. Cancel any time in Your plan. |  |
 | GOOD by the year: the title | a signed-in shaper with no paid plan, pressing Choose | Start your GOOD plan |  |
-| GOOD by the year: the price | a signed-in shaper with no paid plan, pressing Choose | The GOOD plan is $48 a year, plus tax where it applies. |  |
-| GOOD by the year: that it renews | a signed-in shaper with no paid plan, pressing Choose | It renews every year until you cancel. If the price is going to change, we tell you at least 30 days before you renew. |  |
+| GOOD by the year: the price | a signed-in shaper with no paid plan, pressing Choose | $48 a year, plus tax where it applies. |  |
+| GOOD by the year: that it renews, and where to cancel | a signed-in shaper with no paid plan, pressing Choose | Renews every year until you cancel. Cancel any time in Your plan. |  |
 | EPIC by the month: the title | a signed-in shaper with no paid plan, pressing Choose | Start your EPIC plan |  |
-| EPIC by the month: the price | a signed-in shaper with no paid plan, pressing Choose | The EPIC plan is $15 a month, plus tax where it applies. |  |
-| EPIC by the month: that it renews | a signed-in shaper with no paid plan, pressing Choose | It renews every month until you cancel. If the price is going to change, we tell you at least 30 days before you renew. |  |
+| EPIC by the month: the price | a signed-in shaper with no paid plan, pressing Choose | $15 a month, plus tax where it applies. |  |
+| EPIC by the month: that it renews, and where to cancel | a signed-in shaper with no paid plan, pressing Choose | Renews every month until you cancel. Cancel any time in Your plan. |  |
 | EPIC by the year: the title | a signed-in shaper with no paid plan, pressing Choose | Start your EPIC plan |  |
-| EPIC by the year: the price | a signed-in shaper with no paid plan, pressing Choose | The EPIC plan is $120 a year, plus tax where it applies. |  |
-| EPIC by the year: that it renews | a signed-in shaper with no paid plan, pressing Choose | It renews every year until you cancel. If the price is going to change, we tell you at least 30 days before you renew. |  |
-| Cancelling | a signed-in shaper with no paid plan, pressing Choose | You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for. | the same in all four windows |
-| The refund | a signed-in shaper with no paid plan, pressing Choose | Email support@shaperassistant.com within 14 days of your first payment and you get a full refund, or more where the law gives you more. | the same in all four windows |
-| When it starts | a signed-in shaper with no paid plan, pressing Choose | Your plan starts straight away. | the same in all four windows |
-| The Terms of Service, by their date | a signed-in shaper with no paid plan, pressing Choose | Our Terms of Service, dated October 6, 2026, apply to your plan. | the same in all four windows; the date is read from the Terms page itself; the words Terms of Service are a link that opens the Terms in a new tab |
+| EPIC by the year: the price | a signed-in shaper with no paid plan, pressing Choose | $120 a year, plus tax where it applies. |  |
+| EPIC by the year: that it renews, and where to cancel | a signed-in shaper with no paid plan, pressing Choose | Renews every year until you cancel. Cancel any time in Your plan. |  |
+| The refund | a signed-in shaper with no paid plan, pressing Choose | Full refund within 14 days of your first payment. Email support@shaperassistant.com. | the same in all four windows |
+| The Terms of Service, by their date | a signed-in shaper with no paid plan, pressing Choose | Our Terms of Service, dated October 6, 2026, apply. | the same in all four windows; the date is read from the Terms page itself; the words Terms of Service are a link that opens the Terms in a new tab |
 | Beside the box to tick | a signed-in shaper with no paid plan, pressing Choose | I agree that my plan renews until I cancel, and I ask for it to start now. | the same in all four windows |
 | The button on to Stripe's page, dimmed until the box is ticked | a signed-in shaper with no paid plan, pressing Choose | Continue to Payment | the same in all four windows |
 | The button that closes the window | a signed-in shaper with no paid plan, pressing Choose | Cancel | the same in all four windows |
@@ -96,16 +97,11 @@ You will not find these, and nothing is missing. You put them off on 2026-12-27.
 | Where it shows | Who sees it, and when | The words | Note |
 |---|---|---|---|
 | The title | a shaper paying for GOOD, pressing Choose on EPIC | Move up to the EPIC plan |  |
-| What is paid today, by the month | a shaper paying for GOOD by the month, pressing Choose on EPIC | Today you pay the difference for the rest of the month you have paid for, plus tax where it applies. |  |
-| What is paid today, by the year | a shaper paying for GOOD by the year, pressing Choose on EPIC | Today you pay the difference for the rest of the year you have paid for, plus tax where it applies. |  |
-| Where the exact amount is | a shaper paying for GOOD, pressing Choose on EPIC | Stripe's next page shows the exact amount before you confirm. |  |
-| The renewal day | a shaper paying for GOOD, pressing Choose on EPIC | Your renewal day stays Jan 28, 2027. |  |
-| The price from that day, by the month | a shaper paying for GOOD by the month, pressing Choose on EPIC | From that day the EPIC plan is $15 a month, plus tax where it applies, and it renews every month until you cancel. If the price is going to change, we tell you at least 30 days before you renew. |  |
-| The price from that day, by the year | a shaper paying for GOOD by the year, pressing Choose on EPIC | From that day the EPIC plan is $120 a year, plus tax where it applies, and it renews every year until you cancel. If the price is going to change, we tell you at least 30 days before you renew. |  |
-| When it starts, and if the payment fails | a shaper paying for GOOD, pressing Choose on EPIC | Your EPIC plan starts as soon as the payment goes through. If it does not go through, you stay on the GOOD plan. |  |
-| Cancelling | a shaper paying for GOOD, pressing Choose on EPIC | You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for. | the first window's own sentence |
-| The refund | a shaper paying for GOOD, pressing Choose on EPIC | Email support@shaperassistant.com within 14 days of your first payment and you get a full refund, or more where the law gives you more. | the first window's own sentence, and your ruling: one rule, from the first payment |
-| The Terms of Service, by their date | a shaper paying for GOOD, pressing Choose on EPIC | Our Terms of Service, dated October 6, 2026, apply to your plan. | the date is read from the Terms page itself; the words Terms of Service are a link that opens the Terms in a new tab |
+| What is paid today, and where the exact amount is | a shaper paying for GOOD, pressing Choose on EPIC | You pay the difference today, plus tax where it applies. Stripe's next page shows the exact amount. |  |
+| The renewal day, the price from that day, renewing and where to cancel, by the month | a shaper paying for GOOD by the month, pressing Choose on EPIC | From Jan 28, 2027 it is $15 a month, plus tax where it applies. Renews every month until you cancel. Cancel any time in Your plan. |  |
+| The renewal day, the price from that day, renewing and where to cancel, by the year | a shaper paying for GOOD by the year, pressing Choose on EPIC | From Jan 28, 2027 it is $120 a year, plus tax where it applies. Renews every year until you cancel. Cancel any time in Your plan. |  |
+| The refund | a shaper paying for GOOD, pressing Choose on EPIC | Full refund within 14 days of your first payment. Email support@shaperassistant.com. | the first window's own sentence, and your ruling: one rule, from the first payment |
+| The Terms of Service, by their date | a shaper paying for GOOD, pressing Choose on EPIC | Our Terms of Service, dated October 6, 2026, apply. | the date is read from the Terms page itself; the words Terms of Service are a link that opens the Terms in a new tab |
 | Beside the box to tick | a shaper paying for GOOD, pressing Choose on EPIC | I agree that my EPIC plan renews until I cancel, and I ask for it to start now. |  |
 | The button on to Stripe's page, dimmed until the box is ticked | a shaper paying for GOOD, pressing Choose on EPIC | Continue to Payment |  |
 | The button that closes the window | a shaper paying for GOOD, pressing Choose on EPIC | Cancel |  |
@@ -156,24 +152,24 @@ You will not find these, and nothing is missing. You put them off on 2026-12-27.
 | The price, GOOD by the year | a shaper paying for GOOD by the year | $48 a year, plus tax where it applies. |  |
 | The price, EPIC by the month | a shaper paying for EPIC by the month | $15 a month, plus tax where it applies. |  |
 | The price, EPIC by the year | a shaper paying for EPIC by the year | $120 a year, plus tax where it applies. |  |
-| When it renews | a shaper whose plan is paid up | It renews on Jan 28, 2027. |  |
-| How to change the card | a shaper whose plan is paid up | To change your card, press Update Card. On Stripe's page, open your plan, then press Change payment method. |  |
-| Over Move Up | a shaper paying for GOOD | You can move up to the EPIC plan any time and pay only the difference for the rest of the time you have paid for. |  |
+| When it renews | a shaper whose plan is paid up | Renews on Jan 28, 2027. |  |
+| How to change the card | a shaper whose plan is paid up | To change your card, press Update Card, open your plan, then press Change payment method. |  |
+| Over Move Up | a shaper paying for GOOD | Move up to the EPIC plan any time. You pay only the difference. |  |
 | The Move Up button | a shaper paying for GOOD | Move Up to EPIC Plan |  |
-| Cancelled | a shaper who has cancelled, until the last day | Your plan is cancelled. Its last day is Jan 28, 2027. After that your account is on the FAIR plan. Every board you've saved is kept. |  |
-| Cancelled: how to keep the plan | a shaper who has cancelled, until the last day | Changed your mind? Press Billing History. On Stripe's page you can reactivate your plan. |  |
-| The card failed, on GOOD | a shaper whose card failed, for 14 days | Your last payment didn't go through. Fix it by Jan 28, 2027 to keep your GOOD plan. After that day your account is on the FAIR plan. Every board you've saved is kept. |  |
-| The card failed, on EPIC | a shaper whose card failed, for 14 days | Your last payment didn't go through. Fix it by Jan 28, 2027 to keep your EPIC plan. After that day your account is on the FAIR plan. Every board you've saved is kept. |  |
-| The plan has stopped, on GOOD | a shaper whose card was not fixed in those 14 days | Your GOOD plan has stopped because the payment didn't go through. Your account is on the FAIR plan for now. Every board you've saved is kept. Paying what is owed brings your plan back. |  |
-| The plan has stopped, on EPIC | a shaper whose card was not fixed in those 14 days | Your EPIC plan has stopped because the payment didn't go through. Your account is on the FAIR plan for now. Every board you've saved is kept. Paying what is owed brings your plan back. |  |
-| How to fix the card | both of these shapers | To fix it, press Update Card. On Stripe's page, open your plan, then press Change payment method. Saving a new card there also pays what is owed. |  |
-| Beside Pay Now | both of these shapers | Pay Now opens the unpaid bill. To change the card your plan uses, press Update Card. |  |
-| The plan has ended, on GOOD | a shaper whose plan ran out, was refunded or was stopped by Stripe | Your GOOD plan has ended. Your account is on the FAIR plan. Every board you've saved is kept. |  |
-| The plan has ended, on EPIC | a shaper whose plan ran out, was refunded or was stopped by Stripe | Your EPIC plan has ended. Your account is on the FAIR plan. Every board you've saved is kept. |  |
-| The plan has ended, when its name is not known | rarely | Your plan has ended. Your account is on the FAIR plan. Every board you've saved is kept. |  |
+| Cancelled | a shaper who has cancelled, until the last day | Your plan is cancelled. Its last day is Jan 28, 2027, then you're on the FAIR plan. You keep every board. |  |
+| Cancelled: how to keep the plan | a shaper who has cancelled, until the last day | Changed your mind? Press Billing History, then reactivate your plan on Stripe's page. |  |
+| The card failed, on GOOD | a shaper whose card failed, for 14 days | Your last payment didn't go through. Fix it by Jan 28, 2027 to keep your GOOD plan. You keep every board either way. |  |
+| The card failed, on EPIC | a shaper whose card failed, for 14 days | Your last payment didn't go through. Fix it by Jan 28, 2027 to keep your EPIC plan. You keep every board either way. |  |
+| The plan has stopped, on GOOD | a shaper whose card was not fixed in those 14 days | Your GOOD plan has stopped because the payment didn't go through. Pay what you owe to get it back. You keep every board. |  |
+| The plan has stopped, on EPIC | a shaper whose card was not fixed in those 14 days | Your EPIC plan has stopped because the payment didn't go through. Pay what you owe to get it back. You keep every board. |  |
+| How to fix the card | both of these shapers | To fix it, press Update Card, open your plan, then press Change payment method. That also pays what you owe. |  |
+| Beside Pay Now | both of these shapers | Pay Now opens the unpaid bill. Update Card changes your card. |  |
+| The plan has ended, on GOOD | a shaper whose plan ran out, was refunded or was stopped by Stripe | Your GOOD plan has ended. You're on the FAIR plan. You keep every board. |  |
+| The plan has ended, on EPIC | a shaper whose plan ran out, was refunded or was stopped by Stripe | Your EPIC plan has ended. You're on the FAIR plan. You keep every board. |  |
+| The plan has ended, when its name is not known | rarely | Your plan has ended. You're on the FAIR plan. You keep every board. |  |
 | No paid plan | a shaper on FAIR | You're on the FAIR plan, which is free. |  |
-| A plan you gave them, GOOD | a shaper you gave a plan to | Your GOOD plan was given to you by Shaper Assistant. There is nothing to pay. |  |
-| A plan you gave them, EPIC | a shaper you gave a plan to | Your EPIC plan was given to you by Shaper Assistant. There is nothing to pay. |  |
+| A plan you gave them, GOOD | a shaper you gave a plan to | Your GOOD plan is a gift from Shaper Assistant. Nothing to pay. |  |
+| A plan you gave them, EPIC | a shaper you gave a plan to | Your EPIC plan is a gift from Shaper Assistant. Nothing to pay. |  |
 | Its last day, if it has one | the same shaper | Its last day is Jan 28, 2027. |  |
 | The plan can't be read | rarely | We couldn't check your plan just now. Try again in a moment. |  |
 | Payment is not switched on | nobody, once charging has started | Payment isn't open yet. | said before this phase too |
@@ -201,9 +197,9 @@ You will not find these, and nothing is missing. You put them off on 2026-12-27.
 
 | Where it shows | Who sees it, and when | The words | Note |
 |---|---|---|---|
-| The last line in the box, on GOOD | a shaper with a paid plan, opening the box | Your GOOD plan ends as soon as your account is deleted, and you aren't charged again. There's no refund for the time you've paid for, unless you ask within 14 days of your first payment or the law gives you more. |  |
-| The last line in the box, on EPIC | a shaper with a paid plan, opening the box | Your EPIC plan ends as soon as your account is deleted, and you aren't charged again. There's no refund for the time you've paid for, unless you ask within 14 days of your first payment or the law gives you more. |  |
-| The same line, when the plan's name is not known | rarely | Your plan ends as soon as your account is deleted, and you aren't charged again. There's no refund for the time you've paid for, unless you ask within 14 days of your first payment or the law gives you more. |  |
+| The last line in the box, on GOOD | a shaper with a paid plan, opening the box | Your GOOD plan ends as soon as your account is deleted, and you aren't charged again. Ask within 14 days of your first payment for a full refund. |  |
+| The last line in the box, on EPIC | a shaper with a paid plan, opening the box | Your EPIC plan ends as soon as your account is deleted, and you aren't charged again. Ask within 14 days of your first payment for a full refund. |  |
+| The same line, when the plan's name is not known | rarely | Your plan ends as soon as your account is deleted, and you aren't charged again. Ask within 14 days of your first payment for a full refund. |  |
 | If the plan can't be ended at Stripe | rarely: nothing is deleted and they can press again | We couldn't end your plan, so nothing was deleted. Try again, or email support@shaperassistant.com. |  |
 
 ### Your own notes at support@

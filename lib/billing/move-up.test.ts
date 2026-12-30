@@ -279,7 +279,7 @@ describe("what a shaper is offered, from the plans Stripe holds", () => {
       const offers = [TERMS_DAY, MADE_UP_DAY, LATER_MADE_UP_DAY].map((day) => {
         const offer = moveUpOfferOf([one], TODAY, day, ZONE);
         if (offer.kind !== "move-up") throw new Error("no offer");
-        expect(offer.text.split("\n")).toContain(`Our Terms of Service, dated ${day}, apply to your plan.`);
+        expect(offer.text.split("\n")).toContain(`Our Terms of Service, dated ${day}, apply.`);
         expect(offer.text.split("\n").at(-1)).toBe(`I agree that my ${TIER_NAMES.high} plan renews until I cancel, and I ask for it to start now.`);
         return offer;
       });
@@ -290,7 +290,7 @@ describe("what a shaper is offered, from the plans Stripe holds", () => {
         const versions = [TERMS_DAY, MADE_UP_DAY, LATER_MADE_UP_DAY].map((day) => {
           const offer = moveUpOfferOf([half], TODAY_WITH_HALF, day, ZONE, early);
           if (offer.kind !== "move-up") throw new Error("no offer");
-          expect(offer.text.split("\n")).toContain(`Our Terms of Service, dated ${day}, apply to your plan.`);
+          expect(offer.text.split("\n")).toContain(`Our Terms of Service, dated ${day}, apply.`);
           return offer.wordsVersion;
         });
         expect(new Set(versions).size).toBe(3);
@@ -374,8 +374,8 @@ describe("what a shaper is offered, from the plans Stripe holds", () => {
     });
     if (offer.kind !== "move-up") throw new Error("no offer");
     // The price named is the one charged, with the usual one beside it.
-    expect(offer.text).toContain(`${priceText(halfCents(interval))} ${interval === "month" ? "a month" : "a year"} for you`);
-    expect(offer.text).toContain(EARLY_COPY.moveUpHalf(priceText(TIER_PRICE_CENTS.high[interval])));
+    expect(offer.text).toContain(`From ${day} it is ${priceText(halfCents(interval))} ${interval === "month" ? "a month" : "a year"}, plus tax where it applies.`);
+    expect(offer.text).toContain(EARLY_COPY.halfTheUsual(priceText(TIER_PRICE_CENTS.high[interval])));
     expect(offer.wordsVersion).not.toBe(moveUpWordsVersion(interval, day, TERMS_DAY));
   });
 
@@ -397,7 +397,7 @@ describe("what a shaper is offered, from the plans Stripe holds", () => {
       text: earlyMoveUpText(said),
     });
     if (offer.kind !== "move-up") throw new Error("no offer");
-    expect(offer.text).toContain(EARLY_COPY.moveUpLate(TIER_NAMES.high, lastWholeDayText(SIXTY_DAYS_END, ZONE)!));
+    expect(offer.text).toContain(EARLY_COPY.halfPriceEnded(lastWholeDayText(SIXTY_DAYS_END, ZONE)!));
     // Every line of the normal move is still there, the price line among them, and no half price is named.
     for (const line of moveUpWords(interval, day, TERMS_DAY).lines) expect(offer.words.lines).toContain(line);
     expect(offer.text).not.toContain(priceText(halfCents(interval)));
@@ -412,8 +412,8 @@ describe("what a shaper is offered, from the plans Stripe holds", () => {
     const here = moveUpOfferOf([one], TODAY_WITH_HALF, TERMS_DAY, "America/Los_Angeles", EARLY_LATE);
     const tokyo = moveUpOfferOf([one], TODAY_WITH_HALF, TERMS_DAY, "Asia/Tokyo", EARLY_LATE);
     if (here.kind !== "move-up" || tokyo.kind !== "move-up") throw new Error("no offer");
-    expect(here.text).toContain(`until ${lastWholeDayText(SIXTY_DAYS_END, "America/Los_Angeles")}.`);
-    expect(tokyo.text).toContain(`until ${lastWholeDayText(SIXTY_DAYS_END, "Asia/Tokyo")}.`);
+    expect(here.text.split("\n")).toContain(`The last day for half price was ${lastWholeDayText(SIXTY_DAYS_END, "America/Los_Angeles")}.`);
+    expect(tokyo.text.split("\n")).toContain(`The last day for half price was ${lastWholeDayText(SIXTY_DAYS_END, "Asia/Tokyo")}.`);
     expect(lastWholeDayText(SIXTY_DAYS_END, "America/Los_Angeles")).toBe("Mar 5, 2027");
   });
 
@@ -957,7 +957,7 @@ describe("starting a move up", () => {
       wordsVersion: earlyMoveUpVersion(said),
       words: earlyMoveUpText(said),
     });
-    expect(billing.store.consents[0].words).toContain(EARLY_COPY.moveUpLate(TIER_NAMES.high, lastWholeDayText(SIXTY_DAYS_END, ZONE)!));
+    expect(billing.store.consents[0].words).toContain(EARLY_COPY.halfPriceEnded(lastWholeDayText(SIXTY_DAYS_END, ZONE)!));
     expect(sessions[0].params.configuration).toBe(setupId);
     expect(sessions[0].params.flow_data.subscription_update_confirm.items).toEqual([{ id: `si_${held.id}`, price: priceId(`high_${interval}`), quantity: 1 }]);
   });
@@ -1106,7 +1106,7 @@ describe("starting a move up", () => {
     // Agreed to as they now stand, the press goes through, and the yes is kept with today's date in it.
     expect((await startMoveUpFor(deps, press({ wordsVersion: moveUpWordsVersion("month", day, LATER_MADE_UP_DAY), termsDay: LATER_MADE_UP_DAY }))).kind).toBe("go");
     expect(billing.store.consents).toHaveLength(1);
-    expect(billing.store.consents[0].words.split("\n")).toContain(`Our Terms of Service, dated ${LATER_MADE_UP_DAY}, apply to your plan.`);
+    expect(billing.store.consents[0].words.split("\n")).toContain(`Our Terms of Service, dated ${LATER_MADE_UP_DAY}, apply.`);
     expect(billing.store.consents[0].wordsVersion).toBe(moveUpWordsVersion("month", day, LATER_MADE_UP_DAY));
   });
 
@@ -1344,7 +1344,8 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
       wordsVersion: earlyMoveUpVersion(said),
     });
     // What the window reads: the higher plan at the early user's price by the month, half the usual one.
-    expect(earlyMoveUpText(said)).toContain(`the ${TIER_NAMES.high} plan is ${priceText(halfCents("month"))} a month for you`);
+    expect(earlyMoveUpText(said)).toContain(` it is ${priceText(halfCents("month"))} a month, plus tax where it applies.`);
+    expect(earlyMoveUpText(said)).toContain(`Half the usual ${priceText(TIER_PRICE_CENTS.high.month)}, for as long as your plan keeps running.`);
     expect(halfCents("month") * 2).toBe(TIER_PRICE_CENTS.high.month);
   });
 
@@ -1365,8 +1366,8 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
       wordsVersion: earlyMoveUpVersion(said),
     });
     const text = earlyMoveUpText(said)!;
-    expect(text).toContain(`the ${TIER_NAMES.high} plan is ${priceText(TIER_PRICE_CENTS.high.month)} a month,`);
-    expect(text).toContain(EARLY_COPY.moveUpLate(TIER_NAMES.high, lastWholeDayText(standing.halfPriceEndedAt, ZONE)!));
+    expect(text).toContain(` it is ${priceText(TIER_PRICE_CENTS.high.month)} a month, plus tax where it applies.`);
+    expect(text).toContain(EARLY_COPY.halfPriceEnded(lastWholeDayText(standing.halfPriceEndedAt, ZONE)!));
   });
 
   it("the prices a pretend plan can land on: the normal four for a normal plan, exactly as before, and the half prices beside them for a plan on one", () => {

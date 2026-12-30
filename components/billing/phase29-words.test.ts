@@ -27,6 +27,7 @@ import { describe, expect, it } from "vitest";
 import { YOUR_DATA_COPY } from "@/components/account/your-data-copy";
 import {
   BILLING_COPY,
+  KEPT_BOARDS_EITHER_WAY_WORDS,
   KEPT_BOARDS_WORDS,
   OFFERED_PLANS,
   agreementText,
@@ -134,14 +135,13 @@ export function phase29Words(): WordsEntry[] {
     const which = `${TIER_NAMES[plan.tier]} ${PERIOD[plan.interval]}`;
     add(`${which}: the title`, choosing, words.title);
     add(`${which}: the price`, choosing, words.lines[0]);
-    add(`${which}: that it renews`, choosing, words.lines[1]);
+    add(`${which}: that it renews, and where to cancel`, choosing, words.lines[1]);
   }
-  // The rest is the same in all four windows, which a test below holds.
+  // The rest is the same in all four windows, which a test below holds. Each window has three sentences since the
+  // founder cut them to about half their words (Phase 30, plan 30-10, D-23): the price, renewing and cancelling, the refund.
   const every = agreementWords(OFFERED_PLANS[0].lookupKey, TERMS_DAY)!;
   const all = "the same in all four windows";
-  add("Cancelling", choosing, every.lines[2], all);
-  add("The refund", choosing, every.lines[3], all);
-  add("When it starts", choosing, every.lines[4], all);
+  add("The refund", choosing, every.lines[2], all);
   add("The Terms of Service, by their date", choosing, termsLineText(every.terms), `${all}; ${TERMS_NOTE}`);
   add("Beside the box to tick", choosing, every.tick, all);
   add("The button on to Stripe's page, dimmed until the box is ticked", choosing, every.go, all);
@@ -153,15 +153,10 @@ export function phase29Words(): WordsEntry[] {
   const month = moveUpWords("month", DAY, TERMS_DAY);
   const year = moveUpWords("year", DAY, TERMS_DAY);
   add("The title", both, month.title);
-  add("What is paid today, by the month", moving("month"), month.lines[0]);
-  add("What is paid today, by the year", moving("year"), year.lines[0]);
-  add("Where the exact amount is", both, month.lines[1]);
-  add("The renewal day", both, month.lines[2]);
-  add("The price from that day, by the month", moving("month"), month.lines[3]);
-  add("The price from that day, by the year", moving("year"), year.lines[3]);
-  add("When it starts, and if the payment fails", both, month.lines[4]);
-  add("Cancelling", both, month.lines[5], "the first window's own sentence");
-  add("The refund", both, month.lines[6], "the first window's own sentence, and your ruling: one rule, from the first payment");
+  add("What is paid today, and where the exact amount is", both, month.lines[0]);
+  add("The renewal day, the price from that day, renewing and where to cancel, by the month", moving("month"), month.lines[1]);
+  add("The renewal day, the price from that day, renewing and where to cancel, by the year", moving("year"), year.lines[1]);
+  add("The refund", both, month.lines[2], "the first window's own sentence, and your ruling: one rule, from the first payment");
   add("The Terms of Service, by their date", both, termsLineText(month.terms), TERMS_NOTE);
   add("Beside the box to tick", both, month.tick);
   add("The button on to Stripe's page, dimmed until the box is ticked", both, month.go);
@@ -471,6 +466,11 @@ describe("the list leaves nothing out", () => {
     const texts = [...OFFERED_PLANS.map((plan) => agreementText(plan.lookupKey, TERMS_DAY)!), moveUpText("month", DAY, TERMS_DAY), moveUpText("year", DAY, TERMS_DAY)];
     expect(texts).toHaveLength(6);
     for (const text of texts) for (const line of text.split("\n")) expect(said).toContain(line);
+    // Three sentences to a window, and the move up's first is the same by the month and by the year (plan 30-10, D-23).
+    for (const plan of OFFERED_PLANS) expect(agreementWords(plan.lookupKey, TERMS_DAY)!.lines).toHaveLength(3);
+    expect(moveUpWords("month", DAY, TERMS_DAY).lines).toHaveLength(3);
+    expect(moveUpWords("year", DAY, TERMS_DAY).lines[0]).toBe(moveUpWords("month", DAY, TERMS_DAY).lines[0]);
+    expect(moveUpWords("year", DAY, TERMS_DAY).lines[2]).toBe(moveUpWords("month", DAY, TERMS_DAY).lines[2]);
     for (const plan of OFFERED_PLANS) {
       const words = agreementWords(plan.lookupKey, TERMS_DAY)!;
       const first = agreementWords(OFFERED_PLANS[0].lookupKey, TERMS_DAY)!;
@@ -481,7 +481,7 @@ describe("the list leaves nothing out", () => {
   });
 
   it("each window shows the line that names the Terms of Service by their date, and the words beside the box that say the plan renews (Phase 30, D-17, D-18)", () => {
-    const line = `Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`;
+    const line = `Our Terms of Service, dated ${TERMS_DAY}, apply.`;
     const first = WORDS.filter((entry) => entry.screen === "The window before Stripe's page, for a first plan");
     const move = WORDS.filter((entry) => entry.screen === "The window before Stripe's page, for moving up");
     for (const [table, tick] of [
@@ -557,16 +557,18 @@ describe("what the words may say", () => {
   });
 
   it("no word hints that a board is taken away: the one thing said about boards is that every one is kept", () => {
-    for (const entry of WORDS) expect(entry.words.replaceAll(KEPT_BOARDS_WORDS, ""), entry.place).not.toMatch(/\bboards?\b/i);
+    // Plan 30-10: a card that can still be fixed says the same thing with "either way" after it.
+    for (const entry of WORDS) expect(entry.words.replaceAll(KEPT_BOARDS_WORDS, "").replaceAll(KEPT_BOARDS_EITHER_WAY_WORDS, ""), entry.place).not.toMatch(/\bboards?\b/i);
   });
 
   it("every sentence to a shaper about a plan ending carries the kept-boards words, but for the strip and the delete box", () => {
     const ending = /has ended|has stopped|is cancelled|to keep your|plan ends as soon as/;
-    const offenders = WORDS.filter((entry) => ending.test(entry.words) && !entry.words.includes(KEPT_BOARDS_WORDS));
+    const keeps = (words: string) => words.includes(KEPT_BOARDS_WORDS) || words.includes(KEPT_BOARDS_EITHER_WAY_WORDS);
+    const offenders = WORDS.filter((entry) => ending.test(entry.words) && !keeps(entry.words));
     // The strip is one short line, and Your plan, one press away, says the rest. Deleting an account does delete its
     // boards, and that box says so itself.
     expect([...new Set(offenders.map((entry) => entry.screen))]).toEqual(["The strip that says a card failed", "Delete my account"]);
-    expect(WORDS.filter((entry) => entry.words.includes(KEPT_BOARDS_WORDS)).length).toBeGreaterThanOrEqual(6);
+    expect(WORDS.filter((entry) => keeps(entry.words)).length).toBeGreaterThanOrEqual(6);
   });
 
   it("the agreement's words have a version, worked out from the words themselves", () => {

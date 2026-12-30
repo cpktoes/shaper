@@ -184,7 +184,7 @@ The example numbers: FAIR holds 2, 3 or 12 boards. GOOD holds 12, with 5 or 20 p
 | EPIC, above the list | everyone | Everything in the GOOD plan, plus | Everything in GOOD, plus | your ruling: "plan" after the name |
 | GOOD, the button | everyone | Choose GOOD Plan | Choose GOOD | your ruling: "plan" after the name |
 | EPIC, the button | everyone | Choose EPIC Plan | Choose EPIC | your ruling: "plan" after the name |
-| The third promise, its words | everyone | Take one month, print your template, then go back to the FAIR plan. Your boards stay. | Take one month, print your template, then go back to FAIR. Your boards stay. | your ruling: "plan" after the name |
+| The third promise, its words | everyone | Take one month, print your template, then drop back to the FAIR plan. | Take one month, print your template, then go back to FAIR. Your boards stay. | your ruling: "plan" after the name; shortened in Phase 30 |
 
 ### Only on your machine: See the App As
 

@@ -2,13 +2,18 @@
  * The early user's words in the agreement window (Phase 30, D-11, D-15): what a shaper who had an account before launch
  * day reads and ticks before Stripe's page, when the plan they are starting is at the early user's price.
  *
- * The window is the same window every buyer gets (`lib/billing/billing-copy.ts`), with three things said differently:
- * the price is the early user's, with the usual one beside it; half price lasts as long as the plan keeps running; and,
- * only while the free month is still what the shaper is on, that paying starts the charge today and ends the free month
- * today. Every other sentence (that the plan renews, how to cancel, the refund, when it starts), the line that names
- * the Terms of Service by their date, the words beside the box and both buttons are the normal window's own, read from
- * it and never typed a second time, so a change made there is made here too. That is how these words carry the terms
- * line and the renewing sentence beside the box (D-17, D-18): the day the Terms are dated arrives with the prices.
+ * The window is the same window every buyer gets (`lib/billing/billing-copy.ts`), with two things said differently:
+ * the price is the early user's, with the usual one beside it and that half price lasts as long as the plan keeps
+ * running; and, only while the free month is still what the shaper is on, that they pay today and the free month ends
+ * today. Every other sentence (that the plan renews, where to cancel, the refund), the line that names the Terms of
+ * Service by their date, the words beside the box and both buttons are the normal window's own, read from it and never
+ * typed a second time, so a change made there is made here too. That is how these words carry the terms line and the
+ * renewing sentence beside the box (D-17, D-18): the day the Terms are dated arrives with the prices.
+ *
+ * **Built from the normal window's parts, by name (D-23).** The early price is said with the normal window's own price
+ * sentence (`priceWords`, `moveUpRenewalWords`), handed the early user's figure. The normal line it stands in for is
+ * checked to be the very line that names the usual price before anything is built, so no sentence is ever looked
+ * through for a price, and words that can't be built that way are not said and sell nothing.
  *
  * **These words are evidence, like the normal ones (D-15).** What is ticked is stored with the account: the words
  * themselves (`earlyAgreementText`), the price really charged, and the words' version. The version is worked out from
@@ -21,11 +26,12 @@
  * page and the same for everybody, so those words and their version are the same in every time zone.
  *
  * **Moving up (plan 30-04, D-10).** An early user whose lower plan is at half price moves up through the same window
- * every move up uses, with one line said differently (`earlyMoveUpWords`). Inside the 60 days the higher plan is at
- * half price too, and its price line says so with the usual price beside it. After them it is at its usual price, and
- * one sentence goes before the price to say on which day half price could last be started. Every other sentence is the
- * normal move's own, read from it. A move up's words name the plan's renewal day, as the normal ones do, and the late
- * move's name that last day, so these do differ by time zone; the server writes both days for where the shaper is.
+ * every move up uses, with one line more (`earlyMoveUpWords`). Inside the 60 days the higher plan is at half price too:
+ * the renewal line names the half price, and the line after it says so with the usual price beside it. After them it
+ * is at its usual price, and one line goes before the renewal line to say which day was the last for half price. Every
+ * other sentence is the normal move's own, read from it. A move up's words name the plan's renewal day, as the normal
+ * ones do, and the late move's name that last day, so these do differ by time zone; the server writes both days for
+ * where the shaper is.
  *
  * **No price is known here.** This file is loaded by the browser (the window draws from it), so it imports no price
  * list: each price arrives as a number. The server hands an early user's own page what the plans cost that one account
@@ -33,14 +39,13 @@
  * yes. On a screen the shaper is an "early user", never a founder.
  *
  * Two rules on what the words may say, as in the normal window: nothing promises that a price never changes (D-16), and
- * nothing suggests a board is ever taken away.
+ * nothing suggests a board is ever taken away. What happens to the price of a plan that ends and is started again is
+ * in the Terms of Service, not here (D-23).
  */
 
-import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
-import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import { isTermsDay } from "@/lib/legal/documents";
-import { agreementTextOf, agreementWords, moveUpWords, offeredPlanOf, wordsMark, type AgreementWords, type PlanInterval } from "./billing-copy";
+import { agreementTextOf, agreementWords, moveUpRenewalWords, moveUpWords, offeredPlanOf, priceWords, wordsMark, type AgreementWords, type PlanInterval } from "./billing-copy";
 
 /** What the early user's words for one plan are made from. One object, so a later line needs no new parameter. */
 export interface EarlyAgreementInput {
@@ -56,37 +61,27 @@ export interface EarlyAgreementInput {
   termsDay: string | null | undefined;
 }
 
-/** After a price: how often it is paid. The pricing page's own two words, typed once there. */
-const A: Record<PlanInterval, string> = { month: PRICING_COPY.aMonth, year: PRICING_COPY.aYear };
-
-/** After a price that is the early user's: how it stands beside the usual one. `usual` is already written out. */
-const halfTheUsual = (usual: string): string => `That is the early user's price, half the usual ${usual}.`;
+/** The last whole day half price could be started. `day` is already written out in the shaper's own time zone. */
+const halfPriceEnded = (day: string): string => `The last day for half price was ${day}.`;
 
 /** The sentences only an early user reads. Each is a function of what it is handed, or a plain sentence. */
 export const EARLY_COPY = Object.freeze({
-  /** The price line. `price` and `usual` are already written out; `period` is "a month" or "a year". */
-  price: (name: string, price: string, period: string, usual: string): string =>
-    `The ${name} plan is ${price} ${period} for you, plus tax where it applies. ${halfTheUsual(usual)}`,
-  /** In a move up at half price, after the sentence that names the price. `usual` is already written out. */
-  moveUpHalf: halfTheUsual,
   /**
-   * In a move up after the 60 days, before the sentence that names the price. `name` is the plan moved up to; `day` is
-   * the last whole day half price could be started, already written out in the shaper's own time zone.
+   * After a price that is the early user's: how it stands beside the usual one, and how long it lasts. `usual` is
+   * already written out. It promises nothing about what the usual price will be.
    */
-  moveUpLate: (name: string, day: string): string =>
-    `Half price for the ${name} plan could be started until ${day}. That day has passed, so the ${name} plan is at its usual price.`,
-  /** How long half price lasts. It promises nothing about what the usual price will be. */
-  keepingIt: "You keep half price for as long as your plan keeps running. A plan that ends and is started again later may be at the usual price.",
+  halfTheUsual: (usual: string): string => `Half the usual ${usual}, for as long as your plan keeps running.`,
   /** Only while the free month is in force (D-11). */
-  chargedToday: "You are charged today, and your free month ends today.",
+  chargedToday: "You pay today, and your free month ends today.",
+  /** In a move up after the 60 days, before the line that names the price: why it is the usual one. */
+  halfPriceEnded,
   /**
    * Said in the window, above its button, when the 60 days ended while the window stood open: the price is what
    * changed, and the shaper is told so plainly, never just that the terms changed. `day` is the last whole day half
    * price could be started, already written out in the shaper's own time zone. It is not one of the words agreed to:
    * the normal words take the early ones' place under it, unticked.
    */
-  priceChanged: (day: string): string =>
-    `Half price could be started until ${day}, and that day has passed. This plan is now at its usual price. Read the new price, then tick the box to go on.`,
+  priceChanged: (day: string): string => `${halfPriceEnded(day)} Read the new price, then tick the box to go on.`,
 });
 
 /** A price in cents that can be written: a whole number of cents above nothing. */
@@ -100,8 +95,8 @@ function isPrice(cents: unknown): cents is number {
  * of cents, or the early price is not exactly half the usual one (the price line says "half", so it is only ever
  * written when that is so).
  *
- * In order: the title, the price, that it renews, that half price lasts while the plan runs, the charged-today line (the
- * free month only), then how to cancel, the refund and when it starts; under them the normal window's own terms line.
+ * In order: the title, the early price with the usual one beside it, the pay-today line (the free month only), then
+ * that it renews and where to cancel, and the refund; under them the normal window's own terms line.
  */
 export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords | null {
   const plan = offeredPlanOf(input.lookupKey);
@@ -110,15 +105,14 @@ export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords 
   if (normal === null) return null;
   if (!isPrice(input.earlyCents) || !isPrice(input.usualCents) || input.earlyCents * 2 !== input.usualCents) return null;
 
-  // The normal window's lines are its price, then that it renews, then the rest. The price is the one line replaced.
-  const [, renewing, ...rest] = normal.lines;
-  if (renewing === undefined) return null;
+  // The normal window's first line is its price and nothing else. It is the one line replaced, and only when it is
+  // that very sentence; every line after it is carried over as it stands.
+  const [usualPrice, ...rest] = normal.lines;
+  if (usualPrice !== priceWords(plan.cents, plan.interval) || rest.length === 0) return null;
   return {
     title: normal.title,
     lines: [
-      EARLY_COPY.price(TIER_NAMES[plan.tier], priceText(input.earlyCents), A[plan.interval], priceText(input.usualCents)),
-      renewing,
-      EARLY_COPY.keepingIt,
+      `${priceWords(input.earlyCents, plan.interval)} ${EARLY_COPY.halfTheUsual(priceText(input.usualCents))}`,
       ...(input.freeMonth === true ? [EARLY_COPY.chargedToday] : []),
       ...rest,
     ],
@@ -177,47 +171,37 @@ function isDayText(day: unknown): day is string {
  * The move-up window's words for an early user whose lower plan is at half price, in the shape every move up's are, or
  * null when they can't be said truthfully. Two moves can be said, and nothing else:
  *
- * - inside the 60 days (`halfPriceLastDay` null, and `cents` exactly half of `usualCents`): the normal move's price
- *   sentence with the half price in it and "for you" after it, then that it is the early user's price beside the usual
- *   one, then the rest of that sentence as it stood;
+ * - inside the 60 days (`halfPriceLastDay` null, and `cents` exactly half of `usualCents`): the normal move's renewal
+ *   line with the half price in it, then a line that says it is half the usual price and how long it lasts;
  * - after them (`halfPriceLastDay` a day, and `cents` exactly `usualCents`): the normal move's words whole, with one
- *   sentence before the price that says on which day half price could last be started.
+ *   line before the renewal line that says which day was the last for half price.
  *
  * Every other line, the title, the terms line, the words beside the box and both buttons are the normal move's own
- * (`moveUpWords`), read from it. The price sentence is found in those words by the usual price it names, so `usualCents` must be the
- * price the normal move names for that period: with any other figure there is no such sentence and nothing is said.
+ * (`moveUpWords`), read from it. The normal move's second line must be the renewal line for `usualCents`, word for
+ * word, so `usualCents` must be the price the normal move names for that period: with any other figure nothing is said.
  */
 export function earlyMoveUpWords(input: EarlyMoveUpInput): AgreementWords | null {
   if (!isDayText(input.renewsOn) || !isPrice(input.cents) || !isPrice(input.usualCents) || !isTermsDay(input.termsDay)) return null;
-  const period = A[input.interval];
-  if (period === undefined) return null;
+  if (input.interval !== "month" && input.interval !== "year") return null;
 
   const normal = moveUpWords(input.interval, input.renewsOn, input.termsDay);
-  // The one sentence that names what the plan costs from the renewal day on: "... is <usual> <period>, plus tax ...".
-  const usualSaid = `${priceText(input.usualCents)} ${period},`;
-  const priceLines = normal.lines.filter((line) => line.includes(usualSaid));
-  if (priceLines.length !== 1 || priceLines[0].split(usualSaid).length !== 2) return null;
-  const at = normal.lines.indexOf(priceLines[0]);
-  const before = normal.lines.slice(0, at);
-  const after = normal.lines.slice(at + 1);
+  // The normal move's lines are what is paid today, then the renewal day with its price, then the rest.
+  const [today, usualRenewal, ...rest] = normal.lines;
+  if (today === undefined || usualRenewal !== moveUpRenewalWords(input.interval, input.renewsOn, input.usualCents) || rest.length === 0) return null;
   const said = { title: normal.title, terms: normal.terms, tick: normal.tick, go: normal.go, cancel: normal.cancel };
 
   if (input.halfPriceLastDay !== null) {
     // After the 60 days: the usual price is the price, and the day half price ended is said first.
     if (!isDayText(input.halfPriceLastDay) || input.cents !== input.usualCents) return null;
-    return { ...said, lines: [...before, EARLY_COPY.moveUpLate(TIER_NAMES.high, input.halfPriceLastDay), priceLines[0], ...after] };
+    return { ...said, lines: [today, EARLY_COPY.halfPriceEnded(input.halfPriceLastDay), usualRenewal, ...rest] };
   }
 
-  // Inside the 60 days: the price line says "half", so it is only ever written when that is so.
+  // Inside the 60 days: the line after the price says "half", so it is only ever written when that is so.
   if (input.cents * 2 !== input.usualCents) return null;
-  const forYou = `${priceText(input.cents)} ${period} for you,`;
-  const withHalfPrice = priceLines[0].replace(usualSaid, forYou);
-  // The sentence that names the price ends at the first full stop after it; what follows it stands as it stood.
-  const sentenceEnd = withHalfPrice.indexOf(". ", withHalfPrice.indexOf(forYou) + forYou.length);
-  if (sentenceEnd === -1) return null;
-  const priceSentence = withHalfPrice.slice(0, sentenceEnd + 1);
-  const rest = withHalfPrice.slice(sentenceEnd + 2);
-  return { ...said, lines: [...before, `${priceSentence} ${EARLY_COPY.moveUpHalf(priceText(input.usualCents))} ${rest}`, ...after] };
+  return {
+    ...said,
+    lines: [today, moveUpRenewalWords(input.interval, input.renewsOn, input.cents), EARLY_COPY.halfTheUsual(priceText(input.usualCents)), ...rest],
+  };
 }
 
 /**

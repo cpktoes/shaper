@@ -149,7 +149,7 @@ describe("the words name the Terms of Service by their date (Phase 30, D-17, T-3
       expect(stored.wordsVersion).toBe(agreementWordsVersion(day));
       expect(stored.words).toBe(agreementText(plan.lookupKey, day));
       const lines = stored.words.split("\n");
-      expect(lines).toContain(`Our Terms of Service, dated ${day}, apply to your plan.`);
+      expect(lines).toContain(`Our Terms of Service, dated ${day}, apply.`);
       expect(lines.at(-2)).toBe(termsLineText(offer.words.terms));
       expect(lines.at(-1)).toBe("I agree that my plan renews until I cancel, and I ask for it to start now.");
     }
@@ -163,7 +163,7 @@ describe("the words name the Terms of Service by their date (Phase 30, D-17, T-3
       const fake = fakeBilling();
       const offer = checkoutOfferFor(plan, early, MADE_UP_DAY)!;
       expect((await startCheckoutFor(fake.deps, press({ lookupKey: plan.lookupKey, wordsVersion: offer.version, early, termsDay: MADE_UP_DAY }))).kind).toBe("go");
-      expect(fake.store.consents[0].words.split("\n")).toContain(`Our Terms of Service, dated ${MADE_UP_DAY}, apply to your plan.`);
+      expect(fake.store.consents[0].words.split("\n")).toContain(`Our Terms of Service, dated ${MADE_UP_DAY}, apply.`);
       expect(fake.store.consents[0].wordsVersion).toBe(offer.version);
     }
   });

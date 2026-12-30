@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { foundingDates, lastWholeDayText } from "@/lib/entitlements/founding";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
+import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import { BILLING_COPY, KEPT_BOARDS_WORDS } from "./billing-copy";
 import { EARLY_USER_COPY, freeMonthEndedAt, freeMonthLines, noPlanLines } from "./early-user-copy";
 import { planDayText, planViewOf } from "./plan-view";
@@ -29,17 +30,18 @@ const said = (day: string, cents: number): string[] => [
 
 describe("the words, each from what it is handed", () => {
   it("Your plan's five sentences", () => {
-    expect(yourPlan.freeThrough(DAY)).toBe("Free for you through Feb 4, 2027, as an early user. No card needed.");
-    expect(yourPlan.startBy("Mar 5, 2027")).toBe(
-      `Start the ${GOOD} or ${EPIC} plan by Mar 5, 2027 and it is half price for as long as your plan keeps running.`,
-    );
+    expect(yourPlan.freeThrough(DAY)).toBe("Free through Feb 4, 2027. No card needed.");
+    // The pricing card's own sentence, read from it and never typed a second time.
+    expect(yourPlan.freeThrough(DAY)).toBe(PRICING_COPY.early.freeThrough(DAY));
+    expect(yourPlan.startBy("Mar 5, 2027")).toBe(`Start the ${GOOD} or ${EPIC} plan by Mar 5, 2027 for half price.`);
     expect(yourPlan.freeMonthEnded("Feb 5, 2027")).toBe("Your free month ended on Feb 5, 2027.");
     expect(yourPlan.keptBoards).toBe(KEPT_BOARDS_WORDS);
-    expect(yourPlan.halfPrice).toBe("That is the early user's price. It stays half price for as long as your plan keeps running.");
+    expect(yourPlan.keptBoards).toBe("You keep every board.");
+    expect(yourPlan.halfPrice).toBe("Half price for as long as your plan keeps running.");
   });
 
   it("the strip's sentence, its link and its cross", () => {
-    expect(strip.sentence(DAY, 211)).toBe(`Your free month of the ${GOOD} plan runs through Feb 4, 2027. Keep the plan for ${priceText(211)} a month.`);
+    expect(strip.sentence(DAY, 211)).toBe(`Your free ${GOOD} plan runs through Feb 4, 2027. Keep it for ${priceText(211)} a month.`);
     expect(strip.seePlans).toBe(BILLING_COPY.yourPlan.buttons.seePlans);
     expect(strip.dismiss).toBe(BILLING_COPY.cardFailedStrip.dismiss);
   });

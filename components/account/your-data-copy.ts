@@ -194,11 +194,12 @@ export const YOUR_DATA_COPY = Object.freeze({
      * One more line in the box, for a shaper with a paid plan alone (Phase 29, plan 29-07): deleting the account ends
      * the plan at once. It is read before the delete is pressed, so it says when the plan ends and never "now". `name`
      * is the plan's name from the tier table, always followed by the word plan. The refund rule is the agreement's own,
-     * in its own number of days.
+     * in its own number of days. One short sentence, and nothing in it can be read as more money back than was paid (the
+     * founder, 2026-12-29: "simple direct and short").
      */
     planEnds: (name: string | null) =>
       `Your ${name === null ? "plan" : `${name} plan`} ends as soon as your account is deleted, and you aren't charged again. ` +
-      `There's no refund for the time you've paid for, unless you ask within ${REFUND_DAYS} days of your first payment or the law gives you more.`,
+      `Ask within ${REFUND_DAYS} days of your first payment for a full refund.`,
     fieldLabel: "Type DELETE to confirm",
     confirmButton: "Delete my account forever",
     cancel: "Keep my account",
