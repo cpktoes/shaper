@@ -596,7 +596,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 **Wave 9** *(blocked on Wave 8 completion)*
 
-- [ ] 30-14-PLAN.md — The walk sheet and the go-live list rewritten, then the phase gate: the whole unit suite, types, lint, every phase spec on three devices, a production build and the built-site specs
+- [x] 30-14-PLAN.md — The walk sheet and the go-live list rewritten, then the phase gate: the whole unit suite, types, lint, every phase spec on three devices, a production build and the built-site specs
 
 **Wave 10** *(blocked on Wave 9 completion, the code review, the security check and the built-site run after the last fix)*
 

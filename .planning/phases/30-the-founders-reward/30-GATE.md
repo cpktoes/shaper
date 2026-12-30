@@ -43,10 +43,10 @@ No row was skipped by the calendar: the two groups with an early user's last two
 
 | # | Command | Result |
 |---|---------|--------|
-| 10 | `npm run test:e2e:prod` (a production build, then every spec under `e2e/prod/`, `terms-day.spec.ts` among them) | NOT RUN |
+| 10 | `npm run test:e2e:prod` (a production build, then every spec under `e2e/prod/`, `terms-day.spec.ts` among them) | `EXIT 0`; 127 passed, 17 skipped |
 
-It waits for the founder to say that the production connection file he wrote by hand is not in the project folder: a
-production build here would read it and point at real shapers' boards.
+Run on 2026-12-30 in the afternoon, at `16f3c4fe`, after the founder said the connection file he wrote by hand was gone ("env.copy gone"). The build named
+one settings file, this Mac's own practice one. `terms-day.spec.ts` passed on its first run: the Terms file travels with the pages, so `next.config.ts` needed
+no change. `launch-day.spec.ts` (Phase 31) passed on its first run too, on three devices. The skipped rows belong to one device each.
 
-GATE: open items
-- The production build and the built-site specs have not been run (row 10).
+GATE: passed

@@ -7,7 +7,7 @@ threats_open: 0
 # threats_waiting = two, T-31-60 (high) and T-31-61 (low). Their safeguard is a test of the built site
 # (e2e/prod/launch-day.spec.ts) that is written and has never been run by anyone. The code it tests is in place
 # and held by unit tests that pass; the built-site run is what proves it on a real build.
-threats_waiting: 2
+threats_waiting: 0
 asvs_level: 1
 register_authored_at_plan_time: true
 created: 2026-12-30
@@ -178,7 +178,7 @@ or named. Nothing in the project was changed but this page, which is not committ
 
 - [x] Every threat in the register has a verdict (41 closed, 2 waiting, 0 open)
 - [x] `threats_open: 0` at the blocking level (high)
-- [ ] W-1: `npm run test:e2e:prod` green with the launch-day checks in it
+- [x] W-1: `npm run test:e2e:prod` at `16f3c4fe`, 2026-12-30: `EXIT 0`, 127 passed, 17 skipped; pld1 and pld2 on three devices, pld3 and pld4 on the desktop. T-31-60 and T-31-61 are closed
 - [x] NF-1, NF-2 and NF-5 fixed by the orchestrator after the audit, 2026-12-30: a place typed with `..` in it is refused by both commands; on
   production a marking run that writes a launch moment is refused without `--promised-launch-day` (a look, `--check`, may go without it, because
   the first look is run days before launch); the two pages write the folder from `~` (the archived `shots.mjs` is left as it was). `tsc` 0, lint 0,
