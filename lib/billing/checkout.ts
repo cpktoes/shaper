@@ -93,7 +93,11 @@
  *    for good is told it has the plan, and nothing more happens.
  * 2. The yes, then the Terms' day, then the words' version against the offer's, then whether Stripe would take the
  *    first payment's date at all (`not-yet`).
- * 3. **One customer per account.** Find the account's Stripe customer or make it, and store it.
+ * 3. **One customer per account.** Find the account's Stripe customer or make it, and store it. A stored customer Stripe
+ *    does not know is replaced by a new one only where the record holds no live plan. Over a live one the press is
+ *    refused by throwing, and nothing is made or changed (29-SECURITY UF-10; Phase 32, plan 32-02): a key of the wrong
+ *    kind or of another Stripe account gets that same answer, and swapping the customer would empty a paid plan and
+ *    sell it a second time. `sync.ts` refuses the same answer the same way.
  * 4. **Never two plans.** Ask Stripe what plans the customer has. If one is live, write what Stripe says first
  *    (`syncFromStripe`) and only then answer that they have a plan. So a shaper who paid and whose news never arrived
  *    is unlocked by this very press, and nobody is ever charged twice. The one exception is the top plan bought in
@@ -473,15 +477,21 @@ export function priceForPlan(prices: readonly StripePriceLike[], plan: Pick<Offe
   return right ? price : null;
 }
 
-/** The account's one Stripe customer: the stored one if Stripe still has it, else a new one, stored. */
+/** The account's one Stripe customer: the stored one if Stripe still has it, else a new one, stored. Throws rather than replace one over a live plan. */
 async function customerFor(deps: SyncDeps, clerkUserId: string): Promise<string> {
-  const stored = (await deps.store.rowOfOwner(clerkUserId))?.stripeCustomerId ?? null;
+  const row = await deps.store.rowOfOwner(clerkUserId);
+  const stored = row?.stripeCustomerId ?? null;
   if (stored === null) {
     const made = await deps.stripe.createCustomer(clerkUserId, `customer:${clerkUserId}`);
     // Another tab may have stored one a moment ago: the one stored is the one used.
     return deps.store.rememberCustomer(clerkUserId, made);
   }
   if (await deps.stripe.customerExists(stored)) return stored;
+  if (isLiveStatus(row?.paidStatus)) {
+    // More likely a wrong key than a deleted customer, and there is a live plan to lose. See the header, step 3.
+    console.error("billing: a checkout was not started, because Stripe does not know this customer and the record holds a live plan; nothing was changed");
+    throw new Error("checkout not started: Stripe does not know this customer, and the record holds a live plan");
+  }
   // Stripe no longer has it (deleted there, or a development database copied from production). A new key, because
   // Stripe answers a key it has seen with the customer it made the first time.
   const made = await deps.stripe.createCustomer(clerkUserId, `customer:${clerkUserId}:after:${stored}`);

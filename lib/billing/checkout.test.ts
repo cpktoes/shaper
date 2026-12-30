@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { LEGAL_DOCUMENTS, termsEffectiveDay } from "@/lib/legal/documents";
 import { HALF_PRICE_DAYS, foundingDates } from "@/lib/entitlements/founding";
@@ -381,10 +381,12 @@ describe("one customer per account", () => {
     expect(fake.stripe.sessions[0].customer).toBe(theOtherTabs);
   });
 
-  it("a stored customer Stripe no longer has is replaced by a new one, under a new key, and the old plan's copy is emptied", async () => {
+  // Changed in the open by Phase 32 (plan 32-02, D-08): the record here used to hold a LIVE plan. Now only a record
+  // with no live plan has its customer replaced; over a live one the press is refused (the cases after this one).
+  it.each([[null], ["canceled"]])("a stored customer Stripe no longer has, on a record with no live plan (%s), is replaced by a new one, under a new key, and the old plan's copy is emptied", async (paidStatus) => {
     const fake = fakeBilling();
     const gone = fake.stripe.addCustomer(USER);
-    fake.store.addRow(USER, { stripeCustomerId: gone, paidTier: "high", paidStatus: "active", stripeSubscriptionId: "sub_of_the_gone_customer" });
+    fake.store.addRow(USER, { stripeCustomerId: gone, paidTier: "high", paidStatus, stripeSubscriptionId: "sub_of_the_gone_customer" });
     fake.stripe.loseCustomer(gone);
 
     expect((await startCheckoutFor(fake.deps, press())).kind).toBe("go");
@@ -393,6 +395,31 @@ describe("one customer per account", () => {
     expect(made.idempotencyKey).toBe(`customer:${USER}:after:${gone}`);
     expect(fake.store.rows.get(USER)).toMatchObject({ stripeCustomerId: made.id, paidTier: null, paidStatus: null, stripeSubscriptionId: null });
     expect(fake.stripe.sessions[0].customer).toBe(made.id);
+  });
+
+  // 29-SECURITY UF-10. "No such customer" is also what Stripe answers a key of the wrong kind or of another account.
+  it.each(LIVE_STATUSES)("a stored customer Stripe does not know, on a record that holds a live plan (%s): the press is refused, nothing is made at Stripe and the record is as it was", async (paidStatus) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const lookupKey of ["low_month", "high_year"]) {
+      const fake = fakeBilling();
+      const unseen = fake.stripe.addCustomer(USER);
+      fake.store.addRow(USER, { stripeCustomerId: unseen, paidTier: "low", paidInterval: "month", paidStatus, paidPlanCount: 1, stripeSubscriptionId: "sub_this_key_cannot_see" });
+      fake.stripe.loseCustomer(unseen);
+      const before = structuredClone(fake.store.rows.get(USER));
+
+      await expect(startCheckoutFor(fake.deps, press({ lookupKey }))).rejects.toThrow(
+        new Error("checkout not started: Stripe does not know this customer, and the record holds a live plan"),
+      );
+      expect(fake.store.rows.get(USER)).toEqual(before);
+      expect(fake.calls).toEqual(["store.rowOfOwner", "stripe.customerExists"]);
+      expect(fake.stripe.customers).toHaveLength(1);
+      expect(fake.stripe.sessions).toEqual([]);
+      expect(fake.store.consents).toEqual([]);
+      expect(fake.notes).toEqual([]);
+    }
+    const line = "billing: a checkout was not started, because Stripe does not know this customer and the record holds a live plan; nothing was changed";
+    expect(logged.mock.calls).toEqual([[line], [line]]);
+    logged.mockRestore();
   });
 
   it("a stored customer Stripe still has is not made again", async () => {
