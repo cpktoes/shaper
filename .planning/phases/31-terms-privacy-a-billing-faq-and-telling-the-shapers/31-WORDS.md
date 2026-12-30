@@ -184,7 +184,7 @@ Note: the plans, prices, board numbers and the side-by-side table are the ordina
 > Our new terms apply to you from [NEW TERMS DAY], or from the day you buy a plan if that comes first.
 
 ### S10 · The window, line 6.
-> Our new privacy page says we may email you news and offers. You can unsubscribe any time.
+> Our new privacy page says we may email you news and offers if you say yes. You can unsubscribe any time.
 
 ### S11 · The window's three links and its button, in this order.
 > Compare the Plans
