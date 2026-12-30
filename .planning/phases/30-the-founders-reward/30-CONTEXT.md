@@ -93,7 +93,7 @@ AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
   be untrue of EPIC. So the anchor is the way. Not yet seen: the plan's status and invoice before that day, which a finished test purchase shows.
 - **D-25: The payment windows no longer show the seller's name and address.** This overturns D-19. The founder, 2026-12-30: "remove my name and
   address from the consent screens". The "Sold by" line goes, with the two seller settings and the rule that a site missing them sells nothing. The
-  line "Email support@shaperassistant.com for a copy of this and our refund policy." stays (he named only the name and address). He was told that
+  line "Email support@shaperassistant.com for a copy of this and our refund policy." stays (he named only the name and address). He is told that
   California's section 17538 asks online sellers for both before payment, and that the terms give his town and ZIP.
 
 ### Defaults he was not asked about

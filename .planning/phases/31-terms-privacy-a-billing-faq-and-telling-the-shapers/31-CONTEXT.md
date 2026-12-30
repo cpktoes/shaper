@@ -20,7 +20,7 @@ still off (`SHAPER_TIERS_LIVE=interim`), about a week before launch day.
   line changed. Stripe takes the payment as merchant of record; the plan comes from us.
 - **D-03: The refund rule:** a full refund within 14 days of the first payment, once for each shaper. No refund after, except where the law gives one.
 - **D-04: The email is a thank-you that feels like a reward,** `words/notice-draft.txt`, with half off in it, an unsubscribe link and a link to the
-  pricing page's side-by-side table. It goes to everyone with an account, about 260. He types the postal address and presses send; no agent does. A test
+  pricing page's side-by-side table. It goes to everyone with an account, about 260. He presses send; no agent does. A test
   copy reaches him first.
 - **D-05: The privacy page no longer promises "no marketing email unless you opt in".** He will want a newsletter. The new page and the note on the
   site are live at least a day before the email.
@@ -31,7 +31,10 @@ still off (`SHAPER_TIERS_LIVE=interim`), about a week before launch day.
 - **D-08: A plan bought in the free month is first charged the day the free month ends; EPIC opens right away, GOOD they already have**
   (30-CONTEXT D-24). Cancelled before that day, nothing is charged. A card that fails has 14 days. The terms and the FAQ must say this and not the old rule
   (paying ended the free month at once). Look for the old rule in every draft.
-- **D-09: His home address and legal name are never in the repository, a test, a picture, a log or a chat.** He types them himself.
+- **D-09: The address on the email is "Oceanside, CA 92054 USA" and nothing more** (2026-12-30: "we'll use just Oceanside, CA 92054 USA as the address
+  on the email"). His street address and legal name are never asked for and never appear in the repository, a test, a picture, a log or a chat. US law
+  asks for a street address, PO box or registered mailbox in an email with an offer (`launch-email/rules.md`); he is told so, and the step sheet leaves
+  one place where a PO box can be added if he gets one. The payment windows show no name or address either (30-CONTEXT D-25).
 - **D-13: Early users include everyone who signs up until launch day** (2026-12-29: "yes, early users include signups until launch day").
   The view-only pricing page says so in one line.
 

@@ -18,7 +18,7 @@ BEFORE IT IS SENT
   days away or more, use launch day for both.
 - It goes to everyone who has an account, the ones marked Pro by hand
   included: they are early users like the rest (the founder, 2026-12-29).
-- [POSTAL ADDRESS] is typed into the sending service by the owner, never here.
+- The address at its foot is the town and ZIP only (the founder, 2026-12-30).
 
 WHAT IT LINKS TO
 The pricing page and /terms. The pricing page is "not found" today, so its
@@ -72,7 +72,7 @@ Questions? Just reply.
 
 Thanks again,
 Shaper Assistant
-[POSTAL ADDRESS]
+Oceanside, CA 92054 USA
 Unsubscribe from news and offers: [UNSUBSCRIBE LINK]
 
 ======================== THE EMAIL ENDS HERE ========================
