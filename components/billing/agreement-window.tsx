@@ -63,11 +63,18 @@
  * day there are no words to agree to: a first plan's window then shows its title and the try-again line in place of
  * the box and the button, and nothing in it can be pressed but Cancel.
  *
+ * The middle of that line, the words Terms of Service, is a link to the Terms page (plan 30-06). It opens in a new tab
+ * that can't reach back into this one, so the window stays open behind it with its box as it was and the page where it
+ * was: a shaper can read the Terms and come back to press the button. Under a finger its tap area is 44 dots tall, taken
+ * from the air above and below the words, so the line is no taller and the box's own row is never covered. The line is
+ * drawn above the box, where the stored words have it. In the page's own order it comes after the box, so a keyboard's
+ * first stop is still the box to tick, as it was before the link was there, and the link is the next.
+ *
  * Every word comes from `lib/billing/billing-copy.ts` and, for an early user, `lib/billing/early-copy.ts`.
  */
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { moveUpOffer, startCheckout, startMoveUp, type MoveUpOfferResult, type StartCheckoutResult, type StartMoveUpResult } from "@/app/actions/billing";
 import { YourPlanPage } from "@/components/account/your-plan-page";
 import { YourPlanDialog } from "@/components/billing/your-plan-dialog";
@@ -76,6 +83,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   BILLING_COPY,
+  TERMS_LINE_ROUTE,
   agreementClosedWords,
   agreementWords,
   agreementWordsVersion,
@@ -100,6 +108,17 @@ import { cn } from "@/lib/utils";
 
 /** The app's primary button, as the lock window's See Plans. */
 const PRIMARY_CLASS = "border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85";
+
+/**
+ * The Terms link inside the line that names them: the app's link colour, underlined so it reads as a link without its
+ * colour, and never broken across two lines. A coarse pointer: the tap area is 44 dots tall, centred on the words,
+ * without moving a line, the way the footer's links do it (`components/site-footer.tsx`). A fixed height and not so
+ * many dots added above and below: an Android phone draws these words two dots shorter than an iPhone does, and the
+ * added dots came to 42 there. The box's row starts 16 dots under the line, so the two never overlap.
+ */
+const TERMS_LINK =
+  "rounded-xs font-bold whitespace-nowrap text-surf-accent-ink underline underline-offset-3 focus-ring-accent " +
+  "coarse:relative coarse:after:absolute coarse:after:inset-x-0 coarse:after:top-1/2 coarse:after:h-11 coarse:after:-translate-y-1/2 coarse:after:content-['']";
 
 /** The mark the move-up window carries where a first purchase's carries its plan's lookup key. */
 const MOVE_UP_MARK = "move-up";
@@ -440,6 +459,8 @@ function AgreementContent({
 
   // What takes the focus as the window opens, so it stays at its first line (see the header).
   const windowRef = useRef<HTMLDivElement>(null);
+  // The Terms line's own name on the page, so the box can say it is what the yes is given under.
+  const termsId = useId();
 
   const words = fresh?.words ?? first;
 
@@ -494,33 +515,42 @@ function AgreementContent({
         <DialogTitle data-agreement-title className="leading-snug text-surf-ink">
           {words.title}
         </DialogTitle>
-        {/* What is agreed to: the sentences, then the line that names the Terms of Service by their date. */}
-        <DialogDescription render={<div />} className="flex flex-col gap-1.5 text-surf-ink">
-          <div data-agreement-lines className="contents">
-            {words.lines.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-          </div>
-          <p data-agreement-terms>
-            {words.terms.before}
-            {words.terms.link}
-            {words.terms.after}
-          </p>
+        <DialogDescription render={<div />} data-agreement-lines className="flex flex-col gap-1.5 text-surf-ink">
+          {words.lines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
         </DialogDescription>
       </DialogHeader>
-      {/* One box, in a row 44 dots tall so a finger can't miss it. */}
-      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold text-surf-ink">
-        <input
-          type="checkbox"
-          data-lock-exempt
-          data-agreement-tick
-          checked={ticked}
-          disabled={waiting}
-          onChange={(event) => setTicked(event.target.checked)}
-          className="size-5 shrink-0 accent-surf-accent"
-        />
-        <span>{words.tick}</span>
-      </label>
+      {/*
+        The line that names the Terms of Service by their date, and under it the box. They are written here the other
+        way round and drawn bottom to top: on the screen the line stands above the box, as the stored words have it,
+        and in the page's own order the box comes first, so it is still a keyboard's first stop and the link the next.
+        Anything added between the two on the screen is written between them here.
+      */}
+      <div className="flex flex-col-reverse gap-4">
+        {/* One box, in a row 44 dots tall so a finger can't miss it. */}
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold text-surf-ink">
+          <input
+            type="checkbox"
+            data-lock-exempt
+            data-agreement-tick
+            aria-describedby={termsId}
+            checked={ticked}
+            disabled={waiting}
+            onChange={(event) => setTicked(event.target.checked)}
+            className="size-5 shrink-0 accent-surf-accent"
+          />
+          <span>{words.tick}</span>
+        </label>
+        {/* Six dots under the last sentence, as one sentence stands under another: the rest of the gap is taken back. */}
+        <p id={termsId} data-agreement-terms className="-mt-2.5">
+          {words.terms.before}
+          <a href={TERMS_LINE_ROUTE} target="_blank" rel="noopener noreferrer" data-agreement-terms-link className={TERMS_LINK}>
+            {words.terms.link}
+          </a>
+          {words.terms.after}
+        </p>
+      </div>
       {/* Always in the window, so a screen reader hears the words arrive. */}
       <p role="status" data-agreement-said className="min-h-4 text-[13px] leading-4 text-surf-ink empty:hidden">
         {said}

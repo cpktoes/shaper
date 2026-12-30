@@ -9,6 +9,7 @@ import { planDayText } from "../lib/billing/plan-view";
 import { HOME_PATH } from "../lib/billing/return-path";
 import { foundingDates, lastWholeDayText } from "../lib/entitlements/founding";
 import { TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId } from "../lib/entitlements/tier-table";
+import { TERMS_ROUTE } from "../lib/legal/documents";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { priceText } from "../lib/pricing/price-text";
@@ -186,6 +187,12 @@ async function expectWords(page: Page, words: AgreementWords): Promise<void> {
   await expect(agreement(page).locator("[data-agreement-title]")).toHaveText(words.title);
   await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
   await expect(agreement(page).locator("[data-agreement-terms]")).toHaveText(termsLineText(words.terms));
+  // The Terms' own name in that line is a link that opens them in a new tab, which can't reach back into this one.
+  const termsLink = agreement(page).locator("[data-agreement-terms-link]");
+  await expect(termsLink).toHaveText(words.terms.link);
+  await expect(termsLink).toHaveAttribute("href", TERMS_ROUTE);
+  await expect(termsLink).toHaveAttribute("target", "_blank");
+  await expect(termsLink).toHaveAttribute("rel", "noopener noreferrer");
   await expect(agreement(page).locator("label")).toHaveText(words.tick);
   await expect(go(page)).toHaveText(words.go);
   await expect(cancel(page)).toHaveText(words.cancel);

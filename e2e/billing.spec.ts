@@ -8,6 +8,7 @@ import { PLAN_CHANNEL, PLAN_CHECK_EVERY_MS, PLAN_RETURN_PATH_KEY } from "../lib/
 import { HOME_PATH, PLAN_MARK, PLAN_MARK_WELCOME } from "../lib/billing/return-path";
 import { lockTierOf } from "../lib/entitlements/lock";
 import { LIMITS, TIER_NAMES, type PaidTierId, type TierId } from "../lib/entitlements/tier-table";
+import { TERMS_ROUTE } from "../lib/legal/documents";
 import { NOT_FOUND_COPY } from "../lib/error-pages/copy";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { RACK_STAND_IN_ROUTE } from "../lib/models/rack-stand-in";
@@ -261,6 +262,12 @@ test.describe("buying a plan (plan 29-11)", () => {
     await expect(page.getByRole("dialog", { name: words.title })).toBeVisible();
     await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
     await expect(agreement(page).locator("[data-agreement-terms]")).toHaveText(termsLineText(words.terms));
+    // The Terms' own name in that line is a link that opens them in a new tab, which can't reach back into this one.
+    const termsLink = agreement(page).locator("[data-agreement-terms-link]");
+    await expect(termsLink).toHaveText(words.terms.link);
+    await expect(termsLink).toHaveAttribute("href", TERMS_ROUTE);
+    await expect(termsLink).toHaveAttribute("target", "_blank");
+    await expect(termsLink).toHaveAttribute("rel", "noopener noreferrer");
     await expect(agreement(page).locator("label")).toHaveText(words.tick);
     await expect(go(page)).toHaveText(words.go);
     await expect(page.locator("[data-agreement-cancel]")).toHaveText(words.cancel);
