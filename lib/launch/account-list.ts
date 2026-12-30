@@ -7,7 +7,7 @@
  * - What is said aloud is four counts. No function here puts an address in a sentence.
  * - The file is one column. An address that could break it is left out and counted.
  * - The accounts are read whole or not at all: somebody who deletes their account while the pages are read could push
- *   another off the list unseen.
+ *   another off the list unseen. So they are read twice, and there is a list only when both readings hold the same ones.
  *
  * Pure: the client is handed in, so nothing here reaches Clerk, a file or a setting by itself.
  */
@@ -37,17 +37,30 @@ export class AccountListRefusal extends Error {
   override name = "AccountListRefusal";
 }
 
-/** Every account, asked for a page at a time, oldest first, until a page comes back short. */
+/** Every account, read twice from the first page to the last. Both readings must hold the same accounts. */
 export async function listEveryAccount(client: AccountsClient): Promise<ListedAccount[]> {
+  const first = await readOnce(client);
+  const second = await readOnce(client);
+  if (first.size !== second.size || [...second.keys()].some((id) => !first.has(id))) throw notWhole();
+  return [...second.values()];
+}
+
+const notWhole = () => new AccountListRefusal("The accounts changed while they were being read, so the list is not whole. Run it again.");
+
+/** One reading, a page at a time, oldest first, until a page comes back short. Every page must give the same total. */
+async function readOnce(client: AccountsClient): Promise<Map<string, ListedAccount>> {
   const accounts = new Map<string, ListedAccount>();
+  let total: number | undefined;
   for (let page = 0; page < MOST_PAGES; page += 1) {
     const { data, totalCount } = await client.users.getUserList({ limit: ACCOUNTS_A_PAGE, offset: page * ACCOUNTS_A_PAGE, orderBy: "+created_at" });
+    if (page === 0) total = totalCount;
+    if (total === undefined || totalCount !== total) throw notWhole();
     for (const { id, primaryEmailAddressId, emailAddresses } of data) {
       accounts.set(id, { id, primaryEmailAddressId, emailAddresses: emailAddresses.map((one) => ({ id: one.id, emailAddress: one.emailAddress })) });
     }
     if (data.length >= ACCOUNTS_A_PAGE) continue;
-    if (accounts.size !== totalCount) throw new AccountListRefusal("The accounts changed while they were being read, so the list is not whole. Run it again.");
-    return [...accounts.values()];
+    if (accounts.size !== total) throw notWhole();
+    return accounts;
   }
   throw new AccountListRefusal("Clerk kept handing back full pages, so the accounts could not be read whole.");
 }

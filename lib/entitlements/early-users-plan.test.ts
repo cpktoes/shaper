@@ -28,7 +28,9 @@ import {
   writtenLines,
 } from "./early-users-plan";
 import { FIRST_PAYMENT_LEAD_MS, firstPaymentLaterAt } from "@/lib/billing/first-payment";
-import { foundingDates, foundingWindow } from "./founding";
+import { addDays } from "@/lib/launch/calendar-day";
+import { launchDatesOf } from "@/lib/launch/launch-day";
+import { foundingDates, foundingWindow, lastWholeDayText } from "./founding";
 import { listingRefusal, pairingRefusal } from "./move-plan";
 import { type AccountRecord, earlyStanding, entitlementsFor, heldForGood } from "./reader";
 import { FEATURE_IDS, TIER_NAMES } from "./tier-table";
@@ -191,9 +193,10 @@ describe("readEarlyOptions: what the script was asked to do", () => {
       const read = readEarlyOptions([unknown]);
       expect(read.status).toBe("refused");
       if (read.status === "refused") {
-        // Plan 30-12 added --free-month-ends-in, so the list of what the script knows names it.
+        // Plan 30-12 added --free-month-ends-in, and Phase 31's review --promised-launch-day, so the list of what the
+        // script knows names them.
         expect(read.reason).toContain(
-          "This script knows only --check, --production, --verbose, --launch-at, --move-launch-to, --launch-slipped, --free-month-ends-in.",
+          "This script knows only --check, --production, --verbose, --launch-at, --move-launch-to, --launch-slipped, --free-month-ends-in, --promised-launch-day.",
         );
         expect(read.reason).toContain("Nothing was read or changed.");
       }
@@ -1309,6 +1312,134 @@ describe("--free-month-ends-in: a free month's end brought near, for a sitting o
 
     it("the help text says what happens on a day no launch has that end", () => {
       expect(header).toContain("it stops, writes nothing, and says the first time of day (UTC) at which it will work");
+    });
+  });
+});
+
+describe("--promised-launch-day: the days a run would write are the days the site and the email named (Phase 31's review, WR-02)", () => {
+  const DAY = "2027-01-12";
+  /** An instant on launch day by California's winter clock. */
+  const clock = (time: string, day = DAY) => new Date(`${day}T${time}:00-08:00`);
+  const nothing = { launchAt: null, moveLaunchTo: null };
+  const ask = (launchAt: Date, promisedLaunchDay: string | undefined, over: Partial<Parameters<typeof launchVerdict>[0]> = {}) =>
+    launchVerdict({ typed: { launchAt, moveLaunchTo: null }, held: [], now: launchAt, production: true, slipped: false, promisedLaunchDay, ...over });
+  const reasonOf = (verdict: ReturnType<typeof launchVerdict>) => (verdict.status === "refused" ? verdict.reason : null);
+
+  describe("the option", () => {
+    it("takes a day written YYYY-MM-DD, beside any other option", () => {
+      expect(readEarlyOptions(["--production", "--check", "--launch-at", "now", "--promised-launch-day", DAY])).toEqual({
+        status: "ok",
+        check: true,
+        production: true,
+        verbose: false,
+        launchAt: "now",
+        moveLaunchTo: null,
+        launchSlipped: false,
+        promisedLaunchDay: DAY,
+      });
+      expect(readEarlyOptions(["--promised-launch-day", DAY, "--move-launch-to", "now"])).toMatchObject({ status: "ok", promisedLaunchDay: DAY });
+      expect(readEarlyOptions(["--check", "--promised-launch-day", DAY])).toMatchObject({ status: "ok", promisedLaunchDay: DAY });
+    });
+
+    it("left out, no day is promised", () => {
+      const read = readEarlyOptions(["--launch-at", "now"]);
+      expect(read.status === "ok" && read.promisedLaunchDay).toBeUndefined();
+    });
+
+    it.each(["", "now", "2027-1-12", "2027-02-30", "2027-01-12T09:00:00-08:00", "Jan 12, 2027", " 2027-01-12", "--check"])("refuses %j after it, and says nothing back", (typed) => {
+      expect(readEarlyOptions(["--promised-launch-day", typed])).toEqual({
+        status: "refused",
+        reason: "--promised-launch-day needs a day after it, written like 2027-01-12: the launch day the site and the email named. Nothing was read or changed.",
+      });
+    });
+
+    it("refuses it with nothing after it, and typed twice", () => {
+      expect(readEarlyOptions(["--launch-at", "now", "--promised-launch-day"]).status).toBe("refused");
+      expect(readEarlyOptions(["--promised-launch-day", DAY, "--promised-launch-day", DAY]).status).toBe("refused");
+    });
+  });
+
+  it.each(["04:00", "09:00", "12:00", "15:59"])("at %s in California on the promised day the run goes ahead, as it would without the option", (time) => {
+    const verdict = ask(clock(time), DAY);
+    expect(verdict).toMatchObject({ status: "ok", kind: "first", launchAt: clock(time) });
+    expect(verdict).toEqual(ask(clock(time), undefined));
+  });
+
+  it("just after midnight in California it stops, because a shaper in Hawaii would get a day less, and says which day and where", () => {
+    expect(reasonOf(ask(clock("00:30"), DAY))).toBe(
+      "Refusing to go on: from this launch moment the free month's last whole day in Hawaii would be Feb 10, 2027, and the launch day promised, 2027-01-12, gives Feb 11, 2027. Nothing was changed.",
+    );
+  });
+
+  it("the evening before, and any other day, it stops", () => {
+    for (const day of ["2027-01-11", "2027-01-13", "2027-02-12", "2026-01-12"]) expect(reasonOf(ask(clock("12:00"), day)), day).toContain("Refusing to go on: from this launch moment");
+    expect(reasonOf(ask(clock("20:00", "2027-01-11"), DAY))).toContain("Refusing to go on: from this launch moment");
+  });
+
+  it("late on a day after the 28th, the free month would end a day early in California too, and it stops", () => {
+    const verdict = ask(clock("17:00", "2027-01-29"), "2027-01-29");
+    expect(reasonOf(verdict)).toContain("last whole day in California would be Feb 26, 2027");
+    expect(reasonOf(verdict)).toContain("gives Feb 27, 2027");
+  });
+
+  it("on the 28th to the 31st the free month can end on the same day from another launch day, and the half-price day tells them apart", () => {
+    expect(reasonOf(ask(clock("12:00", "2027-01-29"), "2027-01-28"))).toContain("the last whole day for half price in California would be Mar 29, 2027");
+  });
+
+  it("a move and a read-back are held to it as a first run is", () => {
+    const held = [clock("12:00")];
+    const moved = (time: string) => ask(clock(time), DAY, { typed: { launchAt: null, moveLaunchTo: clock(time) }, held });
+    expect(moved("12:10")).toMatchObject({ status: "ok", kind: "move" });
+    expect(reasonOf(moved("23:50"))).toBeNull();
+    expect(reasonOf(ask(clock("00:10", "2027-01-13"), DAY, { typed: { launchAt: null, moveLaunchTo: clock("00:10", "2027-01-13") }, held }))).toContain("Refusing to go on: from this launch moment");
+    expect(ask(clock("12:00"), DAY, { typed: nothing, held })).toMatchObject({ status: "ok", kind: "held" });
+    expect(reasonOf(ask(clock("12:00"), "2027-01-19", { typed: nothing, held }))).toContain("Refusing to go on: from this launch moment");
+  });
+
+  it("a run that would be refused anyway keeps its own reason", () => {
+    expect(reasonOf(ask(clock("12:00"), "2027-01-19", { typed: nothing }))).toContain("the first run must say when launch is");
+  });
+
+  it("without it nothing is asked, at any hour: the founder's sittings on the development copy use the script as it was", () => {
+    for (const time of ["00:00", "03:00", "17:00", "23:59"]) {
+      for (const production of [false, true]) {
+        expect(ask(clock(time), undefined, { production })).toEqual({ status: "ok", kind: "first", launchAt: clock(time), movedFrom: null, slip: false });
+      }
+    }
+  });
+
+  it("it goes ahead on exactly the hours at which the record's days are the ones the site and the email named, in California and in Hawaii", () => {
+    // The site's and the email's own rule is the judge. The script's rules may not import it, so it is asked here.
+    const zones = ["America/Los_Angeles", "Pacific/Honolulu"];
+    let taken = 0;
+    for (let day = "2027-01-01"; day < "2028-03-02"; day = addDays(day, 11)) {
+      const said = launchDatesOf(day)!;
+      for (let hour = -6; hour < 40; hour += 3) {
+        const launchAt = at(new Date(`${day}T00:00:00Z`), hour * HOUR);
+        const dates = foundingDates(launchAt)!;
+        const kept = zones.every((zone) => lastWholeDayText(dates.freeUntil, zone) === said.lastFreeDay && lastWholeDayText(dates.halfPriceUntil, zone) === said.halfPriceDay);
+        expect(ask(launchAt, day).status, `${day}, hour ${hour}`).toBe(kept ? "ok" : "refused");
+        if (kept) taken += 1;
+      }
+    }
+    expect(taken).toBeGreaterThan(100);
+  });
+
+  describe("the script", () => {
+    const script = readFileSync(fileURLToPath(new URL("../../scripts/mark-early-users.ts", import.meta.url)), "utf8");
+
+    it("hands the promised day to the verdict, which is judged before the check and before any write", () => {
+      const code = stripComments(script);
+      expect(code).toMatch(/const verdict = launchVerdict\(\{\s*promisedLaunchDay: options\.promisedLaunchDay,/);
+      expect(code.match(/promisedLaunchDay/g)).toHaveLength(2);
+      expect(code.indexOf("options.promisedLaunchDay")).toBeLessThan(code.search(/if\s*\(options\.check\)\s*\{/));
+      expect(code.indexOf("options.promisedLaunchDay")).toBeLessThan(code.search(/\.\s*batch\s*\(/));
+    });
+
+    it("its help text puts the option on the production lines", () => {
+      const lines = script.split("\n").filter((line) => line.includes("EARLY_ENV_FILE=<file> npx"));
+      expect(lines).toHaveLength(3);
+      for (const line of lines) expect(line).toContain("--promised-launch-day <YYYY-MM-DD>");
     });
   });
 });

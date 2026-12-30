@@ -77,17 +77,17 @@ describe("the file", () => {
 });
 
 describe("reading every account", () => {
-  it("reads three pages, the last one short, and asks for no fourth", async () => {
+  it("reads three pages, the last one short, asks for no fourth, and then reads them all once more", async () => {
     const accounts = people(ACCOUNTS_A_PAGE * 2 + 7);
     const client = clientWith(accounts);
     expect(await listEveryAccount(client)).toEqual(accounts);
-    expect(client.users.getUserList.mock.calls.map(([page]) => page.offset)).toEqual([0, ACCOUNTS_A_PAGE, ACCOUNTS_A_PAGE * 2]);
+    expect(client.users.getUserList.mock.calls.map(([page]) => page.offset)).toEqual([0, ACCOUNTS_A_PAGE, ACCOUNTS_A_PAGE * 2, 0, ACCOUNTS_A_PAGE, ACCOUNTS_A_PAGE * 2]);
   });
 
   it("asks for a fourth page when the third was full", async () => {
     const client = clientWith(people(ACCOUNTS_A_PAGE * 3));
     expect(await listEveryAccount(client)).toHaveLength(ACCOUNTS_A_PAGE * 3);
-    expect(client.users.getUserList).toHaveBeenCalledTimes(4);
+    expect(client.users.getUserList).toHaveBeenCalledTimes(4 * 2);
   });
 
   it("keeps nothing of a person but the address", async () => {
@@ -99,6 +99,42 @@ describe("reading every account", () => {
     await expect(listEveryAccount(clientWith(people(5), 6))).rejects.toThrow(AccountListRefusal);
     const silent: AccountsClient = { users: { getUserList: async () => ({ data: people(2) }) } };
     await expect(listEveryAccount(silent)).rejects.toThrow(AccountListRefusal);
+  });
+
+  describe("when accounts come and go while the pages are read", () => {
+    /** 600 accounts, two pages. `change` runs on the made-up account store straight after the call of that number. */
+    function changing(afterCall: number, change: (store: ListedAccount[]) => void) {
+      const store = people(600);
+      let calls = 0;
+      const client: AccountsClient = {
+        users: {
+          getUserList: async ({ limit, offset }) => {
+            const answer = { data: store.slice(offset, offset + limit), totalCount: store.length };
+            calls += 1;
+            if (calls === afterCall) change(store);
+            return answer;
+          },
+        },
+      };
+      return client;
+    }
+    const leaves = (store: ListedAccount[]) => void store.splice(3, 1);
+    const joins = (store: ListedAccount[]) => void store.push(account("new", "new@example.com"));
+
+    it.each([
+      ["one leaves after the first page, which pushes another off the second", 1, leaves],
+      ["one leaves and one joins after the first page, so the total never moves", 1, (store: ListedAccount[]) => (leaves(store), joins(store))],
+      ["one joins after the first page", 1, joins],
+      ["one leaves between the two readings", 2, leaves],
+      ["one leaves and one joins between the two readings", 2, (store: ListedAccount[]) => (leaves(store), joins(store))],
+      ["one leaves while the second reading is under way", 3, leaves],
+    ])("refuses: %s", async (_name, afterCall, change) => {
+      await expect(listEveryAccount(changing(afterCall, change))).rejects.toThrow("The accounts changed while they were being read");
+    });
+
+    it("nobody leaves or joins: all 600 are on the list", async () => {
+      expect(await listEveryAccount(changing(1, () => {}))).toHaveLength(600);
+    });
   });
 
   it("stops when every page comes back full for ever", async () => {

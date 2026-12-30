@@ -28,6 +28,7 @@ export const SLOTS = Object.freeze({
   lastFreeDay: "[LAST FREE DAY]",
   halfPriceDay: "[HALF PRICE DAY]",
   noticeDay: "[NOTICE DAY]",
+  newPrivacyDay: "[NEW PRIVACY DAY]",
   newTermsDay: "[NEW TERMS DAY]",
   unsubscribeLink: "[UNSUBSCRIBE LINK]",
 } as const);

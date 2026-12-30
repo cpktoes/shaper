@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LEGAL_DOCUMENTS, type LegalSlug } from "../documents";
-import { LegalDaysRefusal, fillLegalDays, newTermsDayOf, noticeDayOf, slotLeftIn } from "../fill-days";
+import { LegalDaysRefusal, effectiveDayOf, fillLegalDays, newPrivacyDayFor, newTermsDayOf, slotLeftIn } from "../fill-days";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
@@ -71,13 +71,13 @@ export function filledPagesFault(pages: LegalPages, drafts: LegalPages): string 
     const slot = slotLeftIn(pages[slug]);
     if (slot !== null) return `${LEGAL_DOCUMENTS[slug].file} still holds the slot ${slot}: fill in both pages with scripts/fill-legal-days.ts.`;
   }
-  const noticeDay = noticeDayOf(pages.terms);
+  const noticeDay = effectiveDayOf(pages.terms);
   const newTermsDay = newTermsDayOf(pages.terms);
   if (noticeDay === null || newTermsDay === null) {
     return `${LEGAL_DOCUMENTS.terms.file} does not give its two days on its dated line: fill in both pages with scripts/fill-legal-days.ts.`;
   }
-  if (noticeDayOf(pages.privacy) !== noticeDay) {
-    return `${LEGAL_DOCUMENTS.privacy.file} is not dated the same day as ${LEGAL_DOCUMENTS.terms.file}: fill in both pages with scripts/fill-legal-days.ts.`;
+  if (effectiveDayOf(pages.privacy) !== newPrivacyDayFor(noticeDay)) {
+    return `${LEGAL_DOCUMENTS.privacy.file} is not dated the day after ${LEGAL_DOCUMENTS.terms.file}: fill in both pages with scripts/fill-legal-days.ts.`;
   }
   for (const slug of ["terms", "privacy"] as const) {
     let filled: string;

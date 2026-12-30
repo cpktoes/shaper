@@ -8,7 +8,7 @@
  * It keeps the failed-card strip's pattern (`components/design/card-failed-strip.tsx`): in the page's own flow above the
  * rack or the drawing and never over it, 36 dots tall on one line, two lines and never three on a phone (width alone),
  * controls a finger's 44 dots (pointer alone), and never printed. Unlike that one, its cross puts it away for good on
- * this device, until launch day moves (`lib/launch/strip-dismissal.ts`).
+ * this device, until launch day moves or passes with plans still off (`lib/launch/strip-dismissal.ts`).
  *
  * **What it says is the server's answer.** `notice` is worked out from the launch day's one setting
  * (`lib/launch-day-server.ts`): nothing with no launch day and nothing once plans are on, so the strip goes by itself on
@@ -30,7 +30,7 @@ import { useEntitlements } from "@/components/entitlements-provider";
 import { WhatChangesWindow } from "@/components/launch/what-changes-window";
 import { LAUNCH_COPY } from "@/lib/launch/launch-copy";
 import type { LaunchNotice } from "@/lib/launch/launch-day";
-import { closeLaunchNote, launchNoteClosed } from "@/lib/launch/strip-dismissal";
+import { closeLaunchNote, launchNoteClosed, launchNoteMark } from "@/lib/launch/strip-dismissal";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
 
 const COPY = LAUNCH_COPY.strip;
@@ -72,6 +72,7 @@ type Shown = Exclude<LaunchNotice, { kind: "none" }>;
 /** A sentence with its launch day, if it names one, kept on one line where a phone gives the sentence a second. */
 function sentenceOf(notice: Shown, sentence: string | null): ReactNode {
   if (sentence === null || notice.kind !== "dated") return sentence;
+  if (!sentence.includes(notice.dates.launchDay)) return sentence;
   const [before, after] = sentence.split(notice.dates.launchDay);
   return (
     <>
@@ -85,14 +86,14 @@ function sentenceOf(notice: Shown, sentence: string | null): ReactNode {
 }
 
 function ShaperStrip({ notice, newTermsDay }: { notice: Shown; newTermsDay: string | null }) {
-  const onThisDevice = useSyncExternalStore(subscribeToNothing, () => launchNoteClosed(notice.day), closedOnTheServer);
+  const onThisDevice = useSyncExternalStore(subscribeToNothing, () => launchNoteClosed(notice), closedOnTheServer);
   // Remembered here as well, so the cross works for as long as the page is open where a browser blocks storage.
   const [closedFor, setClosedFor] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const openedAt = useRef(0);
   const opener = useRef<HTMLButtonElement | null>(null);
 
-  if (onThisDevice || closedFor === notice.day) return null;
+  if (onThisDevice || closedFor === launchNoteMark(notice)) return null;
 
   const show = () => {
     openedAt.current = performance.now();
@@ -104,8 +105,8 @@ function ShaperStrip({ notice, newTermsDay }: { notice: Shown; newTermsDay: stri
     setOpen(next);
   };
   const putAway = () => {
-    closeLaunchNote(notice.day);
-    setClosedFor(notice.day);
+    closeLaunchNote(notice);
+    setClosedFor(launchNoteMark(notice));
   };
 
   return (

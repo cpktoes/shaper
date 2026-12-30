@@ -9,7 +9,8 @@
  *
  * - **Missing or mistyped** (`2027-1-12`, `2027-02-30`, a space or a time after it): no notice. The pricing page and the
  *   FAQ stay "not found" while plans are off, and there is no strip. Nothing is trimmed and nothing is guessed, so a
- *   typing slip shows nothing rather than a wrong day.
+ *   typing slip shows nothing rather than a wrong day. A mistyped one leaves one fixed line in the server's log, without
+ *   what was typed.
  * - **A day that is today or still to come in California, plans off or at interim:** the dated notice. The words carry
  *   the launch day, the last free day and the half-price day.
  * - **A day that has passed in California, plans still off or at interim:** the "soon" notice. The same pages are open
@@ -37,7 +38,7 @@ import { cookies } from "next/headers";
 import { cache } from "react";
 import { resolveEntitlements } from "./entitlements-server";
 import { tierViewEnabled } from "./entitlements/reader";
-import { shortDayText } from "./launch/calendar-day";
+import { parseCalendarDay, shortDayText } from "./launch/calendar-day";
 import { LAUNCH_DAY_COOKIE, NO_LAUNCH_NOTICE, launchDayChoice, launchNoticeAt, type LaunchNotice } from "./launch/launch-day";
 import { newTermsDayOf } from "./legal/fill-days";
 import { readLegalDocument } from "./legal/read-document";
@@ -48,10 +49,14 @@ async function standInDay(): Promise<string | null> {
   return launchDayChoice((await cookies()).get(LAUNCH_DAY_COOKIE)?.value);
 }
 
+/** Said in the server's log when the setting is there but is not a day. One fixed sentence: nothing of what was typed. */
+const NOT_A_DAY = "launch: the launch day's setting is there but is not a day written YYYY-MM-DD, so the site shows no launch day";
+
 /** This request's answer, worked out. `resolveLaunchNotice` is the same thing remembered for the request. */
 export async function resolveLaunchNoticeNow(): Promise<LaunchNotice> {
   if ((await resolveEntitlements()).entitlements.live) return NO_LAUNCH_NOTICE;
   const day = (await standInDay()) ?? process.env.SHAPER_LAUNCH_DAY;
+  if (day && parseCalendarDay(day) === null) console.error(NOT_A_DAY);
   return launchNoticeAt(day, false, new Date());
 }
 

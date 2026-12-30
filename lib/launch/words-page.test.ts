@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { FIRST_PAYMENT_LEAD_MS, firstPaymentLaterAt } from "@/lib/billing/first-payment";
 import { LIMITS, TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import { FORBIDDEN_PHRASES, SLOTS, WORDS_PAGE_NAME, forbiddenPhrasesIn, phase31Words, planNameRuleBreaks, wordsOf } from "./__fixtures__/words-page";
@@ -107,10 +108,10 @@ describe("the founder's words page", () => {
     expect(wordsOf(key)).toContain(EARLY_USER_RULE);
   });
 
-  it("holds no square-bracket slot but the six known ones, and uses every one of them", () => {
+  it("holds no square-bracket slot but the seven known ones, and uses every one of them", () => {
     const known: readonly string[] = Object.values(SLOTS);
     const slotsIn = (words: string) => words.match(/\[[^\]]*\]/g) ?? [];
-    expect(known).toHaveLength(6);
+    expect(known).toHaveLength(7);
     expect(found((words) => slotsIn(words).filter((slot) => !known.includes(slot)))).toEqual([]);
     expect(new Set(entries().flatMap(([, words]) => slotsIn(words)))).toEqual(new Set(known));
   });
@@ -131,9 +132,21 @@ describe("the founder's words page", () => {
   });
 
   it.each(["T3", "F8"])("says that nothing is charged in the free month and the high plan opens at once: %s (D-08)", (key) => {
-    expect(wordsOf(key)).toMatch(/nothing is charged before (?:your free month|it) ends\./);
+    expect(wordsOf(key)).toMatch(/nothing is charged before (?:your free month|it) ends, unless you buy in its last two hours\./);
     expect(wordsOf(key)).toMatch(/opens (?:the day you buy it|right away)\./);
-    expect(wordsOf(key)).toMatch(/cancel before (?:your free month ends|then),? (?:and )?you're never charged\./i);
+    expect(wordsOf(key)).toMatch(/cancel before your first payment,? (?:and )?you're never charged\./i);
+  });
+
+  it("the two hours are the checkout's own: a plan bought with less than that left is charged at once, and the pages never promise otherwise", () => {
+    const HOUR = 60 * 60 * 1000;
+    expect(FIRST_PAYMENT_LEAD_MS).toBe(2 * HOUR);
+    const ends = new Date("2027-02-12T20:00:00Z");
+    expect(firstPaymentLaterAt(ends, ends.getTime() - 2 * HOUR)).toEqual(ends);
+    expect(firstPaymentLaterAt(ends, ends.getTime() - 2 * HOUR + 1)).toBeNull();
+    for (const key of ["T3", "F6", "F8"]) expect(wordsOf(key), key).toContain("in its last two hours.");
+    expect(wordsOf("T3")).toContain("Then you pay when you buy.");
+    // Wherever a page says nothing is charged, or nothing is to pay, until the free month ends, the exception follows.
+    expect(found((words) => words.match(/(?:nothing is charged before|nothing to pay until) (?:your free month|it) ends(?!, unless you (?:buy|move up) in its last two hours)/g) ?? [])).toEqual([]);
   });
 
   it("names the plans as the tier table does", () => {

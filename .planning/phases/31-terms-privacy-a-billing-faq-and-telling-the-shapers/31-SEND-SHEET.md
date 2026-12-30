@@ -14,7 +14,7 @@ Every line to paste is typed in the project folder. It has to be the copy that h
 
 Three things must be true. Look at each on the live site.
 
-- [ ] **The new pages have been live since yesterday or longer.** Open the terms and the privacy page. The date at the top of each is yesterday's or older.
+- [ ] **The new pages have been live since yesterday or longer.** Open the terms and the privacy page. The date at the top of the terms is yesterday's or older. The one at the top of the privacy page is today's or older.
 - [ ] **The site shows the launch day.** Open the pricing page. It says "Plans start on" and a day. The strip with the same day shows on the home page. Write the day down.
 - [ ] **The new terms start at least 14 days from today.** At the top of the terms, find "these Terms apply to you from" and a day. Count from today.
 
@@ -34,7 +34,7 @@ An agent may do this step for you. It reads no key.
 
   You should see the subject, the preview line, who it's from, and four days. Check the four days against the site. The last line reminds you which day the pricing page must show.
 
-  If it says `Refused`, the line under it says why. Nothing was written.
+  If it says `Refused`, the line under it says why. Nothing was written. If the folder still holds an email from an earlier run, it says that too: don't send that one.
 
 It leaves two files in `Downloads/launch-email`:
 

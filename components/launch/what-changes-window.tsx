@@ -9,7 +9,8 @@
  * ordinary ground, never taller than the screen, scrolling inside itself when it must, and never on paper. (The ground
  * behind it is every other window's, untouched: `components/locks/locks-source.test.ts` names the few that may ask for
  * anything of their own there.) It starts at its top: the focus goes to the title, because the first thing that can be pressed is a link under the last line, and on
- * a short screen the window would open scrolled down to it.
+ * a short screen the window would open scrolled down to it. On a narrow screen (width alone) its parts stand closer
+ * together, so on an upright iPhone with Safari's bars showing it is whole without scrolling, Close included.
  *
  * The line about the new terms is drawn only when a day is handed in, and that day is the terms page's own
  * (`resolveNewTermsDay` in `lib/launch-day-server.ts`). Until that page carries one there is no such line.
@@ -73,12 +74,12 @@ export function WhatChangesWindow({
         showCloseButton={false}
         initialFocus={title}
         finalFocus={finalFocus}
-        className={cn("max-h-[85dvh] overflow-y-auto bg-surf-panel text-surf-ink sm:max-w-md print:hidden", LOCK_EDGE)}
+        className={cn("max-h-[85dvh] max-shell:gap-2 overflow-y-auto bg-surf-panel text-surf-ink sm:max-w-md print:hidden", LOCK_EDGE)}
       >
         <DialogTitle ref={title} tabIndex={-1} className="leading-snug text-surf-ink outline-none">
           {COPY.title(notice)}
         </DialogTitle>
-        <div className="flex flex-col gap-2.5 leading-normal">
+        <div className="flex flex-col gap-2.5 max-shell:gap-1.5 leading-normal">
           {lines.map((line) => (
             <p key={line} data-launch-window-line>
               {line}

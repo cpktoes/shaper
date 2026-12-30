@@ -173,13 +173,28 @@ describe("the reader, asked on a request", () => {
     vi.unstubAllEnvs();
   });
 
-  it("answers the setting's day, and nothing with none or a mistyped one", async () => {
+  it("answers the setting's day, and nothing with none or a mistyped one, which leaves one line in the log without what was typed", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     server({ nodeEnv: "production", setting: SET });
     expect(await resolveLaunchNoticeNow()).toEqual(launchNoticeAt(SET, false, NOW));
-    for (const setting of [undefined, "", "2027-1-12", `${SET} `]) {
+    for (const setting of [undefined, ""]) {
       server({ nodeEnv: "production", setting });
       expect(await resolveLaunchNoticeNow(), String(setting)).toEqual({ kind: "none" });
     }
+    expect(logged).not.toHaveBeenCalled();
+    const said = new Set<string>();
+    for (const setting of ["2027-1-12", `${SET} `, `${SET}\n`, "a slip"]) {
+      server({ nodeEnv: "production", setting });
+      expect(await resolveLaunchNoticeNow(), setting).toEqual({ kind: "none" });
+      expect(logged, setting).toHaveBeenCalledTimes(1);
+      const words = logged.mock.calls[0].join(" ");
+      expect(words).not.toContain(setting.trim());
+      expect(words).not.toMatch(/\d/);
+      said.add(words);
+      logged.mockClear();
+    }
+    expect(said.size).toBe(1);
+    logged.mockRestore();
   });
 
   it("a real build never opens the stand-in's cookie, even with the picker's setting there", async () => {

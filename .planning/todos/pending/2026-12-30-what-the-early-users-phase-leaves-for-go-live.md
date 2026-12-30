@@ -35,12 +35,16 @@ is not the line written here, stop and ask before the next step. A run that stop
 The three lines you will type most (steps 4 and 6):
 
 ```
-EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --launch-at now
-EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --launch-at now
-EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check
+EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --launch-at now --promised-launch-day <launch day>
+EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --launch-at now --promised-launch-day <launch day>
+EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --promised-launch-day <launch day>
 ```
 
 The first only looks and writes nothing. The second is the real run. The third reads the record back.
+
+`<launch day>` is the day you put in `SHAPER_LAUNCH_DAY`, written the same way, like 2027-01-12: the day the site and the
+email named. With it the script stops, before it writes anything, if the free month or the half price would end on any
+other day than the ones they named, in California or in Hawaii.
 
 ## First, choose the launch day
 
@@ -128,20 +132,25 @@ says what is left for it.
 ### 4. On launch day, a few minutes before the switch, with the site still at interim
 
 - [ ] Look first:
-      `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --launch-at now`
+      `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --launch-at now --promised-launch-day <launch day>`
       You should see about 260 accounts listed, all of them made before the launch moment, none already marked, the
       count of EPIC plans from the old Pro tag it would end (about a dozen), and this line exactly:
       `The site owner's own plan: EPIC, no end date, on 1 account. This run does not change it.`
       It also shows the three days: the launch moment, the free month's last whole day, and the last whole day half
       price can be started. **If the line for your own plan says anything else, or the run stops with "Refusing", stop
       here.** Nothing has been written, and the hand-marks script (step 3) comes first.
+
+      **If it stops with "Refusing to go on: from this launch moment", stop. Nothing was written.** The days a shaper would
+      get are not the days the email named. First check that the day you typed is the one the pricing page shows. If it is,
+      the hour is wrong: before 2 in the morning in California (3 in summer), wait for 4. If the day itself is wrong, don't
+      switch plans on. Ask first.
 - [ ] The real run:
-      `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --launch-at now`
+      `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --launch-at now --promised-launch-day <launch day>`
       You should see `Accounts marked as early users by this run: <about 260>` and
       `EPIC plans from the old Pro tag ended by this run: <about a dozen>`, then the read-back, ending
       `Read back from the record: everything is as it should be.`
 - [ ] Read it back once more on its own:
-      `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check`
+      `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --promised-launch-day <launch day>`
       It must end `Read back from the record: everything is as it should be.`, with no line that starts `FAILED`,
       and show `Made before the launch moment and still not marked: 0`, `EPIC plans from the old Pro tag with no end
       date: 0`, and the line for your own plan unchanged. Typed on its own like this, `--check` is the read-back: if
@@ -163,14 +172,15 @@ public, as it will on the GOOD plan.
 minutes before that shaper's free month ends on screen.
 
 - [ ] Look first:
-      `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --move-launch-to now`
+      `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --move-launch-to now --promised-launch-day <launch day>`
       Read what it would do: `This run would move the launch moment <a few minutes> later`, how many accounts made in
       those minutes it would mark, how many of them already pay, and the three days. They are the same days as in step 4
-      unless midnight in Pacific time passed in between. The line for your own plan must read as in step 4.
+      as long as it is still launch day in California. The line for your own plan must read as in step 4. If it stops with
+      "Refusing to go on: from this launch moment", nothing was changed and step 4's moment stands. Stop and ask.
 - [ ] The same line without `--check`:
-      `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --move-launch-to now`
+      `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --move-launch-to now --promised-launch-day <launch day>`
 - [ ] Then read it back:
-      `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check`
+      `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --promised-launch-day <launch day>`
       It must end `Read back from the record: everything is as it should be.`, with no line that starts `FAILED`:
       nothing left to mark, `EPIC plans from the old Pro tag with no end date: 0`, and the line for your own plan
       unchanged.
@@ -252,12 +262,13 @@ day from the line that starts `Effective date:` and stops at its end.
 
 ### If launch slips by days after the marks are written
 
-On the new day, look first and then for real:
+On the new day, look first and then for real. `<new launch day>` is the day `SHAPER_LAUNCH_DAY` holds now. The email named
+the old one, so shapers need telling too (Phase 31's page, "If a day moves").
 
 ```
-EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --move-launch-to now --launch-slipped
-EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --move-launch-to now --launch-slipped
-EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check
+EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --move-launch-to now --launch-slipped --promised-launch-day <new launch day>
+EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --move-launch-to now --launch-slipped --promised-launch-day <new launch day>
+EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check --promised-launch-day <new launch day>
 ```
 
 The look says `Launch slipped: this run would start every early user's free month again from the new launch moment, and

@@ -7,10 +7,12 @@ import {
   RACK_FULL_STRIP_DISMISSAL_KEY,
 } from "../models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../models/toolbar-tip";
-import { LAUNCH_NOTE_CLOSED_KEY, closeLaunchNote, launchNoteClosed } from "./strip-dismissal";
+import { LAUNCH_NOTE_CLOSED_KEY, closeLaunchNote, launchNoteClosed, type MarkedNotice } from "./strip-dismissal";
 
-const DAY = "2027-01-12";
-const MOVED = "2027-01-19";
+const DAY: MarkedNotice = { kind: "dated", day: "2027-01-12" };
+const MOVED: MarkedNotice = { kind: "dated", day: "2027-01-19" };
+/** The same day once it has passed with plans still off. */
+const SOON: MarkedNotice = { kind: "soon", day: "2027-01-12" };
 
 /** Minimal storage stand-in, as lib/models/toolbar-tip.test.ts keeps one. */
 function fakeStorage(initial: Record<string, string> = {}) {
@@ -60,7 +62,15 @@ describe("the launch note's put-away mark (D-12)", () => {
     expect(launchNoteClosed(DAY)).toBe(false);
   });
 
-  it.each(["", "true", "2027-1-12", `${DAY} `, "null", "{}"])("a mark of %j is no launch day's", (held) => {
+  it("a launch day that passes with plans still off brings the strip back once, because its words change", () => {
+    give("localStorage", fakeStorage());
+    closeLaunchNote(DAY);
+    expect(launchNoteClosed(SOON)).toBe(false);
+    closeLaunchNote(SOON);
+    expect(launchNoteClosed(SOON)).toBe(true);
+  });
+
+  it.each(["", "true", "2027-01-12", "dated", "dated:2027-1-12", "dated:2027-01-12 ", "soon:2027-01-12", "null", "{}"])("a mark of %j is not this notice's", (held) => {
     give("localStorage", fakeStorage({ [LAUNCH_NOTE_CLOSED_KEY]: held }));
     expect(launchNoteClosed(DAY)).toBe(false);
   });
@@ -71,7 +81,7 @@ describe("the launch note's put-away mark (D-12)", () => {
     give("localStorage", lasting);
     give("sessionStorage", visit);
     closeLaunchNote(DAY);
-    expect(lasting.getItem(LAUNCH_NOTE_CLOSED_KEY)).toBe(DAY);
+    expect(lasting.getItem(LAUNCH_NOTE_CLOSED_KEY)).toBe("dated:2027-01-12");
     expect(visit.getItem(LAUNCH_NOTE_CLOSED_KEY)).toBeNull();
     // A new visit: the visit's storage is empty, and the note is still closed.
     give("sessionStorage", fakeStorage());

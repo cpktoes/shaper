@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { CONTACT_ADDRESS, CONTACT_SENDER } from "@/lib/contact/message";
+import { foundingDates, lastWholeDayText } from "@/lib/entitlements/founding";
 import { FEATURES, LIMITS, TIER_NAMES, type FeatureId } from "@/lib/entitlements/tier-table";
 import { LEGAL_DOCUMENTS, TERMS_ROUTE } from "@/lib/legal/documents";
 import { EARLIEST_NEW_TERMS_GAP_DAYS, LegalDaysRefusal, NEW_TERMS_DAY_SLOT, NEW_TERMS_NOTICE_DAYS, PAGES_LIVE_BEFORE_EMAIL_DAYS, fillLegalDays, slotLeftIn } from "@/lib/legal/fill-days";
@@ -21,7 +22,7 @@ import { buildLaunchEmailCommand, insideCheckout } from "@/scripts/build-launch-
 import { SLOTS, WORDS_PAGE_NAME, forbiddenPhrasesIn, planNameRuleBreaks, wordsOf } from "./__fixtures__/words-page";
 import { addDays, shortDayText } from "./calendar-day";
 import { launchDatesOf } from "./launch-day";
-import { LAUNCH_EMAIL_ADDRESS_LINE, LAUNCH_EMAIL_UNSUBSCRIBE, launchEmail, launchEmailRefusal, type LaunchEmailDays } from "./launch-email";
+import { LAST_LAUNCH_DAY_OF_MONTH, LAUNCH_EMAIL_ADDRESS_LINE, LAUNCH_EMAIL_UNSUBSCRIBE, launchEmail, launchEmailRefusal, sendDayRefusal, type LaunchEmailDays } from "./launch-email";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -175,6 +176,8 @@ describe("when the email may be made", () => {
     ["a new-terms day that is not real", { newTermsDay: "2027-13-01" }, 'The new-terms day "2027-13-01" is not a real day'],
     ["no notice day", { noticeDay: null }, "doesn't say which day it went live"],
     ["a terms page not filled in yet", { newTermsDay: null }, "has no new-terms day yet"],
+    ["a launch day on the 28th", { launchDay: "2027-01-28" }, "has to be on the 1st to the 27th of a month"],
+    ["a launch day on the 31st", { launchDay: "2027-01-31" }, "has to be on the 1st to the 27th of a month"],
     ["launch day on the send day", { launchDay: SEND_DAY }, "has to come after the day you send"],
     ["launch day before the send day", { launchDay: addDays(SEND_DAY, -1) }, "has to come after the day you send"],
     ["new terms a day too soon after the email", { newTermsDay: addDays(NEW_TERMS_DAY, -1) }, `the last day to send it is ${shortDayText(addDays(SEND_DAY, -1))}`],
@@ -184,6 +187,27 @@ describe("when the email may be made", () => {
     expect(refusal).toContain(said);
     expect(refusal).toMatch(/^[A-Z][^\n]*\.$/);
     expect(refusal!.match(/\.(?:\s|$)/g)).toHaveLength(1);
+  });
+
+  it("takes a launch day up to the 27th, and for each of those a switch from 4 in the morning to 4 in the afternoon in California keeps every day the email names", () => {
+    expect(LAST_LAUNCH_DAY_OF_MONTH).toBe(27);
+    for (let launchDay = "2027-01-07"; launchDay < "2028-01-01"; launchDay = addDays(launchDay, 1)) {
+      const refused = launchEmailRefusal({ ...GOOD_DAYS, launchDay }) !== null;
+      expect(refused, launchDay).toBe(Number(launchDay.slice(-2)) > 27);
+      // A few days of each month are enough, its last ones among them.
+      if (refused || !/-(?:01|14|26|27)$/.test(launchDay)) continue;
+      const said = launchDatesOf(launchDay)!;
+      // 4 in the morning and a minute before 4 in the afternoon, by California's own clock that day.
+      const hour = (at: Date) => Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Los_Angeles" }).format(at));
+      const morning = [11, 12].map((utc) => new Date(`${launchDay}T${utc}:00:00Z`)).find((at) => hour(at) === 4)!;
+      for (const launchAt of [morning, new Date(morning.getTime() + (12 * 60 - 1) * 60 * 1000)]) {
+        const { freeUntil, halfPriceUntil } = foundingDates(launchAt)!;
+        for (const zone of ["Pacific/Honolulu", "America/Los_Angeles", "America/New_York", "Europe/Paris"]) {
+          expect(new Date(lastWholeDayText(freeUntil, zone)!) >= new Date(said.lastFreeDay), `${launchDay}, ${zone}: free month`).toBe(true);
+          expect(new Date(lastWholeDayText(halfPriceUntil, zone)!) >= new Date(said.halfPriceDay), `${launchDay}, ${zone}: half price`).toBe(true);
+        }
+      }
+    }
   });
 
   it("agrees with the command that fills in the terms on every pair of days", () => {
@@ -232,7 +256,7 @@ const argsFor = (out: string, launchDay = LAUNCH_DAY, sendDay = SEND_DAY) => ["-
 describe("the command that writes the email", () => {
   it("writes both files, and prints the subject, the preview line, the sender, the four days and the reminder", () => {
     const out = join(newFolder(), "email");
-    const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms(NEW_TERMS_LINE));
+    const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms(NEW_TERMS_LINE), SEND_DAY);
     expect(exitCode).toBe(0);
     expect(readdirSync(out).sort()).toEqual(["launch-email.html", "launch-email.txt"]);
     expect(readFileSync(join(out, "launch-email.txt"), "utf8")).toBe(`${SAMPLE.text}\n`);
@@ -244,7 +268,7 @@ describe("the command that writes the email", () => {
 
   it("with the terms not filled in yet it refuses and writes nothing", () => {
     const out = join(newFolder(), "email");
-    const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms("Effective date: October 6, 2026"));
+    const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms("Effective date: October 6, 2026"), SEND_DAY);
     expect(exitCode).toBe(1);
     expect(lines).toEqual(["Refused. Nothing was written.", "The terms page has no new-terms day yet: the new terms are not live, so the email can't be made."]);
     expect(existsSync(out)).toBe(false);
@@ -254,16 +278,38 @@ describe("the command that writes the email", () => {
     const out = join(newFolder(), "email");
     const root = siteWithTerms(NEW_TERMS_LINE);
     for (const args of [argsFor(out, "2027-1-12"), argsFor(out, LAUNCH_DAY, addDays(SEND_DAY, 1)), argsFor(out, LAUNCH_DAY, NOTICE_DAY)]) {
-      expect(buildLaunchEmailCommand(args, root).exitCode).toBe(1);
+      expect(buildLaunchEmailCommand(args, root, SEND_DAY).exitCode).toBe(1);
     }
     expect(existsSync(out)).toBe(false);
+  });
+
+  it("refuses a send day that has already passed in California, and takes today and a later one", () => {
+    expect(sendDayRefusal(SEND_DAY, SEND_DAY)).toBeNull();
+    expect(sendDayRefusal(addDays(SEND_DAY, 1), SEND_DAY)).toBeNull();
+    const out = join(newFolder(), "email");
+    const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms(NEW_TERMS_LINE), addDays(SEND_DAY, 1));
+    expect(exitCode).toBe(1);
+    expect(lines).toEqual(["Refused. Nothing was written.", sendDayRefusal(SEND_DAY, addDays(SEND_DAY, 1))]);
+    expect(lines[1]).toContain("already passed in California");
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("after a refusal it says when the folder still holds an earlier run's email, and leaves that as it was", () => {
+    const out = join(newFolder(), "email");
+    const root = siteWithTerms(NEW_TERMS_LINE);
+    expect(buildLaunchEmailCommand(argsFor(out), root, SEND_DAY).exitCode).toBe(0);
+    const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out, "2027-01-28"), root, SEND_DAY);
+    expect(exitCode).toBe(1);
+    expect(lines).toHaveLength(3);
+    expect(lines[2]).toBe("The folder still holds an email from an earlier run. Don't send that one.");
+    expect(readFileSync(join(out, "launch-email.txt"), "utf8")).toBe(`${SAMPLE.text}\n`);
   });
 
   it("refuses a folder inside a checkout, through a link too", () => {
     const link = join(newFolder(), "looks-outside");
     symlinkSync(REPO_ROOT, link);
     for (const out of [REPO_ROOT, join(REPO_ROOT, "not-there", "email"), join(link, "email")]) {
-      const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms(NEW_TERMS_LINE));
+      const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms(NEW_TERMS_LINE), SEND_DAY);
       expect(exitCode).toBe(1);
       expect(lines.at(-1)).toContain("inside the project");
     }
@@ -277,7 +323,7 @@ describe("the command that writes the email", () => {
     ["an option typed twice", ["--send-day", SEND_DAY, "--send-day", SEND_DAY], "does not take --send-day here"],
     ["an option with nothing after it", ["--launch-day", "--send-day", SEND_DAY], "--launch-day needs a value"],
   ])("refuses %s", (_name, args, said) => {
-    const { exitCode, lines } = buildLaunchEmailCommand(args, REPO_ROOT);
+    const { exitCode, lines } = buildLaunchEmailCommand(args, REPO_ROOT, SEND_DAY);
     expect(exitCode).toBe(1);
     expect(lines.at(-1)).toContain(said);
   });
