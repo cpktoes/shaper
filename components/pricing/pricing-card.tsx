@@ -12,8 +12,9 @@
  * the early user's price in place of the usual one, with a line under it that says it is half price and what the usual
  * price is. While the free month is what they are on, the card of the plan it gives them also says the last day it is
  * free through, and its button offers to start paying now (`plan-button.tsx`). The early user's prices are not in the
- * tier table and are typed nowhere a browser loads: the server works them out for that one account and hands them down
- * as a value (`early`). For everyone else `early` is null and the card is exactly what it was.
+ * tier table and are typed nowhere a browser loads: the server works them out for that one account and the pricing model
+ * puts them on the card, with the usual price beside them (`usual`). For everyone else there is no `usual` and no free
+ * month, and the card is exactly what it was.
  *
  * The free month's last day is written in the shaper's own time zone (D-13), which only their browser knows. So that
  * line's words are drawn once the page is awake in the browser, in room that is already there, and never first with
@@ -23,7 +24,7 @@
 import { CheckIcon } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { PlanButton } from "@/components/pricing/plan-button";
-import { lastWholeDayText, type EarlyUserView } from "@/lib/entitlements/founding";
+import { lastWholeDayText } from "@/lib/entitlements/founding";
 import type { TierId } from "@/lib/entitlements/tier-table";
 import { monthOfYearText, priceText } from "@/lib/pricing/price-text";
 import { PRICING_COPY, boardsBullet } from "@/lib/pricing/pricing-copy";
@@ -103,7 +104,7 @@ function neverChanges(): () => void {
 }
 
 /** True once the browser has taken the page over. False in the server's draw, and in the browser's first draw to match it. */
-function useAwake(): boolean {
+export function useAwake(): boolean {
   return useSyncExternalStore(
     neverChanges,
     () => true,
@@ -117,18 +118,18 @@ function useAwake(): boolean {
  */
 function EarlyLines({ usual, freeUntil }: { usual: string | null; freeUntil: string | null }) {
   const awake = useAwake();
-  const day = awake ? lastWholeDayText(freeUntil) : null;
+  // Until then the same words stand unseen with their day in one fixed zone, so the line has its full room, one row or two.
+  const day = awake ? lastWholeDayText(freeUntil) : lastWholeDayText(freeUntil, "UTC");
   return (
-    <div className="-mt-2 grid gap-1">
+    <div className="-mt-2 flex flex-col gap-1">
       {usual !== null && (
         <p data-pricing-early-price className="text-[13px] leading-normal font-bold text-surf-ink">
           {PRICING_COPY.early.halfPrice(usual)}
         </p>
       )}
-      {/* The line's room is there from the first draw, so nothing moves when its day arrives. */}
-      {freeUntil !== null && (
-        <p data-pricing-early-free className="min-h-[1.5em] text-[13px] leading-normal text-surf-ink">
-          {day !== null && PRICING_COPY.early.freeThrough(day)}
+      {day !== null && (
+        <p data-pricing-early-free className={cn("text-[13px] leading-normal text-surf-ink", !awake && "invisible")}>
+          {PRICING_COPY.early.freeThrough(day)}
         </p>
       )}
     </div>
@@ -140,21 +141,22 @@ export function PricingCard({
   interval,
   roll,
   current,
-  early,
+  freeUntil,
 }: {
   card: PricingCardModel;
   interval: PricingInterval;
   /** The plotter roll's width, in the shaper's own system. */
   roll: string;
   current: boolean;
-  /** What this shaper is owed as an early user, from the server, or null for everyone else. */
-  early: EarlyUserView | null;
+  /** The end of an early user's free month, while that is what the shaper is on, or null for everyone else. */
+  freeUntil: string | null;
 }) {
-  // Only a paid card has an early user's price, and only while the server handed the prices down.
-  const earlyCents = card.tier !== "free" && card.cents ? (early?.cents?.[card.tier] ?? null) : null;
+  const freeMonth = freeUntil !== null && card.tier !== "free";
   // The free month is said on the card of the plan it gives: the shaper's own.
-  const freeMonth = early !== null && early.freeUntil !== null && card.tier !== "free";
-  const usual = earlyCents !== null && card.cents ? [priceText(card.cents[interval]), interval === "year" ? PRICING_COPY.aYear : PRICING_COPY.aMonth].join(" ") : null;
+  const freeHere = freeMonth && current ? freeUntil : null;
+  // The usual price is there only on a period whose price is an early user's.
+  const usualCents = card.usual?.[interval];
+  const usual = usualCents === undefined ? null : [priceText(usualCents), interval === "year" ? PRICING_COPY.aYear : PRICING_COPY.aMonth].join(" ");
   return (
     <li
       data-pricing-card={card.tier}
@@ -165,8 +167,8 @@ export function PricingCard({
         {card.name}
       </h2>
       <div className="flex flex-1 flex-col gap-3 px-[18px] pt-[18px] pb-7">
-        <CardPrice cents={earlyCents ?? card.cents} interval={interval} />
-        {early !== null && (usual !== null || (freeMonth && current)) && <EarlyLines usual={usual} freeUntil={freeMonth && current ? early.freeUntil : null} />}
+        <CardPrice cents={card.cents} interval={interval} />
+        {(usual !== null || freeHere !== null) && <EarlyLines usual={usual} freeUntil={freeHere} />}
         <p className="text-sm leading-normal">{PRICING_COPY.cardLine[card.tier]}</p>
         {card.below && <p className={cn(SMALL, "font-bold")}>{PRICING_COPY.everythingIn(card.below)}</p>}
         <ul className="grid gap-2 text-sm leading-[1.4]">

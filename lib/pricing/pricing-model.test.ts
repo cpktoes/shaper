@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { FEATURES, FEATURE_IDS, LIMITS, TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS, type FeatureId, type TierId } from "../entitlements/tier-table";
 import { PRICING_COPY } from "./pricing-copy";
-import { PRICING_BULLETS, PRICING_ROWS, buildPricingModel, type PricingCell, type PricingModel } from "./pricing-model";
+import {
+  PRICING_BULLETS,
+  PRICING_ROWS,
+  buildPricingModel,
+  type PaidPrice,
+  type PricingCell,
+  type PricingInterval,
+  type PricingModel,
+  type PricingShaper,
+} from "./pricing-model";
 
 /**
  * The pricing page's cards and table, worked out from the tier table (Phase 27, BILL-01, D-03). A feature moved in a
@@ -181,5 +190,106 @@ describe("yearly", () => {
     for (const tier of ["low", "high"] as const) {
       expect(TIER_PRICE_CENTS[tier].year, tier).toBe(TIER_PRICE_CENTS[tier].month * 8);
     }
+  });
+});
+
+/**
+ * One shaper's own page (Phase 30, plan 30-07; D-10, D-12, D-20, D-21). The early prices here are made up on purpose, so
+ * a figure can only have come from what the model was handed. The real ones are held to the price list, and to what a
+ * move up is sold at, in `lib/early-user-server.test.ts`.
+ */
+describe("the page for one shaper: every price is what the server would charge them", () => {
+  const CENTS = { low: { month: 211, year: 1234 }, high: { month: 655, year: 5678 } };
+  const FREE_UNTIL = "2027-02-05T17:00:00.000Z";
+  const HALF_UNTIL = "2027-03-06T17:00:00.000Z";
+  const inFreeMonth = { freeUntil: FREE_UNTIL, halfPriceUntil: HALF_UNTIL, cents: CENTS };
+  const inSixtyDays = { freeUntil: null, halfPriceUntil: HALF_UNTIL, cents: CENTS };
+  const forShaper = (shaper: PricingShaper) => buildPricingModel(FEATURES, LIMITS, shaper);
+  const cardOf = (model: PricingModel, tier: TierId) => model.cards.find((card) => card.tier === tier)!;
+  const pays = (tier: "low" | "high", interval: PricingInterval, early: boolean): PaidPrice => ({
+    tier,
+    interval,
+    early,
+    cents: early ? CENTS[tier][interval] : TIER_PRICE_CENTS[tier][interval],
+  });
+
+  it("nobody's own page, and a shaper who is owed nothing, is today's model exactly", () => {
+    expect(forShaper({ early: null, paid: null })).toStrictEqual(real);
+    // A shaper who is not an early user and pays the usual price: the figure they pay is the figure on the card.
+    for (const tier of ["low", "high"] as const) {
+      for (const interval of ["month", "year"] as const) expect(forShaper({ early: null, paid: pays(tier, interval, false) })).toStrictEqual(real);
+    }
+    expect(real).not.toHaveProperty("early");
+    for (const card of real.cards) expect(card).not.toHaveProperty("usual");
+  });
+
+  it("in the free month: each paid card carries the early cents and the usual cents, and the line above says the free month", () => {
+    const model = forShaper({ early: inFreeMonth, paid: null });
+    for (const tier of ["low", "high"] as const) {
+      expect(cardOf(model, tier).cents).toEqual(CENTS[tier]);
+      expect(cardOf(model, tier).usual).toEqual(TIER_PRICE_CENTS[tier]);
+    }
+    expect(cardOf(model, "free")).toStrictEqual(cardOf(real, "free"));
+    expect(model.early).toEqual({ line: "free-month", freeUntil: FREE_UNTIL, halfPriceUntil: HALF_UNTIL });
+    // Nothing but the prices and the line moves: what each plan has is the tier table's.
+    expect(model.groups).toEqual(real.groups);
+    expect(JSON.parse(JSON.stringify(model))).toEqual(model);
+  });
+
+  it("after the free month, nothing paid for, a plan that ended included: the early prices, and the line that either plan can be started", () => {
+    const model = forShaper({ early: inSixtyDays, paid: null });
+    for (const tier of ["low", "high"] as const) expect(cardOf(model, tier)).toMatchObject({ cents: CENTS[tier], usual: TIER_PRICE_CENTS[tier] });
+    expect(model.early).toEqual({ line: "start", freeUntil: null, halfPriceUntil: HALF_UNTIL });
+  });
+
+  it("paying for the lower plan at the early price, the 60 days open: their own price, the higher plan at the early price, and the line about moving up", () => {
+    for (const interval of ["month", "year"] as const) {
+      const model = forShaper({ early: inSixtyDays, paid: pays("low", interval, true) });
+      expect(cardOf(model, "low").cents).toEqual(CENTS.low);
+      expect(cardOf(model, "high")).toMatchObject({ cents: CENTS.high, usual: TIER_PRICE_CENTS.high });
+      expect(model.early, interval).toEqual({ line: "move-up", freeUntil: null, halfPriceUntil: HALF_UNTIL });
+    }
+  });
+
+  it("paying for the lower plan at the early price, the 60 days over: their own price on their plan's own period alone, and everything else as anyone sees it", () => {
+    const monthly = forShaper({ early: null, paid: pays("low", "month", true) });
+    expect(cardOf(monthly, "low").cents).toEqual({ month: CENTS.low.month, year: TIER_PRICE_CENTS.low.year });
+    expect(cardOf(monthly, "low").usual).toEqual({ month: TIER_PRICE_CENTS.low.month });
+    const yearly = forShaper({ early: null, paid: pays("low", "year", true) });
+    expect(cardOf(yearly, "low").cents).toEqual({ month: TIER_PRICE_CENTS.low.month, year: CENTS.low.year });
+    expect(cardOf(yearly, "low").usual).toEqual({ year: TIER_PRICE_CENTS.low.year });
+    for (const model of [monthly, yearly]) {
+      expect(cardOf(model, "high")).toStrictEqual(cardOf(real, "high"));
+      expect(model).not.toHaveProperty("early");
+    }
+  });
+
+  it("paying for the lower plan at its usual price: today's model exactly, the 60 days open or over", () => {
+    for (const early of [inSixtyDays, null]) {
+      for (const interval of ["month", "year"] as const) expect(forShaper({ early, paid: pays("low", interval, false) })).toStrictEqual(real);
+    }
+  });
+
+  it("paying for the higher plan at the early price: that card at the price they pay, and no line above the cards", () => {
+    for (const early of [inSixtyDays, null]) {
+      const model = forShaper({ early, paid: pays("high", "month", true) });
+      expect(cardOf(model, "high").cents!.month).toBe(CENTS.high.month);
+      expect(cardOf(model, "high").usual!.month).toBe(TIER_PRICE_CENTS.high.month);
+      expect(model).not.toHaveProperty("early");
+    }
+  });
+
+  it("a price that is neither the usual one nor the early one is shown as it is, and is never called an early user's", () => {
+    const model = forShaper({ early: null, paid: { tier: "low", interval: "month", cents: 499, early: false } });
+    expect(cardOf(model, "low").cents).toEqual({ month: 499, year: TIER_PRICE_CENTS.low.year });
+    expect(cardOf(model, "low")).not.toHaveProperty("usual");
+    expect(cardOf(model, "high")).toStrictEqual(cardOf(real, "high"));
+  });
+
+  it("with no early prices handed down there is no promise of half price: a line needs both the prices and the day", () => {
+    expect(forShaper({ early: { ...inSixtyDays, cents: null }, paid: null })).toStrictEqual(real);
+    expect(forShaper({ early: { ...inSixtyDays, halfPriceUntil: null }, paid: null })).not.toHaveProperty("early");
+    // The free month itself is still theirs, and is still said on its card.
+    expect(forShaper({ early: { ...inFreeMonth, cents: null }, paid: null }).early).toEqual({ line: null, freeUntil: FREE_UNTIL, halfPriceUntil: HALF_UNTIL });
   });
 });

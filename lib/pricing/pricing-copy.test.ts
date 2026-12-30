@@ -136,15 +136,32 @@ describe("what an early user reads on the cards (Phase 30, plan 30-02; D-06, D-1
     expect(early.payNow(NAME)).toBe(`Pay for ${NAME} Plan Now`);
   });
 
+  it("the line above the cards, in each of its three forms, says the plans and the days it is handed (plan 30-07)", () => {
+    const [low, high] = [TIER_NAMES.low, TIER_NAMES.high];
+    expect(early.aboveFreeMonth(low, "Feb 4, 2027", "Mar 5, 2027")).toBe(
+      `You're an early user. The ${low} plan is free for you through Feb 4, 2027, with no card. Start either plan by Mar 5, 2027 and it is half price for as long as your plan keeps running.`,
+    );
+    expect(early.aboveStart("Mar 5, 2027")).toBe("You're an early user. Start either plan by Mar 5, 2027 and it is half price for as long as your plan keeps running.");
+    expect(early.aboveMoveUp(high, "Mar 5, 2027")).toBe(`You're an early user. Move up to the ${high} plan by Mar 5, 2027 and it is half price too.`);
+  });
+
+  it("the half-price line reads by the month and by the year", () => {
+    const usual = (interval: "month" | "year") => [priceText(TIER_PRICE_CENTS.high[interval]), interval === "month" ? PRICING_COPY.aMonth : PRICING_COPY.aYear].join(" ");
+    expect(early.halfPrice(usual("month"))).toBe(`Half price for early users. Usually ${priceText(TIER_PRICE_CENTS.high.month)} a month.`);
+    expect(early.halfPrice(usual("year"))).toBe(`Half price for early users. Usually ${priceText(TIER_PRICE_CENTS.high.year)} a year.`);
+  });
+
+  const ABOVE = [early.aboveFreeMonth("", "", ""), early.aboveStart(""), early.aboveMoveUp("", "")];
+
   it("each is a function of what it is handed: no day, no price and no plan's name is typed", () => {
-    for (const written of [early.freeThrough(""), early.halfPrice(""), early.payNow(""), early.startPayingNow]) {
+    for (const written of [early.freeThrough(""), early.halfPrice(""), early.payNow(""), early.startPayingNow, ...ABOVE]) {
       expect(written).not.toMatch(/\d/);
       for (const tier of TIER_IDS) expect(written).not.toMatch(new RegExp(`\\b${TIER_NAMES[tier]}\\b`));
     }
   });
 
   it("calls the shaper an early user, never a founder, and promises nothing about what a price will be", () => {
-    for (const written of [early.freeThrough(NAME), early.halfPrice(NAME), early.payNow(NAME), early.startPayingNow]) {
+    for (const written of [early.freeThrough(NAME), early.halfPrice(NAME), early.payNow(NAME), early.startPayingNow, ...ABOVE]) {
       expect(written).not.toMatch(/found(er|ing)/i);
       expect(written).not.toMatch(PRICE_PROMISE);
     }

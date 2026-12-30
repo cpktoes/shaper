@@ -3,13 +3,15 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BILLING_STAND_IN_CHOICES, BILLING_STAND_IN_COOKIE, billingStandInFacts, billingStandInLaunch, type BillingStandInChoice } from "@/lib/billing/billing-stand-in";
-import { planViewOf } from "@/lib/billing/plan-view";
-import { PRICES } from "@/lib/billing/stripe-catalog";
+import { moveUpTarget, type MoveUpPlanLike } from "@/lib/billing/move-up";
+import { planViewOf, type PlanFacts } from "@/lib/billing/plan-view";
+import { PRICES, PRODUCTS } from "@/lib/billing/stripe-catalog";
 import { BRAND_STAND_IN_COOKIE } from "@/lib/brand/brand-stand-in";
-import { HALF_PRICE_DAYS, foundingDates } from "@/lib/entitlements/founding";
+import { FREE_MONTH_STRIP_DAYS, HALF_PRICE_DAYS, foundingDates } from "@/lib/entitlements/founding";
 import { TIER_VIEW_COOKIE, earlyStanding, type AccountRecord } from "@/lib/entitlements/reader";
 import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
+import { buildPricingModel } from "@/lib/pricing/pricing-model";
 
 /**
  * What the shaper looking at a page is owed as an early user (Phase 30, plan 30-02; D-03, D-12). Clerk's session, the
@@ -33,9 +35,10 @@ vi.mock("next/headers", () => ({
 }));
 
 const readAccountEntitlement = vi.hoisted(() => vi.fn<(clerkId: string) => Promise<AccountRecord | null>>(async () => null));
-vi.mock("@/lib/db/queries", () => ({ readAccountEntitlement }));
+const readPaidPlanFacts = vi.hoisted(() => vi.fn<(clerkId: string) => Promise<PlanFacts | null>>(async () => null));
+vi.mock("@/lib/db/queries", () => ({ readAccountEntitlement, readPaidPlanFacts }));
 
-const { earlyUserViewOf, resolveEarlyUser, resolveEarlyUserNow, standInEarlyRecord, standInEarlyStanding, standInHeldForGood, standInPlanFacts } = await import("./early-user-server");
+const { earlyStripNoticeOf, earlyUserViewOf, resolveEarlyStripNotice, resolvePaidPrice, resolvePaidPriceNow, resolveEarlyUser, resolveEarlyUserNow, standInEarlyRecord, standInEarlyStanding, standInHeldForGood, standInPlanFacts } = await import("./early-user-server");
 
 /** An early user whose launch moment was `daysAgo` days ago, with nothing else on their record. */
 function launched(daysAgo: number, over: Partial<AccountRecord> = {}): AccountRecord {
@@ -66,6 +69,8 @@ beforeEach(() => {
   jar.values = {};
   readAccountEntitlement.mockReset();
   readAccountEntitlement.mockResolvedValue(null);
+  readPaidPlanFacts.mockReset();
+  readPaidPlanFacts.mockResolvedValue(null);
   settings({});
   errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -462,6 +467,221 @@ describe("Your plan is handed where an early user stands (plan 30-04)", () => {
   });
 });
 
+describe("the strip in the free month's last week (plan 30-07)", () => {
+  const ENDS = "2027-02-05T17:00:00.000Z";
+  const view = { freeUntil: ENDS, halfPriceUntil: "2027-03-06T17:00:00.000Z", cents: ALL_FOUR };
+  /** The moment a number of seconds before the free month's end. */
+  const before = (seconds: number) => new Date(new Date(ENDS).getTime() - seconds * 1000);
+  const WEEK = FREE_MONTH_STRIP_DAYS * 24 * 60 * 60;
+
+  it("is there from exactly seven days before the end to its last second, with the end and the lower plan's early monthly price", () => {
+    const notice = { freeMonthEnds: ENDS, monthCents: cents("low", "month") };
+    for (const seconds of [WEEK, WEEK - 1, 3 * 24 * 60 * 60, 1]) expect(earlyStripNoticeOf(view, before(seconds)), `${seconds}`).toEqual(notice);
+  });
+
+  it("is not there at seven days and one second, at the end moment, or after it", () => {
+    for (const seconds of [WEEK + 1, 20 * 24 * 60 * 60, 0, -1]) expect(earlyStripNoticeOf(view, before(seconds)), `${seconds}`).toBeNull();
+  });
+
+  it("says nothing to anyone else: no early user, no free month, no price to name, and a time that is not one", () => {
+    const soon = before(60);
+    expect(earlyStripNoticeOf(null, soon)).toBeNull();
+    expect(earlyStripNoticeOf({ ...view, freeUntil: null }, soon)).toBeNull();
+    expect(earlyStripNoticeOf({ ...view, cents: null }, soon)).toBeNull();
+    expect(earlyStripNoticeOf({ ...view, freeUntil: "soon" }, soon)).toBeNull();
+  });
+
+  it("names none of its fields as the failed card's notice names its own", () => {
+    expect(Object.keys(earlyStripNoticeOf(view, before(60))!).sort()).toEqual(["freeMonthEnds", "monthCents"]);
+  });
+
+  it("answers the caller from their own record: in the last week a notice, ten days in none, and none for an account held for good", async () => {
+    session.userId = SHAPER;
+    readAccountEntitlement.mockResolvedValue(launched(27));
+    expect(await resolveEarlyStripNotice()).toMatchObject({ monthCents: cents("low", "month") });
+    readAccountEntitlement.mockResolvedValue(launched(10));
+    expect(await resolveEarlyStripNotice()).toBeNull();
+    readAccountEntitlement.mockResolvedValue(launched(27, { grantTier: "high", grantEndsAt: null }));
+    expect(await resolveEarlyStripNotice()).toBeNull();
+    session.userId = null;
+    expect(await resolveEarlyStripNotice()).toBeNull();
+  });
+});
+
+describe("what a paying shaper's own plan really charges (plan 30-07)", () => {
+  /** The account's own row as the small read answers it: the lower or the higher plan, paid up, at a price. */
+  const row = (tier: "low" | "high", interval: "month" | "year", paidAmountCents: number | null, over: Partial<PlanFacts> = {}): PlanFacts => ({
+    paidTier: tier,
+    paidInterval: interval,
+    paidStatus: "active",
+    paidPeriodEnd: daysFromNow(20),
+    paidCancelAt: null,
+    pastDueSince: null,
+    paidAmountCents,
+    ...over,
+  });
+  /** The record the reader is handed and the row the small read answers, for one account. */
+  function account(daysAgo: number | null, facts: PlanFacts, over: Partial<AccountRecord> = {}) {
+    const { paidTier, paidStatus, paidPeriodEnd, paidCancelAt, pastDueSince } = facts;
+    readAccountEntitlement.mockResolvedValue({
+      grantTier: null,
+      grantEndsAt: null,
+      foundingLaunchAt: daysAgo === null ? null : daysFromNow(-daysAgo),
+      paidTier,
+      paidStatus,
+      paidPeriodEnd,
+      paidCancelAt,
+      pastDueSince,
+      ...over,
+    });
+    readPaidPlanFacts.mockResolvedValue(facts);
+  }
+
+  it.each([
+    ["low", "month"],
+    ["low", "year"],
+    ["high", "month"],
+    ["high", "year"],
+  ] as const)("an early user paying half price for the %s plan by the %s: the stored cents, said to be the early user's price, inside the 60 days and after them", async (tier, interval) => {
+    for (const daysAgo of [10, 40, 70, 400]) {
+      account(daysAgo, row(tier, interval, cents(tier, interval)));
+      expect(await resolvePaidPriceNow(), `${daysAgo} days`).toEqual({ tier, interval, cents: cents(tier, interval), early: true });
+    }
+    // One small read each time, and only of the caller's own row.
+    expect(readPaidPlanFacts.mock.calls).toEqual([[SHAPER], [SHAPER], [SHAPER], [SHAPER]]);
+  });
+
+  it("the usual price is not the early user's, whoever pays it; and a row from before the price was stored reads as the usual price", async () => {
+    for (const daysAgo of [10, 70, null]) {
+      for (const stored of [TIER_PRICE_CENTS.low.month, null]) {
+        account(daysAgo, row("low", "month", stored));
+        expect(await resolvePaidPriceNow(), `${daysAgo} days, ${stored}`).toEqual({ tier: "low", interval: "month", cents: TIER_PRICE_CENTS.low.month, early: false });
+      }
+    }
+  });
+
+  it("half price on an account that is not an early user's is shown as it is and never called an early user's", async () => {
+    account(null, row("low", "month", cents("low", "month")));
+    expect(await resolvePaidPriceNow()).toEqual({ tier: "low", interval: "month", cents: cents("low", "month"), early: false });
+  });
+
+  it("a card that failed and a plan that was cancelled are still paid for while they stand", async () => {
+    const half = cents("low", "month");
+    account(10, row("low", "month", half, { paidStatus: "past_due", paidPeriodEnd: daysFromNow(-2), pastDueSince: daysFromNow(-2) }));
+    expect(await resolvePaidPriceNow()).toMatchObject({ cents: half, early: true });
+    account(10, row("low", "month", half, { paidCancelAt: daysFromNow(5) }));
+    expect(await resolvePaidPriceNow()).toMatchObject({ cents: half, early: true });
+  });
+
+  it("everyone with no plan paid for is answered nothing, and their row is not read: a visitor, the free plan, the free month, an account held for good", async () => {
+    session.userId = null;
+    expect(await resolvePaidPriceNow()).toBeNull();
+    session.userId = SHAPER;
+    for (const record of [null, launched(10), launched(40), launched(70), launched(10, { grantTier: "high", grantEndsAt: null, ...PAID_UP })]) {
+      readAccountEntitlement.mockResolvedValue(record);
+      expect(await resolvePaidPriceNow()).toBeNull();
+    }
+    expect(readPaidPlanFacts).not.toHaveBeenCalled();
+  });
+
+  it("a plan that was given, with none paid for, and a plan that ended: nothing", async () => {
+    account(40, row("low", "month", cents("low", "month"), { paidStatus: "canceled" }), { grantTier: "low", grantEndsAt: null });
+    expect(await resolvePaidPriceNow()).toBeNull();
+  });
+
+  it.each([
+    ["off", "0"],
+    ["at interim", "interim"],
+  ])("the switch %s: nothing, and nothing is read", async (_state, live) => {
+    settings({ live });
+    account(10, row("low", "month", cents("low", "month")));
+    expect(await resolvePaidPriceNow()).toBeNull();
+    expect(readPaidPlanFacts).not.toHaveBeenCalled();
+  });
+
+  it("a row that can't be read, and a plan with no period on it: unknown, said to nobody by name, so the page promises no half price", async () => {
+    account(10, row("low", "month", cents("low", "month")));
+    readPaidPlanFacts.mockRejectedValue(new Error(`Failed query, params: ["${SHAPER}"]`));
+    expect(await resolvePaidPriceNow()).toBe("unknown");
+    expect(errorLog).toHaveBeenCalled();
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain(SHAPER);
+    account(10, { ...row("low", "month", 100), paidInterval: null });
+    expect(await resolvePaidPriceNow()).toBe("unknown");
+  });
+
+  it("the suite's stand-in: the two choices that pay early pay the founders' price, the older ones the usual price, the rest nothing; and never for a shaper held on the top tier", async () => {
+    const as = (choice: BillingStandInChoice, tier: string) => {
+      session.userId = null;
+      settings({ suite: true, live: "0" });
+      jar.values = { [TIER_VIEW_COOKIE]: tier, [BRAND_STAND_IN_COOKIE]: "wide", [BILLING_STAND_IN_COOKIE]: choice };
+    };
+    for (const choice of ["early-good-month", "early-good-late"] as const) {
+      as(choice, "low");
+      expect(await resolvePaidPriceNow(), choice).toEqual({ tier: "low", interval: "month", cents: cents("low", "month"), early: true });
+    }
+    as("good-year", "low");
+    expect(await resolvePaidPriceNow()).toEqual({ tier: "low", interval: "year", cents: TIER_PRICE_CENTS.low.year, early: false });
+    for (const choice of ["early-free", "early-last-week", "none"] as const) {
+      as(choice, "low");
+      expect(await resolvePaidPriceNow(), choice).toBeNull();
+    }
+    for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
+      as(choice, "high");
+      expect(await resolvePaidPriceNow(), choice).toBeNull();
+    }
+    expect(readPaidPlanFacts).not.toHaveBeenCalled();
+  });
+
+  /**
+   * One rule for the higher plan's card of a shaper who pays for the lower one: the cents on it are the cents of the
+   * price a press on Move Up lands on (`moveUpTarget`), so the card and the window always name the same price.
+   */
+  it.each([
+    ["half price", "the 60 days open", "founders", 40],
+    ["half price", "the 60 days over", "founders", 70],
+    ["the usual price", "the 60 days open", "normal", 40],
+    ["the usual price", "the 60 days over", "normal", 70],
+  ] as const)("the lower plan at %s, %s: the higher plan's card is the price a move up lands on", async (_price, _days, set, daysAgo) => {
+    for (const interval of ["month", "year"] as const) {
+      const own = PRICES.find((price) => price.set === set && price.tier === "low" && price.interval === interval)!;
+      account(daysAgo, row("low", interval, own.cents));
+      const paid = await resolvePaidPriceNow();
+      if (paid === "unknown") throw new Error("the plan could not be read");
+      const model = buildPricingModel(undefined, undefined, { early: await resolveEarlyUserNow(), paid });
+      const higher = model.cards.find((card) => card.tier === "high")!;
+
+      // The same plan as Stripe holds it, moved by the server's own rule.
+      const idOf = (lookupKey: string) => `an-id-for-${lookupKey}`;
+      const plan: MoveUpPlanLike = {
+        id: "a-plan",
+        status: "active",
+        cancel_at: null,
+        cancel_at_period_end: false,
+        items: {
+          data: [
+            {
+              id: "an-item",
+              current_period_end: daysFromNow(20).getTime() / 1000,
+              price: { id: idOf(own.lookupKey), product: PRODUCTS.find((product) => product.tier === "low")!.id, recurring: { interval } },
+            },
+          ],
+        },
+      };
+      const standing = earlyStanding(launched(daysAgo), NOW);
+      const target = moveUpTarget(plan, standing, new Map(PRICES.map((price) => [price.lookupKey, idOf(price.lookupKey)])));
+      const charged = PRICES.find((price) => price.lookupKey === target)!;
+
+      expect(higher.cents![interval], interval).toBe(charged.cents);
+      const half = set === "founders" && daysAgo < HALF_PRICE_DAYS;
+      expect(charged.set).toBe(half ? "founders" : "normal");
+      expect(higher.usual?.[interval]).toBe(half ? TIER_PRICE_CENTS.high[interval] : undefined);
+      expect(model.early?.line ?? null).toBe(half ? "move-up" : null);
+      // And their own card is the price they pay.
+      expect(model.cards.find((card) => card.tier === "low")!.cents![interval]).toBe(own.cents);
+    }
+  });
+});
+
 describe("what the file may do, and who may import it", () => {
   const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
   const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
@@ -472,30 +692,44 @@ describe("what the file may do, and who may import it", () => {
     expect(typeof resolveEarlyUser).toBe("function");
   });
 
-  it("reads no record itself, asks nothing of Stripe and writes nothing: the reader's one answer is all it uses", () => {
+  it("asks nothing of Stripe and writes nothing; beside the reader's one answer it makes one read, of the caller's own row", () => {
     // Every file it imports, by name: the stand-in's glue and facts, the guard (and through it the price list), the
     // plan view's two types (plan 30-04: what the stand-in hands Your plan), the reader's one answer, the two pure rule
-    // files, the tier table and React. No database, no Stripe client.
+    // files, the tier table and React. Since plan 30-07 also the session, the queries file for the one small read of
+    // what a paying shaper's own plan charges, the pricing model's type for that answer, and the strip's own notice and
+    // length. No Stripe client.
     const imports = [...source.matchAll(/from "([^"]+)"/g)].map((found) => found[1]).sort();
     expect(imports).toEqual([
       "@/lib/billing-stand-in-server",
       "@/lib/billing/billing-stand-in",
+      "@/lib/billing/early-user-copy",
       "@/lib/billing/founders-guard",
       "@/lib/billing/plan-view",
+      "@/lib/db/queries",
       "@/lib/entitlements-server",
       "@/lib/entitlements/founding",
       "@/lib/entitlements/reader",
       "@/lib/entitlements/tier-table",
+      "@/lib/pricing/pricing-model",
+      "@clerk/nextjs/server",
       "react",
     ]);
-    expect(source).not.toMatch(/readAccountEntitlement|@\/lib\/db\//);
+    expect(source).not.toMatch(/readAccountEntitlement|\bdb\./);
+    // The one read is of the session's own account: the id comes from `auth()`, never from a parameter.
+    expect(source.match(/readPaidPlanFacts\(/g)).toHaveLength(1);
+    expect(source).toMatch(/const \{ userId \} = await auth\(\);/);
+    expect(source).toMatch(/readPaidPlanFacts\(userId\)/);
     expect(source).not.toMatch(/stripe-client|server-deps|syncForOwner|billing-writes/);
     expect(source).not.toMatch(/\.\s*(insert|update|delete|batch|execute|set)\s*\(/);
-    expect(source.match(/await resolveEntitlements\(\)/g)).toHaveLength(1);
+    // Once for the early user's view and once for the price paid (plan 30-07): one answer, remembered for the request.
+    expect(source.match(/await resolveEntitlements\(\)/g)).toHaveLength(2);
   });
 
   it("takes nothing from the caller: no parameter, no search, no header", () => {
     expect(source).toMatch(/export async function resolveEarlyUserNow\(\): Promise<EarlyUserView \| null>/);
+    expect(source).toMatch(/export async function resolvePaidPriceNow\(\): Promise<PaidPriceAnswer>/);
+    expect(source).toMatch(/export const resolvePaidPrice = cache\(resolvePaidPriceNow\);/);
+    expect(typeof resolvePaidPrice).toBe("function");
     expect(source).not.toMatch(/searchParams|headers\(|cookies\(/);
   });
 
@@ -524,7 +758,7 @@ describe("what the file may do, and who may import it", () => {
     const importers = codeFiles("app", "components", "lib", "scripts")
       .filter((file) => !/\.test\.tsx?$/.test(file) && file !== "lib/early-user-server.ts")
       .filter((file) => /from "@\/lib\/early-user-server"/.test(strip(readFileSync(join(REPO_ROOT, file), "utf8"))));
-    expect(importers).toEqual(["app/actions/billing.ts", "app/layout.tsx", "app/pricing/page.tsx"]);
+    expect(importers).toEqual(["app/actions/billing.ts", "app/design/layout.tsx", "app/layout.tsx", "app/page.tsx", "app/pricing/page.tsx"]);
     for (const file of importers) {
       expect(file.startsWith("components/"), file).toBe(false);
       expect(/^\s*["']use client["']/.test(readFileSync(join(REPO_ROOT, file), "utf8")), file).toBe(false);

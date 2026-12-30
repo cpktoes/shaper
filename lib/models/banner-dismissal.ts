@@ -146,3 +146,40 @@ export function writeCardFailedStripDismissal(): void {
     // Storage blocked: the strip comes back on the next page, which is the right way to fail.
   }
 }
+
+/**
+ * The early user's strip and its own dismissal (Phase 30, plan 30-07): the thin strip on the design pages and above the
+ * rack in the last week of a free month. The same habits once more, one dismissal per visit under a key of its own.
+ * Whether there is anything to say is the server's answer (`resolveEarlyStripNotice` in `lib/early-user-server.ts`).
+ */
+export const EARLY_USER_STRIP_DISMISSAL_KEY = "shaper-early-user-strip-dismissed";
+
+export interface ShouldShowEarlyStripInput {
+  /** What the server handed the page to say, or null for nothing. Only whether there is one is looked at here. */
+  notice: object | null;
+  /** Whether this strip has already been dismissed this visit. */
+  dismissed: boolean;
+}
+
+/** Shown only with something to say, and only until it is put away. */
+export function shouldShowEarlyStrip({ notice, dismissed }: ShouldShowEarlyStripInput): boolean {
+  return notice !== null && !dismissed;
+}
+
+/** Reads whether this visit's early user's strip has been dismissed; `false` whenever storage is missing or blocked. */
+export function readEarlyStripDismissal(): boolean {
+  try {
+    return sessionStorage.getItem(EARLY_USER_STRIP_DISMISSAL_KEY) === DISMISSED_VALUE;
+  } catch {
+    return false;
+  }
+}
+
+/** Records that this visit's early user's strip has been dismissed, swallowing a storage failure as the banner's does. */
+export function writeEarlyStripDismissal(): void {
+  try {
+    sessionStorage.setItem(EARLY_USER_STRIP_DISMISSAL_KEY, DISMISSED_VALUE);
+  } catch {
+    // Storage blocked: the strip comes back on the next page, which is the right way to fail.
+  }
+}

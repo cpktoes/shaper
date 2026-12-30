@@ -91,6 +91,13 @@ export const PRICING_COPY = Object.freeze({
    * account's page alone.
    */
   early: {
+    /** Above the cards, in the free month. `low` is the plan the free month gives; the days are the last whole ones. */
+    aboveFreeMonth: (low: string, freeThrough: string, startBy: string): string =>
+      `You're an early user. The ${low} plan is free for you through ${freeThrough}, with no card. Start either plan by ${startBy} and it is half price for as long as your plan keeps running.`,
+    /** Above the cards, with nothing paid for, while half price can still be started. */
+    aboveStart: (startBy: string): string => `You're an early user. Start either plan by ${startBy} and it is half price for as long as your plan keeps running.`,
+    /** Above the cards, on the lower paid plan at half price, while half price can still be started. */
+    aboveMoveUp: (high: string, moveBy: string): string => `You're an early user. Move up to the ${high} plan by ${moveBy} and it is half price too.`,
     /** Under the price, while the free month is what the shaper is on. `day` is its last whole day, already written out. */
     freeThrough: (day: string): string => `Free for you through ${day}. No card needed.`,
     /** Under an early user's price. `usual` is the usual price with how often it is paid, as the card writes a price. */
