@@ -301,8 +301,10 @@ test.describe("buying a plan (plan 29-11)", () => {
     await go(page).dblclick();
     await expect(standInPage(page)).toBeVisible(SERVER);
     expect(presses, "one press reached the server").toHaveLength(1);
-    // What the server was sent: the plan by its name on the list, the yes, the words' version and a page. No price.
-    expect(JSON.parse(presses[0])).toEqual([lookupKey, true, NORMAL_VERSION, HOME_PATH]);
+    // What the server was sent: the plan by its name on the list, the yes, the words' version, a page, and the
+    // browser's time zone (Phase 30, plan 30-11: the server writes the day of a first payment that waits for it). No price.
+    const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(JSON.parse(presses[0])).toEqual([lookupKey, true, NORMAL_VERSION, HOME_PATH, zone]);
     // Dimmed at the press, both of them, never live again, and still dimmed as the browser left, with nothing said.
     const seen = JSON.parse((await page.evaluate((key) => window.sessionStorage.getItem(key), SEEN_KEY)) ?? "[]") as string[];
     expect([...seen].sort()).toEqual(["go dimmed", 'left with go dimmed, tick dimmed, said ""', "tick dimmed"]);
@@ -648,7 +650,8 @@ test.describe("back where they were, and other tabs and devices (plan 29-11)", (
     await go(page).click();
     await expect(standInPage(page)).toBeVisible(SERVER);
     expect(presses).toHaveLength(1);
-    expect(JSON.parse(presses[0]).at(-1), "the page sent to the server to come back to").toBe("/design/rails");
+    // The page is the fourth thing sent; the browser's time zone follows it (Phase 30, plan 30-11).
+    expect(JSON.parse(presses[0])[3], "the page sent to the server to come back to").toBe("/design/rails");
     expect(new URL(page.url()).searchParams.get(BILLING_STAND_IN_TO)).toBe("/design/rails");
     // The board was kept by the browser as the app was left, with the change not yet saved anywhere else.
     const kept = await storedOpenBoard(page);

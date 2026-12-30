@@ -35,6 +35,12 @@
  * plan that is paid for, a plan with a payment owed and a grant in force are each shown as they always were, and carry
  * neither day. Each day is checked against the view's own clock, so a day that has passed is never shown.
  *
+ * **A plan bought in the free month** (plan 30-11, D-24) is a paid plan from the day it is bought, though its first
+ * payment waits for the free month's end. Its view is `paid` (or `ending`, where it was cancelled first), and it
+ * carries that payment's moment (`firstPaymentAt`) for as long as it is ahead, read from where the early user stands
+ * and never worked out here. The page then says when the first payment is where it would have said when the plan
+ * renews. Once the moment has come the view carries none, and the page says the renewal's day as for any plan.
+ *
  * **Days.** A view carries instants, as text, and never a day already written out: the page writes the day in the
  * shaper's own time zone (`planDayText`). A last day (an ending plan's, a grant's, a fix-by day) is the day of the
  * last instant the plan still stands, so the day shown is never later than the day it really stops
@@ -88,6 +94,11 @@ export interface PlanView {
   halfPriceUntil: string | null;
   /** True when the plan shown is charged less than the tier table's price for its own tier and period. */
   halfPrice: boolean;
+  /**
+   * An instant, on a paid or an ending plan alone: when a plan bought in the free month is first paid for, while that
+   * is still ahead. Null on every other view, and once the moment has come.
+   */
+  firstPaymentAt: string | null;
 }
 
 /** The facts about a paid plan, under the account record's own names. */
@@ -121,6 +132,7 @@ const BLANK: Omit<PlanView, "kind"> = Object.freeze({
   freeUntil: null,
   halfPriceUntil: null,
   halfPrice: false,
+  firstPaymentAt: null,
 });
 
 /** A view that says one thing and carries nothing else: payment not open, or a plan that can't be read. */
@@ -190,11 +202,13 @@ export function planViewOf(row: PlanFacts | null, grant: GrantFacts | null, now:
     if (standing !== null) {
       // The reader's own end is the day to fix it by: the fourteenth day, or a cancel time that comes sooner.
       if (status === "past_due") return { ...plan, kind: "card-failed", fixBy: standing.until.toISOString() };
-      if (cancelAt !== null) return { ...plan, kind: "ending", day: standing.until.toISOString() };
+      // A plan bought in the free month: when its first payment is, while that is ahead. The reader's own answer.
+      const firstPaymentAt = aheadOf(early?.firstPaymentAt, now);
+      if (cancelAt !== null) return { ...plan, kind: "ending", day: standing.until.toISOString(), firstPaymentAt };
       const renews = timeOf(row.paidPeriodEnd);
       // The lower paid plan, paid up, by the month or the year: the one plan that can move up.
       const canMoveUp = tier === "low" && status === "active" && interval !== null;
-      return { ...plan, kind: "paid", day: renews === null ? null : new Date(renews).toISOString(), canMoveUp };
+      return { ...plan, kind: "paid", day: renews === null ? null : new Date(renews).toISOString(), canMoveUp, firstPaymentAt };
     }
     if (status === "past_due") return { ...plan, kind: "stopped" };
     // Stripe's word is still "active", with no cancel time, and the paid time ran out days ago: the copy is out of

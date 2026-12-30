@@ -12,7 +12,9 @@
  * 2. Ask Stripe for every plan the customer has ever had, each with its latest invoice.
  * 3. Pick the plan that governs, and turn it into the facts to store (`plan-state.ts` holds both rules). What the plan
  *    really charges is one of them (Phase 30): the figure on the plan's own price at Stripe, written beside the rest in
- *    the one guarded write of step 4, so an early user's half price is stored as it is charged.
+ *    the one guarded write of step 4, so an early user's half price is stored as it is charged. A plan an early user
+ *    bought in their free month is the one plan stored before any bill is paid (plan 30-11, D-24): the rule for it is
+ *    `opensBeforeFirstCharge`, and it is handed the account's own launch moment and this read's stamp.
  * 4. Write them, only where the record was last written from an earlier read (`lib/db/billing-writes.ts`). So two
  *    reads that cross can only end with the newer one stored.
  * 5. Tell the founder what that write changed (plan 29-04, D-09): a new plan, a move up, a cancellation, a second
@@ -35,6 +37,7 @@
  */
 
 import type { BillingRow, BillingStore, PlanCopy } from "@/lib/db/billing-writes";
+import { foundingDates } from "@/lib/entitlements/founding";
 import { paidStanding, type PaidStanding } from "@/lib/entitlements/reader";
 import { planChangesOf, type PlanChange, type PlanSnapshot } from "./plan-change";
 import { countedPlans, governingSubscription, paidFactsFrom, type PaidFacts, type StripeSubscriptionLike } from "./plan-state";
@@ -67,7 +70,11 @@ export interface CheckoutParams {
   client_reference_id: string;
   line_items: [{ price: string; quantity: 1 }];
   metadata: Record<string, string>;
-  subscription_data: { metadata: Record<string, string> };
+  /**
+   * The last two are sent only for a plan an early user buys in their free month (plan 30-11, D-24): the moment of
+   * the first payment, in whole seconds, and no part-charge for the time before it. Never a trial.
+   */
+  subscription_data: { metadata: Record<string, string>; billing_cycle_anchor?: number; proration_behavior?: "none" };
   success_url: string;
   cancel_url: string;
   /** In seconds. */
@@ -188,13 +195,20 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
   // claims to be fresher than it is.
   const fetchedAt = deps.now();
   const subscriptions = await deps.stripe.listSubscriptions(stripeCustomerId);
-  const facts = paidFactsFrom(governingSubscription(subscriptions), {
-    subscriptionId: before.stripeSubscriptionId,
-    paidTier: before.paidTier,
-    paidStatus: before.paidStatus,
-    pastDueSince: before.pastDueSince,
-    amountCents: before.paidAmountCents,
-  });
+  // What the rule for a plan bought in the free month needs: the account's own launch moment, its free month's end,
+  // and the stamp above as the time of the read.
+  const dates = foundingDates(before.foundingLaunchAt);
+  const facts = paidFactsFrom(
+    governingSubscription(subscriptions),
+    {
+      subscriptionId: before.stripeSubscriptionId,
+      paidTier: before.paidTier,
+      paidStatus: before.paidStatus,
+      pastDueSince: before.pastDueSince,
+      amountCents: before.paidAmountCents,
+    },
+    { launchAt: dates?.launchAt ?? null, freeMonthEnds: dates?.freeUntil ?? null, now: fetchedAt },
+  );
   const live = countedPlans(subscriptions);
 
   const wrote = await deps.store.writePaidFacts(stripeCustomerId, { ...facts, liveCount: live }, fetchedAt);

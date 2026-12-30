@@ -21,6 +21,13 @@
  * database, Clerk, React, Next or Stripe, so the browser may load it as well as the server.
  */
 
+/**
+ * The tier an early user is on for nothing during the free month (D-01): the lower paid plan. The reader gives it, and
+ * the words for a plan bought in the free month turn on it: that plan starts when the free month ends, where the plan
+ * above it opens the day it is bought (plan 30-11, D-24).
+ */
+export const FREE_MONTH_TIER = "low" as const;
+
 /** How many calendar months the free month lasts, counted from the launch moment (D-01). */
 export const FREE_MONTHS = 1;
 
@@ -56,9 +63,9 @@ export interface FoundingWindow {
 
 /**
  * What a page is handed about an early user, as plain values it can be sent as they are: the two ends as text instants,
- * each null once it no longer applies, and what each paid plan costs an early user in cents, by the month and by the
- * year, or null when half price is not on offer. The prices are put in by the server, and only for an account it found
- * to be an early user; this file types none.
+ * each null once it no longer applies, what each paid plan costs an early user in cents, by the month and by the
+ * year, or null when half price is not on offer, and the two moments a plan bought in the free month is worded by.
+ * The prices are put in by the server, and only for an account it found to be an early user; this file types none.
  */
 export interface EarlyUserView {
   /** The free month's end, while the free month is what the shaper is on. */
@@ -67,6 +74,13 @@ export interface EarlyUserView {
   halfPriceUntil: string | null;
   /** The early user's price of each paid plan, in cents. */
   cents: { low: { month: number; year: number }; high: { month: number; year: number } } | null;
+  /**
+   * The free month's end for as long as the month is open by the calendar, whatever the account holds (plan 30-11,
+   * D-24): a plan bought before it is first paid for at it. Left out or null where there is none.
+   */
+  freeMonthEnds?: string | null;
+  /** When a plan bought in the free month is first paid for, while that is still ahead. Left out or null where there is none. */
+  firstPaymentAt?: string | null;
 }
 
 /** A time that can be compared, or null: only a real Date that is a real time counts. */
@@ -79,8 +93,13 @@ function timeOf(value: unknown): number | null {
 /**
  * The same day number and the same time of day, in UTC, a number of calendar months on. A day the later month does not
  * have becomes that month's last day: a month on from Jan 31 is the last day of February.
+ *
+ * This is also how a plan's billing period is counted, so `lib/billing/first-payment.ts` asks it whether a first
+ * payment's moment falls inside a plan's first period (plan 30-11, D-24). Because of the last-day rule a later start
+ * can have an earlier end: a month on from the morning of Jan 29 is before a month on from the evening of Jan 28.
+ * A time that is not one gives a time that is not one.
  */
-function monthsOnUtc(time: number, months: number): number {
+export function monthsOnUtc(time: number, months: number): number {
   const from = new Date(time);
   const firstOfThatMonth = new Date(0);
   firstOfThatMonth.setUTCFullYear(from.getUTCFullYear(), from.getUTCMonth() + months, 1);

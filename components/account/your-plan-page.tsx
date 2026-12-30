@@ -40,6 +40,8 @@
  * **An early user (Phase 30, plan 30-07).** The free month, what comes after it, a plan at half price and a plan that ended
  * inside the 60 days each say a sentence or two more, from `lib/billing/early-user-copy.ts`. Every one of them is drawn
  * from what the server's view carries, so a plan that was given, and anyone past the 60 days, reads what they always did.
+ * A plan bought in the free month and not yet charged says the day of its first payment where a plan that renews says
+ * its renewal's day (plan 30-11, D-24).
  *
  * The look is Your data's own (`YOUR_DATA_CLASSES`): the live theme's colours, and every button 44 dots tall under a
  * finger. Every word is in `lib/billing/billing-copy.ts`. A day is written in the shaper's own time zone.
@@ -51,7 +53,7 @@ import { YOUR_DATA_CLASSES as CLASSES } from "@/components/account/your-data-cla
 import { closeStripeTab, goToStripe, onPlanReadAgain, openStripeTab } from "@/components/billing/stripe-tab";
 import { YourPlanDialog } from "@/components/billing/your-plan-dialog";
 import { BILLING_COPY } from "@/lib/billing/billing-copy";
-import { EARLY_USER_COPY, freeMonthLines, noPlanLines } from "@/lib/billing/early-user-copy";
+import { EARLY_USER_COPY, firstPaymentLine, freeMonthLines, noPlanLines } from "@/lib/billing/early-user-copy";
 import { fixedPlanView, planButtonsOf, planViewDayText, type PlanButton, type PlanView, type PortalPage } from "@/lib/billing/plan-view";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { requestAgreement } from "@/lib/pricing/choose-plan";
@@ -109,7 +111,9 @@ function linesOf(view: PlanView, day: string | null): string[] {
   const name = view.name;
   switch (view.kind) {
     case "paid":
-      return [price, half, day === null ? null : COPY.renews(day)].filter((line) => line !== null);
+      // A plan bought in the free month and not yet charged says when its first payment is, where a plan that renews
+      // says its renewal's day (Phase 30, D-24).
+      return [price, half, firstPaymentLine(view) ?? (day === null ? null : COPY.renews(day))].filter((line) => line !== null);
     case "ending":
       return day === null ? [COPY.unreadable] : [COPY.ending(day), COPY.keepIt];
     case "card-failed":

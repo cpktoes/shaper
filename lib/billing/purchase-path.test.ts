@@ -10,6 +10,7 @@ import { agreementText, agreementWords, agreementWordsVersion, offeredPlanOf } f
 import { checkoutOfferFor, startCheckoutFor } from "./checkout";
 import { EARLY_COPY, earlyAgreementText } from "./early-copy";
 import { foundersCents } from "./founders-guard";
+import { planDayText } from "./plan-view";
 import { isFoundersLookupKey, lookupKeyFor } from "./stripe-catalog";
 import { syncForOwner, syncFromStripe } from "./sync";
 
@@ -23,6 +24,8 @@ import { syncForOwner, syncFromStripe } from "./sync";
  */
 
 const USER = "user_test_shaper";
+/** Where the shaper is, as the browser names it with a press: the zone a first payment's day is written for (D-24). */
+const ZONE = "America/Los_Angeles";
 
 /**
  * The day the Terms of Service are dated, read from the real Terms page as the server reads it, and the version of the
@@ -153,21 +156,27 @@ describe("one purchase by an early user, from the press to the reader (Phase 30,
   /** A press as the action makes it: the plan's normal name, a yes, a version, and the standing the server read. */
   function earlyPress(fake: ReturnType<typeof fakeBilling>, launchedAt: Date | null, wordsVersion: string, lookupKey = "low_month") {
     const early = earlyStanding(recordOf(fake, launchedAt), NOW_ISH(fake));
-    return startCheckoutFor(fake.deps, { clerkUserId: USER, lookupKey, agreed: true, wordsVersion, origin: "http://localhost:3000", returnPath: "/", early, termsDay: TERMS_DAY });
+    return startCheckoutFor(fake.deps, { clerkUserId: USER, lookupKey, agreed: true, wordsVersion, origin: "http://localhost:3000", returnPath: "/", early, termsDay: TERMS_DAY, timeZone: ZONE });
   }
 
   it("ten days into the free month an early user starts paying for the lower plan by the month: the early price, their own words on record, and the lower plan once paid", async () => {
     const fake = fakeBilling();
     const launchedAt = new Date(NOW_ISH(fake).getTime() - 10 * DAY);
+    // The account's own row holds its launch moment: the read of Stripe needs it to know a plan bought in the free
+    // month, which is stored before any bill is paid (plan 30-11, D-24).
+    fake.store.addRow(USER, { foundingLaunchAt: launchedAt });
 
     // Before anything: on the free month, which gives the lower plan for nothing.
     const before = earlyStanding(recordOf(fake, launchedAt), NOW_ISH(fake))!;
     expect(before.freeUntil).not.toBeNull();
     expect(ask(recordOf(fake, launchedAt), "on", true, NOW_ISH(fake)).tier).toBe("low");
 
-    // The window they were shown: the early user's words for this plan, with the charged-today line.
-    const offer = checkoutOfferFor(LOW_MONTH, before, TERMS_DAY)!;
-    expect(offer.words.lines).toContain(EARLY_COPY.chargedToday);
+    // The window they were shown: the early user's words for this plan. Nothing is paid today, and the first payment
+    // is the day the free month ends (D-24).
+    const firstPaymentDay = planDayText(before.freeMonthEnds!, ZONE)!;
+    const offer = checkoutOfferFor(LOW_MONTH, before, TERMS_DAY, { now: NOW_ISH(fake), timeZone: ZONE })!;
+    expect(offer.words.lines).toContain(EARLY_COPY.payNothingToday(firstPaymentDay));
+    expect(offer.words.lines).not.toContain(EARLY_COPY.chargedToday);
     expect(offer.version).not.toBe(NORMAL_VERSION);
 
     // The press: the browser names the plan by its normal name. The server picks the founders' price.
@@ -186,11 +195,11 @@ describe("one purchase by an early user, from the press to the reader (Phase 30,
       interval: "month",
       amountCents: foundersCents("low", "month"),
       wordsVersion: offer.version,
-      words: earlyAgreementText({ lookupKey: "low_month", earlyCents: foundersCents("low", "month")!, usualCents: TIER_PRICE_CENTS.low.month, freeMonth: true, termsDay: TERMS_DAY }),
+      words: earlyAgreementText({ lookupKey: "low_month", earlyCents: foundersCents("low", "month")!, usualCents: TIER_PRICE_CENTS.low.month, freeMonth: true, termsDay: TERMS_DAY, firstPaymentDay }),
     });
     expect(fake.store.consents[0].amountCents * 2).toBe(TIER_PRICE_CENTS.low.month);
 
-    // The buyer pays on Stripe's page, and the way back reads Stripe.
+    // The buyer finishes on Stripe's page, where nothing is charged yet, and the way back reads Stripe.
     const plan = fake.stripe.pay(session.id);
     expect(plan.status).toBe("active");
     expect(await syncFromStripe(fake.deps, session.customer)).toMatchObject({ kind: "synced", written: true, liveCount: 1 });
@@ -204,8 +213,10 @@ describe("one purchase by an early user, from the press to the reader (Phase 30,
     expect(after.freeUntil).toBeNull();
     expect(after.halfPriceUntil).toEqual(before.halfPriceUntil);
 
-    // The free month over and the plan still paid: still the lower plan, by the paid plan alone.
+    // The free month over, the first payment taken at its end and read: still the lower plan, by the paid plan alone.
     fake.clock.advance(25 * DAY);
+    fake.stripe.billFirstPayment(plan.id, { paid: true });
+    await syncFromStripe(fake.deps, session.customer);
     expect(earlyStanding(recordOf(fake, launchedAt), NOW_ISH(fake))!.freeUntil).toBeNull();
     expect(ask(recordOf(fake, launchedAt), "on", true, NOW_ISH(fake)).tier).toBe("low");
   });

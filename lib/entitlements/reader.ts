@@ -55,7 +55,7 @@
  * never reaches a database, Clerk, React or Stripe.
  */
 
-import { foundingWindow } from "./founding";
+import { FREE_MONTH_TIER, foundingWindow } from "./founding";
 import {
   FEATURES,
   FEATURE_IDS,
@@ -210,11 +210,13 @@ function betterTier(a: TierId | null, b: TierId | null): TierId | null {
   return TIER_IDS.indexOf(a) >= TIER_IDS.indexOf(b) ? a : b;
 }
 
-/** The tier an early user is on for nothing during the free month (Phase 30, D-01): the lower paid plan. */
-const FREE_MONTH_TIER: PaidTierId = "low";
 
 /**
- * Where an early user stands right now (Phase 30). Each of the three is a moment or null.
+ * Where an early user stands right now (Phase 30). Each is a moment or null.
+ *
+ * The last two (plan 30-11, D-24) are for words and for the checkout alone: nothing that decides what an account may
+ * open reads them (`paidStanding` and `entitlementsFor` never do, and a test holds that). Both are optional, so a
+ * standing built by hand without them still reads, as a standing with neither.
  */
 export interface EarlyStanding {
   /** The free month's end, only while the free month is what the shaper is on. */
@@ -223,6 +225,16 @@ export interface EarlyStanding {
   halfPriceUntil: Date | null;
   /** That same end once it has passed, so a sentence can still name the day. Null while the 60 days are open. */
   halfPriceEndedAt: Date | null;
+  /**
+   * The free month's end for as long as the month is open by the calendar, whatever the account holds: a grant, a plan
+   * or nothing. A plan bought before this moment is first paid for at it.
+   */
+  freeMonthEnds?: Date | null;
+  /**
+   * When a plan bought in the free month is first paid for, while that payment is still ahead: the stored paid time's
+   * end. Null for an account with no such plan, and once the payment's moment has come.
+   */
+  firstPaymentAt?: Date | null;
 }
 
 /**
@@ -236,6 +248,13 @@ export interface EarlyStanding {
  * - `freeUntil` is the free month's end only while the free month is what the shaper is on: the month is open, no
  *   grant is in force and no paid plan counts. A shaper on a grant or a paid plan is on that, not on the free month.
  *
+ * - `freeMonthEnds` is the free month's end for as long as the month is open by the calendar, whatever the account
+ *   holds. It is what a checkout sets a first payment by (plan 30-11, D-24).
+ * - `firstPaymentAt` is the stored paid time's end while a plan bought in the free month waits for its first payment:
+ *   the month is open, Stripe's word for the stored plan is `active` or `trialing`, and that end is still ahead and no
+ *   later than the free month's end, counted in the whole seconds Stripe counts in. Cancelled or not. A plan that
+ *   renews later than the free month ends was charged the day it was bought, and has no first payment ahead.
+ *
  * The dates and both windows come from `foundingWindow`, the one rule for them. The ends count as every end here does:
  * one second before, the window is open, and at the end moment it is closed.
  */
@@ -246,11 +265,28 @@ export function earlyStanding(record: AccountRecord | null, now: Date): EarlySta
   // A launch moment still to come gives nothing yet. Written so that a time that is not a time gives nothing either.
   if (!(now.getTime() >= window.dates.launchAt.getTime())) return null;
   const onTheFreeMonth = window.freeMonthOpen && liveGrantTier(record, now) === null && paidStanding(record, now) === null;
+  const freeMonthEnds = window.freeMonthOpen ? window.dates.freeUntil : null;
   return {
     freeUntil: onTheFreeMonth ? window.dates.freeUntil : null,
     halfPriceUntil: window.halfPriceOpen ? window.dates.halfPriceUntil : null,
     halfPriceEndedAt: window.halfPriceOpen ? null : window.dates.halfPriceUntil,
+    freeMonthEnds,
+    firstPaymentAt: firstPaymentAhead(record, freeMonthEnds, now),
   };
+}
+
+/**
+ * The stored paid time's end, when it is the first payment of a plan bought in the free month and still ahead (see
+ * `earlyStanding`). `freeMonthEnds` is the free month's end while the month is open, and null once it is not.
+ */
+function firstPaymentAhead(record: AccountRecord, freeMonthEnds: Date | null, now: Date): Date | null {
+  if (freeMonthEnds === null) return null;
+  if (record.paidStatus !== "active" && record.paidStatus !== "trialing") return null;
+  const paidUntil = timeOf(record.paidPeriodEnd);
+  if (paidUntil === null || !(paidUntil > now.getTime())) return null;
+  // Stripe is told the free month's end rounded up to the whole second, so that is the latest a first payment can be.
+  const latest = Math.ceil(freeMonthEnds.getTime() / 1000) * 1000;
+  return paidUntil <= latest ? new Date(paidUntil) : null;
 }
 
 /**

@@ -168,8 +168,22 @@ export function termsLineText(line: TermsLine): string {
 const GO_WORDS = "Continue to Payment";
 const CANCEL_BUTTON = "Cancel";
 
+/** A paid plan's name as every window writes it, from the tier table. */
+export const planNameOf = (tier: PaidTierId): string => TIER_NAMES[tier];
+
 /** A first plan's title. */
-const startTitle = (plan: OfferedPlan): string => `Start your ${TIER_NAMES[plan.tier]} plan`;
+const startTitle = (plan: OfferedPlan): string => `Start your ${planNameOf(plan.tier)} plan`;
+
+
+/**
+ * The words beside the box: that the plan renews, and when the shaper asks for it to start. `start` is the end of the
+ * sentence, less its full stop. A first purchase starts now; an early user who buys in their free month asks for it to
+ * start on the day that month ends (`lib/billing/early-copy.ts`, Phase 30, D-24).
+ */
+export const tickWords = (start: string): string => `I agree that my plan renews until I cancel, and I ask for it to start ${start}.`;
+
+/** When a first purchase starts, as the words beside the box say it. */
+export const START_NOW = "now";
 
 /**
  * The agreement window's words for the plan under a lookup key, or null when they can't be said: no such plan is on
@@ -186,7 +200,7 @@ export function agreementWords(lookupKey: unknown, termsDay: string | null | und
     title: startTitle(plan),
     lines: [priceWords(plan.cents, plan.interval), renewsWords(plan.interval), REFUND_WORDS],
     terms: termsLineOf(termsDay),
-    tick: "I agree that my plan renews until I cancel, and I ask for it to start now.",
+    tick: tickWords(START_NOW),
     go: GO_WORDS,
     cancel: CANCEL_BUTTON,
   };
@@ -321,8 +335,11 @@ const FREE_PLAN = `${TIER_NAMES.free} plan`;
 export const BILLING_COPY = Object.freeze({
   /** The note on the way back from paying, once the plan is there. */
   onPlan: (name: string): string => `You're on the ${name} plan.`,
-  /** The same note while Stripe has not yet said the payment went through. */
-  stillChecking: "We're still checking your payment. Your plan will show as soon as it's through.",
+  /**
+   * The same note while Stripe has not yet said the plan is there. It names no payment: a plan bought in an early
+   * user's free month has none to check yet (Phase 30, D-24).
+   */
+  stillChecking: "We're still checking with Stripe. Your plan will show as soon as it's through.",
   /** The cross that puts the note away. */
   dismissNote: "Dismiss",
 
@@ -347,6 +364,12 @@ export const BILLING_COPY = Object.freeze({
     notAgreed: "Tick the box to go on.",
     /** Too many starts in an hour. */
     tooMany: "That's a lot of tries. Wait a while and try again.",
+    /**
+     * An early user buying by the month in their free month, on one of the few days of the year when Stripe would
+     * refuse the date of the first payment (Phase 30, plan 30-11; D-24). Nothing was agreed to or charged. A few hours
+     * later the same plan can be started, and by the year it can be started at once.
+     */
+    notYet: "By the month can't be started right now. Try again in a few hours, or choose by the year.",
     /** Anything else that went wrong on the way to Stripe's page. */
     tryAgain: "That didn't go through. Try again in a moment.",
   },

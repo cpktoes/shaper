@@ -436,7 +436,7 @@ describe("the move-up window's words (plan 29-06; D-01, D-04)", () => {
 describe("the notes and the refusals", () => {
   it("the note on the way back names the plan, with plan after its name", () => {
     expect(BILLING_COPY.onPlan(TIER_NAMES.low)).toBe(`You're on the ${TIER_NAMES.low} plan.`);
-    expect(BILLING_COPY.stillChecking).toBe("We're still checking your payment. Your plan will show as soon as it's through.");
+    expect(BILLING_COPY.stillChecking).toBe("We're still checking with Stripe. Your plan will show as soon as it's through.");
   });
 
   it("payment not being open reads the same here as it always has on the pricing page", () => {
@@ -456,6 +456,13 @@ describe("the notes and the refusals", () => {
 
   it("a session that ended while the window was open says to sign in again", () => {
     expect(BILLING_COPY.refusals.signedOut).toBe("You've been signed out. Sign in and choose your plan again.");
+  });
+
+  it("a first payment's date Stripe would refuse says when to try again, and that by the year can be chosen (Phase 30, plan 30-11; D-24)", () => {
+    expect(BILLING_COPY.refusals.notYet).toBe("By the month can't be started right now. Try again in a few hours, or choose by the year.");
+    // Nothing was charged and nothing was agreed to, so it says neither; and it names no plan and no price.
+    expect(BILLING_COPY.refusals.notYet).not.toMatch(/charged|agree|\$|\d/);
+    for (const name of Object.values(TIER_NAMES)) expect(BILLING_COPY.refusals.notYet).not.toContain(name);
   });
 
   it("every refusal is its own sentence", () => {

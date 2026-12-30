@@ -224,8 +224,19 @@ function sold(at: Door) {
 const NOTHING = { price: null, setup: null, cents: null, words: null, yeses: 0, checkouts: 0, pages: 0 };
 
 /**
+ * The offer the server itself makes this account for a plan right now: from the account's own record, the server's
+ * clock, and the zone the browser names (plan 30-11, D-24). It is what an honest window shows.
+ */
+function offered(at: Door, plan: OfferedPlan) {
+  return checkoutOfferFor(plan, at.onRecord().early, TERMS_DAY, { now: at.billing.clock.peek(), timeZone: ZONE });
+}
+
+/** The day this account's free month ends, as the words write it where the shaper is. Null once the month is over. */
+const freeMonthEndDay = (at: Door) => planDayText(at.onRecord().early?.freeMonthEnds ?? null, ZONE);
+
+/**
  * A press on Continue to Payment for a plan. With nothing else said, the browser sends what an honest window sends:
- * the plan's own name, a yes, and the version of the words the server showed this account.
+ * the plan's own name, a yes, the version of the words the server showed this account, and where it is.
  */
 async function buys(at: Door, plan: OfferedPlan, sent: { lookupKey?: unknown; wordsVersion?: unknown; termsDay?: string | null } = {}) {
   const onRecord = at.onRecord();
@@ -234,10 +245,11 @@ async function buys(at: Door, plan: OfferedPlan, sent: { lookupKey?: unknown; wo
     clerkUserId: USER,
     lookupKey: "lookupKey" in sent ? sent.lookupKey : plan.lookupKey,
     agreed: true,
-    wordsVersion: "wordsVersion" in sent ? sent.wordsVersion : checkoutOfferFor(plan, onRecord.early, TERMS_DAY)?.version,
+    wordsVersion: "wordsVersion" in sent ? sent.wordsVersion : offered(at, plan)?.version,
     origin: ORIGIN,
     returnPath: "/pricing",
     termsDay,
+    timeZone: ZONE,
     ...onRecord,
   });
   return { answer, ...sold(at) };
@@ -380,22 +392,81 @@ describe("a first purchase (FOUND-02, D-02)", () => {
   });
 });
 
-describe("start paying now, in the free month (D-06, D-11)", () => {
-  it.each(withEachPlan([FREE_MONTH, GIFT_ENDED_FREE_MONTH]))("%s: half price, and the words say the charge starts today", async (_says, who, plan) => {
+describe("start paying now, in the free month (D-06, D-24)", () => {
+  it.each(withEachPlan([FREE_MONTH, GIFT_ENDED_FREE_MONTH]))("%s: half price, and the words say nothing is paid today and name the day the free month ends", async (_says, who, plan) => {
     const at = door(who);
+    const day = freeMonthEndDay(at)!;
     const bought = await buys(at, plan);
     expect(bought).toEqual({
       answer: { kind: "go", url: expect.any(String) },
       price: halfKey(plan),
       setup: null,
       cents: halfCents(plan),
-      words: earlyAgreementText({ lookupKey: plan.lookupKey, earlyCents: halfCents(plan), usualCents: usualCents(plan), freeMonth: true, termsDay: TERMS_DAY }),
+      words: earlyAgreementText({ lookupKey: plan.lookupKey, earlyCents: halfCents(plan), usualCents: usualCents(plan), freeMonth: true, termsDay: TERMS_DAY, firstPaymentDay: day }),
       yeses: 1,
       checkouts: 1,
       pages: 0,
     });
-    expect(bought.words).toContain(EARLY_COPY.chargedToday);
+    // Ten days in, the free month's end is far enough ahead for the first payment to wait for it (D-24). The lower plan
+    // is the one the free month already gives, so it starts that day; the top plan opens now and is first paid that day.
+    expect(bought.words).toContain(plan.tier === TOP_TIER ? EARLY_COPY.payNothingOpensNow(TIER_NAMES[plan.tier], day) : EARLY_COPY.payNothingToday(day));
+    expect(bought.words).not.toContain(EARLY_COPY.chargedToday);
   });
+
+  /** What Stripe was told about when to charge, on the last checkout made at this door. */
+  const charging = (at: Door) => at.billing.stripe.sessions[at.billing.stripe.sessions.length - 1].params.subscription_data;
+  /** The moment an account's free month ends, read from its own record the way the server reads it. */
+  const freeMonthEnds = (at: Door) => at.onRecord().early!.freeMonthEnds!;
+
+  it.each(withEachPlan([FREE_MONTH, GIFT_ENDED_FREE_MONTH]))(
+    "%s: Stripe is asked for the early user's price, told to take the first payment at the moment the free month ends and nothing before it, and the yes is stored at that price",
+    async (_says, who, plan) => {
+      const at = door(who);
+      const ends = freeMonthEnds(at);
+      const bought = await buys(at, plan);
+      expect(bought).toMatchObject({ answer: { kind: "go" }, price: halfKey(plan), cents: halfCents(plan), yeses: 1, checkouts: 1, pages: 0 });
+      expect(charging(at).billing_cycle_anchor).toBe(Math.ceil(ends.getTime() / 1000));
+      expect(charging(at).proration_behavior).toBe("none");
+      // Never a trial: Stripe refuses one this short, and a trial would say "free trial" on its page.
+      expect(Object.keys(charging(at)).sort()).toEqual(["billing_cycle_anchor", "metadata", "proration_behavior"]);
+      // The figure stored with the yes is the price list's own for that plan, and half the usual.
+      expect(bought.cents! * 2).toBe(usualCents(plan));
+      expect(at.billing.stripe.activePricesAsked).toEqual([halfKey(plan)]);
+    },
+  );
+
+  it("the four early prices are the four figures a yes is stored at: no two plans share one", () => {
+    expect(OFFERED_PLANS.map(halfCents).sort((a, b) => a - b)).toEqual([300, 750, 2400, 6000]);
+  });
+
+  it.each(withEachPlan([FREE_MONTH]))("%s in the last two hours of the free month: charged today at the early user's price, with no first payment's moment sent", async (_says, who, plan) => {
+    const at = door(who);
+    at.billing.clock.set(new Date(freeMonthEnds(at).getTime() - 60 * 60 * 1000));
+    const bought = await buys(at, plan);
+    expect(bought).toMatchObject({ answer: { kind: "go" }, price: halfKey(plan), cents: halfCents(plan), yeses: 1, checkouts: 1 });
+    expect(bought.words).toBe(earlyAgreementText({ lookupKey: plan.lookupKey, earlyCents: halfCents(plan), usualCents: usualCents(plan), freeMonth: true, termsDay: TERMS_DAY }));
+    expect(bought.words).toContain(EARLY_COPY.chargedToday);
+    expect(Object.keys(charging(at))).toEqual(["metadata"]);
+  });
+
+  it("the words agreed to and what Stripe is told always go together: a first payment's moment is sent exactly when the stored words say nothing is paid today", async () => {
+    for (const hoursLeft of [24 * 20, 3, 2.01, 1.99, 1, 0.02]) {
+      for (const plan of OFFERED_PLANS) {
+        const at = door(FREE_MONTH);
+        at.billing.clock.set(new Date(freeMonthEnds(at).getTime() - hoursLeft * 60 * 60 * 1000));
+        const bought = await buys(at, plan);
+        expect(bought.answer, `${hoursLeft} hours left`).toMatchObject({ kind: "go" });
+        const waits = "billing_cycle_anchor" in charging(at);
+        expect(waits, `${hoursLeft} hours left`).toBe(hoursLeft > 2);
+        expect(bought.words!.includes("You pay nothing today."), `${hoursLeft} hours left`).toBe(waits);
+        expect(bought.words!.includes(EARLY_COPY.chargedToday), `${hoursLeft} hours left`).toBe(!waits);
+      }
+    }
+  });
+
+  // Plan 30-12's rows go here: an early user who bought the lower plan in the free month and has not been charged
+  // for it yet presses the top plan's button (D-24's move up before the first payment). This plan builds nothing for
+  // that door; until 30-12 it treats such a plan like any paid lower plan.
 });
 
 describe("a move up from the lower plan (D-10)", () => {
@@ -523,11 +594,13 @@ describe("a plan that has ended is started again (FOUND-04, D-20)", () => {
     expect(at.billing.stripe.activePricesAsked.filter(isFoundersLookupKey)).toEqual([]);
   });
 
-  it("a plan that ended inside the free month does not bring the free month back, and the new start is charged today at half price", async () => {
+  it("a plan that ended inside the free month is started again at half price, and the new start is first paid for the day the free month ends (D-24)", async () => {
     const at = await withEndedPlan(FREE_MONTH, ENDINGS[0]);
     const plan = OFFERED_PLANS[0];
+    const day = freeMonthEndDay(at)!;
     const bought = await buys(at, plan);
     expect(bought).toMatchObject({ answer: { kind: "go" }, price: halfKey(plan), cents: halfCents(plan) });
+    expect(bought.words).toContain(EARLY_COPY.payNothingToday(day));
   });
 
   it("an ended plan has nothing to move up from: the account is told to buy, and nothing is opened", async () => {
@@ -702,9 +775,9 @@ describe("anything a browser can send (D-03, T-30-25, T-30-27)", () => {
 
   it.each(withEachPlan(OWED))("%s and sends the usual words' version, or another plan's: answered with the words for the half price it is owed, and nothing is sold until those are agreed to", async (_says, who, plan) => {
     const other = OFFERED_PLANS.find((one) => one.lookupKey !== plan.lookupKey)!;
-    for (const wordsVersion of [agreementWordsVersion(TERMS_DAY), checkoutOfferFor(other, door(who).onRecord().early, TERMS_DAY)!.version, "", null, 7]) {
+    for (const wordsVersion of [agreementWordsVersion(TERMS_DAY), offered(door(who), other)!.version, "", null, 7]) {
       const at = door(who);
-      const offer = checkoutOfferFor(plan, at.onRecord().early, TERMS_DAY)!;
+      const offer = offered(at, plan)!;
       expect(await buys(at, plan, { wordsVersion })).toMatchObject({ answer: { kind: "words-changed", words: offer.words, version: offer.version, why: "words" }, ...NOTHING });
     }
   });
@@ -766,11 +839,17 @@ describe("the Terms of Service are named by their date at every door, and with n
   const MOVERS = INTERVALS.flatMap((interval) => ([[STRANGER, "normal"], [INSIDE, "founders"], [LATE, "founders"]] as const).map(([who, set]) => [who.says, interval, who, set] as const));
 
   it.each(withEachPlan([...OWED, ...NOT_OWED]))("%s: the yes is kept with the line that names the Terms by their date, and with the sentence that the plan renews", async (_says, who, plan) => {
-    const bought = await buys(door(who), plan);
+    const at = door(who);
+    // In the free month the lower plan, the one the month already gives, is asked to start on the day the month ends
+    // (D-24). The top plan opens the day it is bought, so it is asked to start now, as it is for everyone else.
+    const day = freeMonthEndDay(at);
+    const bought = await buys(at, plan);
     expect(bought.answer.kind).toBe("go");
     const lines = bought.words!.split("\n");
     expect(lines.at(-2)).toBe(TERMS_LINE);
-    expect(lines.at(-1)).toBe("I agree that my plan renews until I cancel, and I ask for it to start now.");
+    expect([FREE_MONTH, GIFT_ENDED_FREE_MONTH].includes(who)).toBe(day !== null);
+    const startsLater = day !== null && plan.tier !== TOP_TIER;
+    expect(lines.at(-1)).toBe(startsLater ? EARLY_COPY.startOnDay(day) : "I agree that my plan renews until I cancel, and I ask for it to start now.");
   });
 
   it.each(MOVERS)("%s, moving up from the lower plan by the %s: the same line, and the sentence names the higher plan", async (_says, interval, who, set) => {
@@ -854,7 +933,8 @@ describe("a record that could not be read: nothing is sold, and the shaper is as
   });
 
   it("no action takes a price, an amount or a standing from the browser: the three doors' own parameters are the plan's name, the yes, the words' version, a page and a time zone", () => {
-    expect(/export async function startCheckout\(([^)]*)\)/.exec(code)?.[1]).toBe("lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown");
+    // Plan 30-11 (D-24): a first purchase sends its time zone too, as a move up always has. It only words a day.
+    expect(/export async function startCheckout\(([^)]*)\)/.exec(code)?.[1]).toBe("lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown, timeZone: unknown");
     expect(/export async function moveUpOffer\(([^)]*)\)/.exec(code)?.[1]).toBe("timeZone: unknown");
     expect(/export async function startMoveUp\(([^)]*)\)/.exec(code)?.[1]).toBe("agreed: unknown, wordsVersion: unknown, returnTo: unknown, timeZone: unknown");
   });

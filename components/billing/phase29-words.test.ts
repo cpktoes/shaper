@@ -171,6 +171,7 @@ export function phase29Words(): WordsEntry[] {
   add("Their last payment was never finished", "a shaper whose first payment stopped at the card or at the bank's check, if Stripe is still closing it", refusals.unfinished);
   add("They were signed out meanwhile", "rarely", refusals.signedOut);
   add("Too many tries", "after ten in an hour", refusals.tooMany);
+  add("The first payment's date can't be taken today (added in Phase 30)", "an early user buying by the month in their free month, on a few days of the year", refusals.notYet);
   add("Anything else", "rarely", refusals.tryAgain);
   add("Payment is not switched on", "nobody, once charging has started", refusals.notOpen, SAME);
 

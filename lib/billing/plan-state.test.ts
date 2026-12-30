@@ -1,5 +1,9 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { paidStanding } from "@/lib/entitlements/reader";
+import { foundingDates } from "@/lib/entitlements/founding";
+import { CARD_GRACE_DAYS, paidStanding } from "@/lib/entitlements/reader";
 import {
   LIVE_STATUSES,
   NO_PAID_FACTS,
@@ -8,13 +12,15 @@ import {
   isLiveStatus,
   countedPlans,
   liveCount,
+  opensBeforeFirstCharge,
   paidFactsFrom,
   storedTier,
   tierOfProduct,
+  type FirstChargeContext,
   type StoredPlan,
   type StripeSubscriptionLike,
 } from "./plan-state";
-import { PRODUCTS } from "./stripe-catalog";
+import { PRICES, PRODUCTS } from "./stripe-catalog";
 
 /**
  * Stripe's answer turned into the facts the account record keeps (Phase 29, plan 29-01), pinned as sentences about a
@@ -471,5 +477,328 @@ describe("what a plan really charges is read from the price on the plan (Phase 3
   it("a plan that moved down to a lower tier stores the lower plan's own price", () => {
     const stored: StoredPlan = { subscriptionId: "sub_made_up_one", paidTier: "high", paidStatus: "active", pastDueSince: null, amountCents: 777 };
     expect(paidFactsFrom(plan({ amount: 311, latest_invoice: { status: "open", created: T0 } }), stored)).toMatchObject({ tier: "low", amountCents: 311 });
+  });
+});
+
+describe("a plan an early user bought in their free month opens before its first payment, and nothing else does (plan 30-11, D-24, T-30-66)", () => {
+  /** Launch day: Jan 5, 2027 at 9:00 AM Pacific. The free month ends Feb 5, 2027 at the same hour. */
+  const LAUNCH = new Date("2027-01-05T17:00:00.000Z");
+  const ENDS = foundingDates(LAUNCH)!.freeUntil;
+  /** The first payment's moment as Stripe holds it: the free month's end, in seconds. */
+  const ANCHOR = ENDS.getTime() / 1000;
+  /** Ten days into the free month: the time of the read. `T0` is Jan 10, 2027 at noon UTC. */
+  const NOW = at(T0);
+  const CONTEXT: FirstChargeContext = { launchAt: LAUNCH, freeMonthEnds: ENDS, now: NOW };
+
+  const priceOf = (set: "normal" | "founders", tier: "low" | "high", interval: "month" | "year") => PRICES.find((price) => price.set === set && price.tier === tier && price.interval === interval)!.cents;
+  const productOf = (tier: "low" | "high") => (tier === "low" ? LOW_PRODUCT : HIGH_PRODUCT);
+  const TIERS = ["low", "high"] as const;
+  const INTERVALS = ["month", "year"] as const;
+
+  /** A plan bought in the free month as Stripe is expected to report it: in force, no bill, the first payment ahead. */
+  function bought(tier: "low" | "high" = "low", interval: "month" | "year" = "month", overrides: Parameters<typeof plan>[0] = {}): StripeSubscriptionLike {
+    return plan({
+      product: productOf(tier),
+      interval,
+      amount: priceOf("founders", tier, interval),
+      status: "active",
+      latest_invoice: null,
+      billing_cycle_anchor: ANCHOR,
+      periodStart: T0,
+      periodEnd: ANCHOR,
+      ...overrides,
+    });
+  }
+  /** A bill that was paid, made at a moment in Stripe's seconds. */
+  const paid = (created: number) => ({ status: "paid", created });
+  /** The record of an account that already holds the lower plan under this same plan's id. */
+  const HOLDS_LOWER: StoredPlan = { subscriptionId: "sub_made_up_one", paidTier: "low", paidStatus: "active", pastDueSince: null, amountCents: priceOf("founders", "low", "month") };
+
+  it("the prices this table is built from are the price list's own: the early user's is half the usual", () => {
+    for (const tier of TIERS) for (const interval of INTERVALS) expect(priceOf("founders", tier, interval) * 2).toBe(priceOf("normal", tier, interval));
+    expect([priceOf("founders", "low", "month"), priceOf("founders", "low", "year"), priceOf("founders", "high", "month"), priceOf("founders", "high", "year")]).toEqual([300, 2400, 750, 6000]);
+  });
+
+  describe("opens with no paid bill", () => {
+    const CASES = TIERS.flatMap((tier) => INTERVALS.flatMap((interval) => (["active", "trialing"] as const).map((status) => [tier, interval, status] as const)));
+
+    it.each(CASES)("the %s plan by the %s, %s: stored at the early user's price, paid up to the first payment's moment", (tier, interval, status) => {
+      const sub = bought(tier, interval, { status });
+      expect(opensBeforeFirstCharge(sub, CONTEXT)).toBe(true);
+      expect(paidFactsFrom(sub, NOTHING_STORED, CONTEXT)).toEqual({
+        subscriptionId: sub.id,
+        tier,
+        interval,
+        status,
+        periodEnd: ENDS,
+        cancelAt: null,
+        pastDueSince: null,
+        amountCents: priceOf("founders", tier, interval),
+      });
+      // And the reader holds it: nothing has been paid, and the plan is in force.
+      const facts = paidFactsFrom(sub, NOTHING_STORED, CONTEXT);
+      const record = { grantTier: null, grantEndsAt: null, paidTier: facts.tier, paidStatus: facts.status, paidPeriodEnd: facts.periodEnd, paidCancelAt: facts.cancelAt, pastDueSince: facts.pastDueSince };
+      expect(paidStanding(record, NOW)?.tier).toBe(tier);
+    });
+
+    it.each(CASES)("the %s plan by the %s, %s: the stored paid time ends at the first payment whether Stripe's period ends there, later, earlier or is missing", (tier, interval, status) => {
+      for (const periodEnd of [ANCHOR, ANCHOR + 30 * DAY, T0 + DAY, T0 + 365 * DAY]) {
+        expect(paidFactsFrom(bought(tier, interval, { status, periodEnd }), NOTHING_STORED, CONTEXT).periodEnd, String(periodEnd)).toEqual(ENDS);
+      }
+      const whole = bought(tier, interval, { status });
+      const [item] = whole.items.data;
+      const noPeriod = { ...whole, items: { data: [{ price: item.price } as (typeof whole.items.data)[number]] } };
+      expect(opensBeforeFirstCharge(noPeriod, CONTEXT)).toBe(true);
+      expect(paidFactsFrom(noPeriod, NOTHING_STORED, CONTEXT)).toMatchObject({ tier, periodEnd: ENDS });
+    });
+
+    it("whatever Stripe reports for the bill before the first payment: none, one not yet due, its id alone", () => {
+      for (const latest_invoice of [null, { status: "draft", created: T0 }, { status: "open", created: T0 }, { status: "void", created: T0 }, "in_made_up", { status: "paid", created: T0 }]) {
+        const sub = bought("high", "month", { latest_invoice });
+        expect(opensBeforeFirstCharge(sub, CONTEXT), JSON.stringify(latest_invoice)).toBe(true);
+        expect(paidFactsFrom(sub, NOTHING_STORED, CONTEXT), JSON.stringify(latest_invoice)).toMatchObject({ tier: "high", periodEnd: ENDS, amountCents: 750 });
+      }
+    });
+
+    it("one second before the first payment it still holds, and the top plan goes on a record that held the lower one", () => {
+      const justBefore: FirstChargeContext = { ...CONTEXT, now: new Date(ENDS.getTime() - 1000) };
+      expect(opensBeforeFirstCharge(bought("high", "year"), justBefore)).toBe(true);
+      expect(paidFactsFrom(bought("high", "year"), HOLDS_LOWER, justBefore)).toMatchObject({ tier: "high", interval: "year", amountCents: 6000, periodEnd: ENDS });
+    });
+
+    it("a free month that ends past a second: the moment Stripe was told, rounded up, is still that account's own", () => {
+      const ends = new Date(ENDS.getTime() + 400);
+      const context: FirstChargeContext = { ...CONTEXT, freeMonthEnds: ends };
+      expect(opensBeforeFirstCharge(bought("low", "month", { billing_cycle_anchor: ANCHOR + 1 }), context)).toBe(true);
+      // One second further on is past the free month's end as Stripe could have been told it.
+      expect(opensBeforeFirstCharge(bought("low", "month", { billing_cycle_anchor: ANCHOR + 2 }), context)).toBe(false);
+    });
+  });
+
+  describe("does not open, and the record keeps what it held", () => {
+    /** Each row is a plan as Stripe might report it and the account as the sync knows it. None may open anything. */
+    const ROWS: readonly (readonly [string, StripeSubscriptionLike, FirstChargeContext | null | undefined])[] = [
+      ...["incomplete", "incomplete_expired", "past_due", "unpaid", "paused", "canceled", "", "ACTIVE"].map((status) => [`Stripe's word for it is "${status}"`, bought("high", "month", { status }), CONTEXT] as const),
+      ["no first payment's moment at all", bought("high", "month", { billing_cycle_anchor: undefined }), CONTEXT],
+      ["a first payment's moment of nothing", bought("high", "month", { billing_cycle_anchor: null }), CONTEXT],
+      ["a first payment's moment that is not a whole number of seconds", bought("high", "month", { billing_cycle_anchor: ANCHOR - 0.5 }), CONTEXT],
+      ["a first payment's moment that is a text", bought("high", "month", { billing_cycle_anchor: String(ANCHOR) as never }), CONTEXT],
+      ["a first payment's moment already past", bought("high", "month"), { ...CONTEXT, now: new Date(ENDS.getTime() + 1000) }],
+      ["a first payment's moment that is now", bought("high", "month"), { ...CONTEXT, now: ENDS }],
+      ["a first payment one second after the free month's end", bought("high", "month", { billing_cycle_anchor: ANCHOR + 1 }), CONTEXT],
+      ["a first payment a month after the free month's end", bought("high", "month", { billing_cycle_anchor: ANCHOR + 30 * DAY }), CONTEXT],
+      ["a first payment before the launch moment", bought("high", "month", { billing_cycle_anchor: LAUNCH.getTime() / 1000 - DAY }), { ...CONTEXT, now: new Date(LAUNCH.getTime() - 2 * DAY * 1000) }],
+      ["a first payment at the launch moment itself", bought("high", "month", { billing_cycle_anchor: LAUNCH.getTime() / 1000 }), { ...CONTEXT, now: new Date(LAUNCH.getTime() - DAY * 1000) }],
+      ...TIERS.flatMap((tier) => INTERVALS.map((interval) => [`the normal price of the ${tier} plan by the ${interval}`, bought(tier, interval, { amount: priceOf("normal", tier, interval) }), CONTEXT] as const)),
+      ...[1, 299, 301, 0, -300, 300.5, null, undefined, "300", Number.NaN].map((amount) => [`an amount that is neither price (${String(amount)})`, bought("high", "month", { amount }), CONTEXT] as const),
+      ["the lower plan's early price on the top plan", bought("high", "month", { amount: priceOf("founders", "low", "month") }), CONTEXT],
+      ["the early price by the month on a plan by the year", bought("high", "year", { amount: priceOf("founders", "high", "month") }), CONTEXT],
+      ["a plan with no price figure", plan({ product: HIGH_PRODUCT, status: "active", latest_invoice: null, billing_cycle_anchor: ANCHOR }), CONTEXT],
+      ["two items", { ...bought("high", "month"), items: { data: [...bought("high", "month").items.data, ...bought("low", "month").items.data] } }, CONTEXT],
+      ["no item", bought("high", "month", { noItems: true }), CONTEXT],
+      ["a product that is not ours", bought("high", "month", { product: "prod_someone_elses" }), CONTEXT],
+      ["a period that is neither a month nor a year", bought("high", "month", { interval: "week" }), CONTEXT],
+      ["an account with no launch moment", bought("high", "month"), { ...CONTEXT, launchAt: null }],
+      ["an account with no free month's end", bought("high", "month"), { ...CONTEXT, freeMonthEnds: null }],
+      ["a launch moment that is not a time", bought("high", "month"), { ...CONTEXT, launchAt: new Date(Number.NaN) }],
+      ["a free month's end that is a text", bought("high", "month"), { ...CONTEXT, freeMonthEnds: ENDS.toISOString() as never }],
+      ["a read with no time", bought("high", "month"), { ...CONTEXT, now: new Date(Number.NaN) }],
+      ["no context at all", bought("high", "month"), undefined],
+      ["a context of nothing", bought("high", "month"), null],
+    ];
+
+    it.each(ROWS)("%s", (_name, sub, context) => {
+      expect(opensBeforeFirstCharge(sub, context)).toBe(false);
+      // With nothing held, nothing is stored as a plan: no tier and no price.
+      expect(paidFactsFrom(sub, NOTHING_STORED, context)).toMatchObject({ tier: null, amountCents: null });
+      // With the lower plan held under this plan's id, a plan above it stays the lower one, at the price it held.
+      const kept = paidFactsFrom(sub, HOLDS_LOWER, context);
+      expect(["low", null]).toContain(kept.tier);
+      expect(kept.tier).not.toBe("high");
+    });
+
+    it("the table is not empty-handed: the same plan with nothing wrong does open", () => {
+      expect(opensBeforeFirstCharge(bought("high", "month"), CONTEXT)).toBe(true);
+      expect(ROWS.length).toBeGreaterThan(40);
+    });
+
+    it("no plan at all opens nothing", () => {
+      expect(opensBeforeFirstCharge(null, CONTEXT)).toBe(false);
+      expect(paidFactsFrom(null, HOLDS_LOWER, CONTEXT)).toEqual(NO_PAID_FACTS);
+    });
+
+    it("read without the account's own moments, as every caller before this plan read it, the same plan waits for a paid bill", () => {
+      expect(paidFactsFrom(bought("high", "month"), NOTHING_STORED)).toMatchObject({ tier: null, amountCents: null, periodEnd: ENDS });
+      expect(paidFactsFrom(bought("high", "month", { latest_invoice: paid(T0) }), NOTHING_STORED)).toMatchObject({ tier: "high", amountCents: 750 });
+    });
+
+    it("the paid time of a plan that does not open is Stripe's own period, never the first payment's moment", () => {
+      const normalPrice = bought("high", "month", { amount: priceOf("normal", "high", "month"), periodEnd: T0 + 30 * DAY });
+      expect(paidFactsFrom(normalPrice, NOTHING_STORED, CONTEXT).periodEnd).toEqual(at(T0 + 30 * DAY));
+    });
+  });
+
+  describe("after the first payment's moment the plan is read like any other", () => {
+    const AFTER: FirstChargeContext = { ...CONTEXT, now: new Date(ENDS.getTime() + 60_000) };
+    /** The plan once Stripe has made its first bill: a period from the first payment's moment on. */
+    const billed = (tier: "low" | "high", invoice: StripeSubscriptionLike["latest_invoice"], overrides: Parameters<typeof plan>[0] = {}) =>
+      bought(tier, "month", { latest_invoice: invoice, periodStart: ANCHOR, periodEnd: ANCHOR + 30 * DAY, ...overrides });
+    const stored = (tier: "low" | "high"): StoredPlan => ({ subscriptionId: "sub_made_up_one", paidTier: tier, paidStatus: "active", pastDueSince: null, amountCents: priceOf("founders", tier, "month") });
+
+    it.each(TIERS)("a %s plan already stored keeps its plan while the first bill is open and unpaid", (tier) => {
+      const sub = billed(tier, { status: "open", created: ANCHOR });
+      expect(opensBeforeFirstCharge(sub, AFTER)).toBe(false);
+      expect(paidFactsFrom(sub, stored(tier), AFTER)).toMatchObject({ tier, status: "active", periodEnd: at(ANCHOR + 30 * DAY), amountCents: priceOf("founders", tier, "month") });
+    });
+
+    it.each(TIERS)("a %s plan never stored gets nothing until the bill is paid", (tier) => {
+      for (const invoice of [null, { status: "open", created: ANCHOR }, { status: "draft", created: ANCHOR }]) {
+        expect(paidFactsFrom(billed(tier, invoice), NOTHING_STORED, AFTER), JSON.stringify(invoice)).toMatchObject({ tier: null, amountCents: null });
+      }
+    });
+
+    it.each(TIERS)("a paid bill stores the %s plan as ever, with the period Stripe gives", (tier) => {
+      for (const before of [NOTHING_STORED, stored(tier)]) {
+        expect(paidFactsFrom(billed(tier, paid(ANCHOR)), before, AFTER)).toMatchObject({
+          tier,
+          status: "active",
+          periodEnd: at(ANCHOR + 30 * DAY),
+          amountCents: priceOf("founders", tier, "month"),
+          pastDueSince: null,
+        });
+      }
+    });
+
+    it("a first bill that fails: past due from the failure's own time, kept at every later read, and held by the reader for 14 days from it and no longer", () => {
+      const failedAt = ANCHOR + 3600;
+      const failed = billed("high", { status: "open", created: failedAt }, { status: "past_due" });
+      const facts = paidFactsFrom(failed, stored("high"), AFTER);
+      expect(facts).toMatchObject({ tier: "high", status: "past_due", pastDueSince: at(failedAt), amountCents: 750 });
+
+      // A second failure, days later, never moves the first one's time.
+      const again = billed("high", { status: "open", created: failedAt + 3 * DAY }, { status: "past_due" });
+      const later = paidFactsFrom(again, { ...stored("high"), paidStatus: "past_due", pastDueSince: at(failedAt) }, { ...AFTER, now: at(failedAt + 3 * DAY) });
+      expect(later.pastDueSince).toEqual(at(failedAt));
+
+      const record = { grantTier: null, grantEndsAt: null, paidTier: facts.tier, paidStatus: facts.status, paidPeriodEnd: facts.periodEnd, paidCancelAt: facts.cancelAt, pastDueSince: facts.pastDueSince };
+      const lastSecond = at(failedAt + CARD_GRACE_DAYS * DAY - 1);
+      expect(CARD_GRACE_DAYS).toBe(14);
+      expect(paidStanding(record, lastSecond)).toMatchObject({ tier: "high", fixBy: at(failedAt + 14 * DAY) });
+      expect(paidStanding(record, at(failedAt + 14 * DAY))).toBeNull();
+    });
+
+    it("a first bill that fails on a plan the record never held opens nothing", () => {
+      const failed = billed("high", { status: "open", created: ANCHOR + 3600 }, { status: "past_due" });
+      expect(paidFactsFrom(failed, NOTHING_STORED, AFTER)).toMatchObject({ tier: null, status: "past_due" });
+    });
+  });
+
+  describe("cancelled before the first payment", () => {
+    const record = (facts: ReturnType<typeof paidFactsFrom>) => ({
+      grantTier: null,
+      grantEndsAt: null,
+      paidTier: facts.tier,
+      paidStatus: facts.status,
+      paidPeriodEnd: facts.periodEnd,
+      paidCancelAt: facts.cancelAt,
+      pastDueSince: facts.pastDueSince,
+    });
+
+    it.each([
+      ["Stripe says it ends with the period, and reports a period that ends later", bought("high", "month", { cancel_at_period_end: true, periodEnd: ANCHOR + 30 * DAY })],
+      ["Stripe says it ends with the period, and reports a period that ends at the first payment", bought("high", "month", { cancel_at_period_end: true })],
+      ["Stripe names the moment it ends: the first payment's own", bought("high", "month", { cancel_at: ANCHOR })],
+      ["the lower plan, ending with the period", bought("low", "year", { cancel_at_period_end: true, periodEnd: T0 + 365 * DAY })],
+    ])("%s: the stored end is the first payment's moment, and the reader holds the plan until that moment exactly and not a second more", (_name, sub) => {
+      expect(opensBeforeFirstCharge(sub, CONTEXT)).toBe(true);
+      const facts = paidFactsFrom(sub, NOTHING_STORED, CONTEXT);
+      expect(facts.cancelAt).toEqual(ENDS);
+      expect(facts.periodEnd).toEqual(ENDS);
+      expect(paidStanding(record(facts), new Date(ENDS.getTime() - 1000))?.tier).toBe(facts.tier);
+      expect(paidStanding(record(facts), new Date(ENDS.getTime() - 1000))?.until).toEqual(ENDS);
+      expect(paidStanding(record(facts), ENDS)).toBeNull();
+      expect(paidStanding(record(facts), new Date(ENDS.getTime() + 1000))).toBeNull();
+    });
+
+    it("a moment Stripe names that is sooner than the first payment is kept: the plan stops then", () => {
+      const sooner = T0 + 5 * DAY;
+      const facts = paidFactsFrom(bought("high", "month", { cancel_at: sooner }), NOTHING_STORED, CONTEXT);
+      expect(facts.cancelAt).toEqual(at(sooner));
+      expect(paidStanding(record(facts), at(sooner))).toBeNull();
+    });
+
+    it("ended outright before the first payment: stored as ended, and it opens nothing", () => {
+      const ended = bought("high", "month", { status: "canceled", canceled_at: T0 + DAY, ended_at: T0 + DAY });
+      expect(opensBeforeFirstCharge(ended, CONTEXT)).toBe(false);
+      const facts = paidFactsFrom(ended, HOLDS_LOWER, CONTEXT);
+      expect(facts.status).toBe("canceled");
+      expect(paidStanding(record(facts), NOW)).toBeNull();
+    });
+  });
+
+  describe("the rule has one caller", () => {
+    const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+    const RULE = "opensBeforeFirstCharge";
+    const HOME = "lib/billing/plan-state.ts";
+    /**
+     * Files besides the rule's own that may name it. None today. Plan 30-12 (an unpaid lower plan that buys the top
+     * one) adds its own file here, with the reason, if it has to ask the same question.
+     */
+    const ALSO_NAMED_IN: readonly string[] = [];
+
+    /** A file's code with its comments taken out, so a sentence about the rule is never taken for a call. */
+    const codeOf = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+    function sourceFiles(dir: string): string[] {
+      return readdirSync(join(REPO_ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
+        const path = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) return entry.name === "__fixtures__" || entry.name === "node_modules" ? [] : sourceFiles(path);
+        return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+      });
+    }
+
+    /** What is wrong with where the rule is named: a file that may not name it, or its own file calling it more than once. */
+    function complaints(files: ReadonlyMap<string, string>): string[] {
+      const found: string[] = [];
+      for (const [file, source] of files) {
+        const named = codeOf(source).match(new RegExp(`\\b${RULE}\\b`, "g"))?.length ?? 0;
+        if (named === 0) continue;
+        if (file === HOME) {
+          // Its own file names it twice: where it is written, and the one call.
+          if (named !== 2) found.push(`${file} names ${RULE} ${named} times`);
+        } else if (!ALSO_NAMED_IN.includes(file)) {
+          found.push(`${file} names ${RULE}`);
+        }
+      }
+      return found;
+    }
+
+    const FILES = new Map(["lib", "app", "components"].flatMap((dir) => sourceFiles(dir)).map((file) => [file.split(sep).join("/"), readFileSync(join(REPO_ROOT, file), "utf8")] as const));
+
+    it("the walk reads the app's own code: hundreds of files, the rule's home among them, and no test", () => {
+      expect(FILES.size).toBeGreaterThan(300);
+      expect(FILES.has(HOME)).toBe(true);
+      expect(FILES.has("app/actions/billing.ts")).toBe(true);
+      expect([...FILES.keys()].filter((file) => /\.test\.|__fixtures__/.test(file))).toEqual([]);
+      expect(relative(REPO_ROOT, join(REPO_ROOT, HOME)).split(sep).join("/")).toBe(HOME);
+    });
+
+    it("it is called from paidFactsFrom and from nowhere else under lib/, app/ and components/", () => {
+      expect(complaints(FILES)).toEqual([]);
+      const home = codeOf(FILES.get(HOME)!);
+      expect(home).toContain(`export function ${RULE}(`);
+      const caller = home.slice(home.indexOf("export function paidFactsFrom("));
+      expect(caller.match(new RegExp(`\\b${RULE}\\(`, "g"))).toHaveLength(1);
+    });
+
+    it("a second caller is caught, by its file: another file, and a second call in the rule's own", () => {
+      const elsewhere = new Map(FILES).set("lib/billing/move-up.ts", `${FILES.get("lib/billing/move-up.ts") ?? ""}\nconst open = ${RULE}(plan, context);\n`);
+      expect(complaints(elsewhere)).toEqual([`lib/billing/move-up.ts names ${RULE}`]);
+      const twice = new Map(FILES).set(HOME, `${FILES.get(HOME)}\nexport const alsoOpen = (plan: never) => ${RULE}(plan, null);\n`);
+      expect(complaints(twice)).toEqual([`${HOME} names ${RULE} 3 times`]);
+      // A sentence about the rule in a comment is not a call.
+      const said = new Map(FILES).set("lib/billing/sync.ts", `${FILES.get("lib/billing/sync.ts")}\n// ${RULE} decides this, in plan-state.ts.\n/** See ${RULE}. */\n`);
+      expect(complaints(said)).toEqual([]);
+    });
   });
 });

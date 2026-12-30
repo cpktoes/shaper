@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { planDayText, planLastDayText } from "@/lib/billing/plan-view";
+import { planDayText, planLastDayText, planViewOf } from "@/lib/billing/plan-view";
 import {
   FREE_MONTHS,
   FREE_MONTH_STRIP_DAYS,
+  FREE_MONTH_TIER,
   HALF_PRICE_DAYS,
   foundingDates,
   foundingWindow,
   lastWholeDayText,
+  monthsOnUtc,
   type EarlyUserView,
 } from "./founding";
+import { earlyStanding, entitlementsFor } from "./reader";
 
 /**
  * The one rule for an early user's dates (Phase 30, D-01, D-02, D-13), pinned as sentences about a shaper.
@@ -109,6 +112,48 @@ describe("foundingDates: every early-user date comes from the launch moment alon
 
   it("a moment so far off that its dates could not be times gives no dates, never a date that is not one", () => {
     expect(foundingDates(new Date(8.64e15))).toBeNull();
+  });
+});
+
+describe("monthsOnUtc: a number of calendar months on, as Stripe counts a plan's period (plan 30-11, D-24)", () => {
+  const on = (iso: string, months: number) => new Date(monthsOnUtc(Date.parse(iso), months)).toISOString();
+
+  it("is the rule the free month's end is worked out by", () => {
+    for (let day = 0; day < 366; day += 1) {
+      const launch = new Date(Date.UTC(2027, 0, 1 + day, 17, 30, 15, 250));
+      expect(monthsOnUtc(launch.getTime(), FREE_MONTHS), launch.toISOString()).toBe(foundingDates(launch)!.freeUntil.getTime());
+    }
+  });
+
+  it("keeps the day number and the time of day, in UTC", () => {
+    expect(on("2027-01-05T17:00:00.000Z", 1)).toBe("2027-02-05T17:00:00.000Z");
+    expect(on("2027-01-05T17:00:00.000Z", 12)).toBe("2028-01-05T17:00:00.000Z");
+    expect(on("2027-12-15T23:59:59.999Z", 1)).toBe("2028-01-15T23:59:59.999Z");
+  });
+
+  it("a day the later month does not have becomes that month's last day", () => {
+    for (const day of ["28", "29", "30", "31"]) expect(on(`2027-01-${day}T17:00:00.000Z`, 1)).toBe("2027-02-28T17:00:00.000Z");
+    expect(on("2028-01-31T17:00:00.000Z", 1)).toBe("2028-02-29T17:00:00.000Z");
+    expect(on("2027-03-31T16:00:00.000Z", 1)).toBe("2027-04-30T16:00:00.000Z");
+    expect(on("2028-02-29T08:00:00.000Z", 12)).toBe("2029-02-28T08:00:00.000Z");
+  });
+
+  it("so a later start can have an earlier end: the morning of the 29th ends before the evening of the 28th does", () => {
+    expect(monthsOnUtc(Date.parse("2027-01-29T08:00:00.000Z"), 1)).toBeLessThan(monthsOnUtc(Date.parse("2027-01-28T17:00:00.000Z"), 1));
+  });
+
+  it("a time that is not one gives no time", () => {
+    expect(Number.isNaN(monthsOnUtc(Number.NaN, 1))).toBe(true);
+  });
+});
+
+describe("the plan the free month gives", () => {
+  it("is the lower paid plan, and the one the reader and Your plan put an early user on in the free month", () => {
+    expect(FREE_MONTH_TIER).toBe("low");
+    const record = { grantTier: null, grantEndsAt: null, foundingLaunchAt: LAUNCH };
+    const now = from(LAUNCH, DAY);
+    expect(entitlementsFor({ record, mode: "on", signedIn: true, view: null, now }).tier).toBe(FREE_MONTH_TIER);
+    expect(planViewOf(null, null, now, earlyStanding(record, now))).toMatchObject({ kind: "free-month", tier: FREE_MONTH_TIER });
   });
 });
 

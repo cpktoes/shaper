@@ -29,6 +29,16 @@
  * gained a parameter. If the day cannot be read there are no words to agree to, so nothing is sold: the press is
  * answered "try again" before any yes is stored and before Stripe is asked for a page.
  *
+ * **A plan bought in the free month (Phase 30, plan 30-11; D-24).** An early user who buys while their free month is
+ * open gives a card that day and is first charged at the moment the free month ends. Whether a purchase is such a
+ * purchase, and what that moment is, come from the caller's own record and the server's clock
+ * (`lib/billing/checkout.ts`). `startCheckout` takes one thing more from the browser for it, as `unknown`: its time
+ * zone, for writing the day of that first payment in the words as the shaper's own calendar reads it. It is cut down
+ * to a zone's name (`zoneOf`) and handed to nothing but the day's formatter; a zone nobody knows is the server's own.
+ * A different zone can only change the words, and words the server would not show are answered with the server's own.
+ * `refreshMyPlan` answers the moment of that first payment beside the plan, read by the reader's own rule from the
+ * caller's own record, so the note on the way back can say which day the plan starts.
+ *
  * **Who is selling (Phase 30, D-19).** Both payment windows show every buyer the seller's legal name and full street
  * address before they pay. The two are the founder's own, kept in two server settings and read in one file
  * (`lib/seller-server.ts`); the address is his home, so it is sent to a browser only by `sellerLine`, as the answer to
@@ -130,7 +140,7 @@ import { syncForOwner } from "@/lib/billing/sync";
 import { readAccountEntitlement } from "@/lib/db/queries";
 import { standInEarlyStanding, standInHeldForGood, standInPlanFacts } from "@/lib/early-user-server";
 import { entitlementsOrThrow, requireEntitlements, resolveEntitlements } from "@/lib/entitlements-server";
-import { paidStanding, type EarlyStanding } from "@/lib/entitlements/reader";
+import { earlyStanding, paidStanding, type AccountRecord, type EarlyStanding } from "@/lib/entitlements/reader";
 import type { PaidTierId, TierId } from "@/lib/entitlements/tier-table";
 import { readTermsDay } from "@/lib/legal/read-document";
 import { peekVisitorWindow, recordVisitorHit, type VisitorWindowStore } from "@/lib/rate-limit/visitor-window";
@@ -160,14 +170,23 @@ export type StartCheckoutResult =
   | { kind: "words-changed"; words: AgreementWords | null; version: string; why: "price" | "words"; halfPriceEndedAt: string | null }
   | { kind: "not-agreed" }
   | { kind: "too-many" }
+  /**
+   * An early user's plan by the month, bought in the free month, whose first payment's date Stripe would refuse on
+   * this one day (plan 30-11, D-24). Nothing was agreed to or charged; the window says to try again in a few hours or
+   * choose by the year.
+   */
+  | { kind: "not-yet" }
   | { kind: "try-again" };
 
 /** What reading the caller's plan again answers. */
 export type RefreshPlanResult =
   | { kind: "sign-in" }
   | { kind: "not-open" }
-  /** A paid plan is in force, on this tier. */
-  | { kind: "plan"; tier: PaidTierId }
+  /**
+   * A paid plan is in force, on this tier. `firstPaymentAt` is an instant, as text, only for a plan bought in the free
+   * month whose first payment is still ahead (D-24): the moment it is taken. Null for every other plan.
+   */
+  | { kind: "plan"; tier: PaidTierId; firstPaymentAt: string | null }
   /** No paid plan is in force yet. On the way back from paying, the page asks again in a moment. */
   | { kind: "no-plan" }
   | { kind: "try-again" };
@@ -306,13 +325,23 @@ function wordsChanged(answer: WordsChanged): StartCheckoutResult {
 }
 
 /**
+ * When a plan bought in the free month is first paid for, as a text instant, while that is still ahead: the reader's
+ * own answer for one record at `now` (D-24). Null for every other plan and for no record.
+ */
+function firstPaymentIn(record: AccountRecord | null, now: Date): string | null {
+  return earlyStanding(record, now)?.firstPaymentAt?.toISOString() ?? null;
+}
+
+/**
  * The plan the account's own stored record holds, for a caller who has met the limit on reading Stripe. Never "no
  * plan": the record can be a moment behind Stripe, so with no plan in it the answer is to try again.
  */
 async function storedPlan(userId: string): Promise<RefreshPlanResult> {
   try {
-    const standing = paidStanding(await readAccountEntitlement(userId), new Date());
-    return standing === null ? { kind: "try-again" } : { kind: "plan", tier: standing.tier };
+    const now = new Date();
+    const record = await readAccountEntitlement(userId);
+    const standing = paidStanding(record, now);
+    return standing === null ? { kind: "try-again" } : { kind: "plan", tier: standing.tier, firstPaymentAt: firstPaymentIn(record, now) };
   } catch {
     return { kind: "try-again" };
   }
@@ -324,9 +353,14 @@ async function storedPlan(userId: string): Promise<RefreshPlanResult> {
  *
  * The words it must carry are the ones of the offer the real road's own rule (`checkoutOfferFor`) makes the pretend
  * shaper: the early user's words where the launch moment the cookie names leaves the 60 days open, and the normal
- * words otherwise (Phase 30).
+ * words otherwise (Phase 30). In the pretend shaper's free month those words name the day of the first payment, for
+ * the zone the browser named (plan 30-11).
+ *
+ * One answer of the real road is never given here: `not-yet`, for a first payment's date Stripe would refuse. It is a
+ * question about Stripe, which this road never asks, and it turns on the calendar day, so asking it here would make
+ * the browser suite pass or fail by the date it is run on. `lib/billing/checkout.test.ts` holds it on the real road.
  */
-async function standInCheckout(lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown): Promise<StartCheckoutResult> {
+async function standInCheckout(lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown, timeZone: unknown): Promise<StartCheckoutResult> {
   const choice = await billingStandInForRequest();
   if (choice === null) return { kind: "sign-in" };
 
@@ -347,7 +381,7 @@ async function standInCheckout(lookupKey: unknown, agreed: unknown, wordsVersion
   const plan = offeredPlanOf(lookupKey);
   const early = standInEarlyStanding(choice, held.tier, now);
   const termsDay = await readTermsDay();
-  const offer = plan === null ? null : checkoutOfferFor(plan, early, termsDay);
+  const offer = plan === null ? null : checkoutOfferFor(plan, early, termsDay, { now, timeZone: zoneOf(timeZone) });
 
   const said = billingStandInCheckout({ lookupKey, agreed, wordsVersion, choice, offerVersion: offer?.version });
   if (said === "unknown-plan" || plan === null) return { kind: "not-open" };
@@ -362,7 +396,7 @@ async function standInCheckout(lookupKey: unknown, agreed: unknown, wordsVersion
     case "unfinished":
       return { kind: "unfinished" };
     case "words-changed":
-      return wordsChanged(wordsChangedFor(plan, offer, early, wordsVersion, termsDay));
+      return wordsChanged(wordsChangedFor(plan, offer, early, wordsVersion, termsDay, zoneOf(timeZone)));
     case "go":
       return { kind: "go", url: billingStandInAddress(origin, safeReturnPath(returnTo)) };
   }
@@ -370,22 +404,25 @@ async function standInCheckout(lookupKey: unknown, agreed: unknown, wordsVersion
 
 /**
  * `refreshMyPlan` for a caller with no session: "sign in", unless the browser suite's stand-in is in play. In play, the
- * plan is what the stand-in's cookie says Stripe holds, by the reader's own rule. See the header.
+ * plan is what the stand-in's cookie says Stripe holds, by the reader's own rule, and the moment of a first payment
+ * still ahead is the reader's own answer for the pretend record. See the header.
  */
 async function standInPlan(): Promise<RefreshPlanResult> {
   const choice = await billingStandInForRequest();
   if (choice === null) return { kind: "sign-in" };
 
-  let open: boolean;
+  let held: Awaited<ReturnType<typeof requireEntitlements>>;
   try {
-    open = await paymentIsOpen();
+    held = await requireEntitlements();
   } catch {
     return { kind: "try-again" };
   }
-  if (!open || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
+  if (!held.live || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
 
-  const standing = billingStandInStanding(choice, new Date());
-  return standing === null ? { kind: "no-plan" } : { kind: "plan", tier: standing.tier };
+  const now = new Date();
+  const standing = billingStandInStanding(choice, now);
+  if (standing === null) return { kind: "no-plan" };
+  return { kind: "plan", tier: standing.tier, firstPaymentAt: standInEarlyStanding(choice, held.tier, now)?.firstPaymentAt?.toISOString() ?? null };
 }
 
 /**
@@ -570,9 +607,9 @@ async function standInSellerLine(): Promise<SellerLineResult> {
   return sellerAnswer();
 }
 
-export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown): Promise<StartCheckoutResult> {
+export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown, timeZone: unknown): Promise<StartCheckoutResult> {
   const { userId } = await auth();
-  if (!userId) return standInCheckout(lookupKey, agreed, wordsVersion, returnTo);
+  if (!userId) return standInCheckout(lookupKey, agreed, wordsVersion, returnTo, timeZone);
 
   let buyer: Awaited<ReturnType<typeof buyerOnRecord>>;
   try {
@@ -610,6 +647,8 @@ export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVe
       heldForGood: buyer.heldForGood,
       // The day the Terms of Service are dated, read on the server from their own page: the words name them by it.
       termsDay: await readTermsDay(),
+      // Where the shaper is, for writing the day of a first payment that waits (D-24). Nothing else reads it.
+      timeZone: zoneOf(timeZone),
     });
     switch (outcome.kind) {
       case "go":
@@ -622,6 +661,7 @@ export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVe
       case "not-agreed":
       case "too-many":
       case "unfinished":
+      case "not-yet":
         return { kind: outcome.kind };
       case "words-changed":
         return wordsChanged(outcome);
@@ -663,10 +703,22 @@ export async function refreshMyPlan(): Promise<RefreshPlanResult> {
   try {
     const synced = await syncForOwner(deps, userId);
     if (synced.kind !== "synced" || synced.standing === null) return { kind: "no-plan" };
-    return { kind: "plan", tier: synced.standing.tier };
+    return { kind: "plan", tier: synced.standing.tier, firstPaymentAt: await firstPaymentOf(userId) };
   } catch (error) {
     console.error("billing: a plan could not be read from Stripe:", describeStripeError(error));
     return { kind: "try-again" };
+  }
+}
+
+/**
+ * When the caller's own plan is first paid for, read from their own record just after Stripe was (D-24). A record
+ * that can't be read answers none: the plan is in force either way, and the note then says what every buyer reads.
+ */
+async function firstPaymentOf(userId: string): Promise<string | null> {
+  try {
+    return firstPaymentIn(await readAccountEntitlement(userId), new Date());
+  } catch {
+    return null;
   }
 }
 

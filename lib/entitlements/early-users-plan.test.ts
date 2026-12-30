@@ -602,7 +602,7 @@ describe("neither at no instant: a once hand-marked account is never left with n
   ])("%s: the lower paid tier from the free month, the two dates, and not held for good", (_name, ms) => {
     const now = at(LAUNCH, ms);
     expect(on(now).tier).toBe("low");
-    expect(earlyStanding(record, now)).toEqual({ freeUntil: dates.freeUntil, halfPriceUntil: dates.halfPriceUntil, halfPriceEndedAt: null });
+    expect(earlyStanding(record, now)).toEqual({ freeUntil: dates.freeUntil, halfPriceUntil: dates.halfPriceUntil, halfPriceEndedAt: null, freeMonthEnds: dates.freeUntil, firstPaymentAt: null });
     expect(heldForGood(record, now)).toBe(false);
   });
 
