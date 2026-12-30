@@ -9,6 +9,8 @@ import { fillLegalDaysCommand } from "../../scripts/fill-legal-days";
 import { LEGAL_DOCUMENTS, termsEffectiveDay } from "./documents";
 import {
   EARLIEST_NEW_TERMS_GAP_DAYS,
+  EMAIL_NOT_SENT_OPTION,
+  LATEST_NEW_TERMS_GAP_DAYS,
   LegalDaysRefusal,
   NEW_PRIVACY_DAY_SLOT,
   NEW_TERMS_DAY_SLOT,
@@ -17,6 +19,7 @@ import {
   PAGES_LIVE_BEFORE_EMAIL_DAYS,
   effectiveDayOf,
   fillLegalDays,
+  goLiveDaysRefusal,
   newPrivacyDayFor,
   newTermsDayOf,
 } from "./fill-days";
@@ -46,6 +49,7 @@ describe("the counts", () => {
     expect(NEW_TERMS_NOTICE_DAYS).toBe(14);
     expect(PAGES_LIVE_BEFORE_EMAIL_DAYS).toBe(1);
     expect(EARLIEST_NEW_TERMS_GAP_DAYS).toBe(15);
+    expect(LATEST_NEW_TERMS_GAP_DAYS).toBe(60);
   });
 
   it("the three slots are the words page's own", () => {
@@ -95,6 +99,25 @@ describe("fillLegalDays", () => {
     expect(newTermsDayOf(fillLegalDays(TERMS, { noticeDay, newTermsDay: earliest }))).toBe(earliest);
   });
 
+  it("takes a new-terms day 60 days after the notice day, and refuses one a day later", () => {
+    const latest = addDays("2027-01-05", 60);
+    expect(newTermsDayOf(fillLegalDays(TERMS, { noticeDay: "2027-01-05", newTermsDay: latest }))).toBe(latest);
+    expect(refusalOf(() => fillLegalDays(TERMS, { noticeDay: "2027-01-05", newTermsDay: addDays(latest, 1) }))).toContain(longDayText(latest));
+    expect(refusalOf(() => fillLegalDays(TERMS, { noticeDay: "2027-01-05", newTermsDay: "2028-01-20" }))).toContain("too late");
+  });
+
+  it("refuses a notice day that is not after the older terms' own day, which the dated line names", () => {
+    const older = "2026-10-06";
+    expect(TERMS).toContain(`Until then the Terms dated ${longDayText(older)} apply to you.`);
+    for (const noticeDay of ["2026-01-05", "2026-09-01", older]) {
+      expect(refusalOf(() => fillLegalDays(TERMS, { noticeDay, newTermsDay: addDays(noticeDay, 15) }))).toBe(
+        "The notice day has to come after October 6, 2026, the day of the terms the new ones replace.",
+      );
+    }
+    const after = addDays(older, 1);
+    expect(effectiveDayOf(fillLegalDays(TERMS, { noticeDay: after, newTermsDay: addDays(after, 15) }))).toBe(after);
+  });
+
   it("refuses a new-terms day before the notice day", () => {
     expect(refusalOf(() => fillLegalDays(TERMS, { noticeDay: "2027-01-05", newTermsDay: "2026-12-01" }))).toContain("January 20, 2027");
   });
@@ -114,6 +137,8 @@ describe("fillLegalDays", () => {
       () => fillLegalDays(TERMS, { noticeDay: "2027-01-05" }),
       () => fillLegalDays(TERMS, { noticeDay: "2027-01-05", newTermsDay: "soon" }),
       () => fillLegalDays(TERMS, { noticeDay: "2027-01-05", newTermsDay: "2027-01-19" }),
+      () => fillLegalDays(TERMS, { noticeDay: "2027-01-05", newTermsDay: "2027-05-01" }),
+      () => fillLegalDays(TERMS, { noticeDay: "2026-10-01", newTermsDay: "2026-10-20" }),
       () => fillLegalDays(`${PRIVACY}[DATE]`, { noticeDay: "2027-01-05" }),
     ].map(refusalOf);
     for (const sentence of refusals) expect(sentence).toMatch(/^[A-Z][^\n.]*\.$/);
@@ -121,11 +146,45 @@ describe("fillLegalDays", () => {
   });
 });
 
+describe("the days against the day it is and the live terms", () => {
+  const today = "2027-01-05";
+  const older = { noticeDay: "2026-10-06", newTermsDay: null };
+  const at = { today, live: older, emailNotSent: false };
+
+  it("takes a notice day that is today or tomorrow, and no other", () => {
+    for (const [noticeDay, taken] of [["2026-01-05", false], ["2027-01-04", false], [today, true], ["2027-01-06", true], ["2027-01-07", false], ["2027-06-05", false], ["2028-01-05", false]] as const) {
+      const refusal = goLiveDaysRefusal({ noticeDay, newTermsDay: addDays(noticeDay, 20) }, at);
+      if (taken) expect(refusal, noticeDay).toBeNull();
+      else expect(refusal, noticeDay).toBe("The notice day is the day the pages go live, so it can only be today, January 5, 2027 (2027-01-05), or tomorrow, January 6, 2027 (2027-01-06).");
+    }
+    // The older terms' own day is no notice day, though the live page carries it.
+    expect(goLiveDaysRefusal({ noticeDay: "2026-10-06", newTermsDay: "2027-01-27" }, at)).not.toBeNull();
+  });
+
+  it("with the new terms live, their own notice day stands however old, so a late email can move the new-terms day later", () => {
+    const live = { noticeDay: "2027-01-05", newTermsDay: "2027-01-20" };
+    const later = { today: "2027-01-09", live, emailNotSent: false };
+    expect(goLiveDaysRefusal({ noticeDay: "2027-01-05", newTermsDay: "2027-01-27" }, later)).toBeNull();
+    expect(goLiveDaysRefusal({ noticeDay: "2027-01-05", newTermsDay: "2027-01-20" }, later)).toBeNull();
+    expect(goLiveDaysRefusal({ noticeDay: "2027-01-06", newTermsDay: "2027-01-27" }, later)).toContain("The notice day");
+  });
+
+  it("refuses an earlier new-terms day than the live terms carry, unless told the email has not gone", () => {
+    const live = { noticeDay: "2027-01-05", newTermsDay: "2027-01-27" };
+    const earlier = { noticeDay: "2027-01-05", newTermsDay: "2027-01-26" };
+    const refusal = goLiveDaysRefusal(earlier, { today, live, emailNotSent: false });
+    expect(refusal).toContain("January 27, 2027");
+    expect(refusal).toContain(EMAIL_NOT_SENT_OPTION);
+    expect(refusal).toMatch(/^[A-Z][^\n.]*\.$/);
+    expect(goLiveDaysRefusal(earlier, { today, live, emailNotSent: true })).toBeNull();
+  });
+});
+
 describe("reading the days back", () => {
   it("gives the two days that went in, for a run of days", () => {
     for (let step = 0; step < 430; step += 1) {
       const noticeDay = addDays("2026-12-30", step);
-      const newTermsDay = addDays(noticeDay, EARLIEST_NEW_TERMS_GAP_DAYS + (step % 9));
+      const newTermsDay = addDays(noticeDay, EARLIEST_NEW_TERMS_GAP_DAYS + (step % (LATEST_NEW_TERMS_GAP_DAYS - EARLIEST_NEW_TERMS_GAP_DAYS + 1)));
       const terms = fillLegalDays(TERMS, { noticeDay, newTermsDay });
       expect([effectiveDayOf(terms), newTermsDayOf(terms)]).toEqual([noticeDay, newTermsDay]);
       expect(termsEffectiveDay(terms)).toBe(longDayText(noticeDay));
@@ -159,6 +218,8 @@ describe("reading the days back", () => {
 });
 
 describe("the command of go-live day", () => {
+  /** The day these runs are made on, in California. */
+  const TODAY = "2027-01-05";
   const folders: string[] = [];
   afterEach(() => {
     for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
@@ -180,7 +241,7 @@ describe("the command of go-live day", () => {
 
   it("writes both live pages from the drafts, and says what must be in the same commit", () => {
     const root = folder();
-    const { exitCode, lines } = fillLegalDaysCommand(days("2027-01-05", "2027-01-22"), root);
+    const { exitCode, lines } = fillLegalDaysCommand(days("2027-01-05", "2027-01-22"), root, TODAY);
     expect(exitCode).toBe(0);
     const at = { noticeDay: "2027-01-05", newTermsDay: "2027-01-22" };
     expect(live(root)).toEqual([fillLegalDays(TERMS, at), fillLegalDays(PRIVACY, at)]);
@@ -198,14 +259,42 @@ describe("the command of go-live day", () => {
     expect(said).toContain("from January 6, 2027 to January 8, 2027");
   });
 
+  it.each([
+    ["last year typed for this one", days("2026-01-05", "2027-01-20")],
+    ["a day months off", days("2027-06-05", "2027-06-20")],
+    ["yesterday", days("2027-01-04", "2027-01-20")],
+  ])("refuses a notice day that is not today or tomorrow, and writes neither page: %s", (_name, args) => {
+    for (const check of [[], ["--check"]]) {
+      const root = folder();
+      const { exitCode, lines } = fillLegalDaysCommand([...args, ...check], root, TODAY);
+      expect(exitCode).toBe(1);
+      expect(lines[0]).toBe("Refused. Nothing was written.");
+      expect(lines[1]).toContain("The notice day");
+      expect(live(root)).toEqual(untouched);
+    }
+  });
+
+  it("run again days later, it moves the new-terms day later, and earlier only with the word that the email has not gone", () => {
+    const root = folder();
+    expect(fillLegalDaysCommand(days("2027-01-05", "2027-01-20"), root, TODAY).exitCode).toBe(0);
+    expect(fillLegalDaysCommand(days("2027-01-05", "2027-01-27"), root, "2027-01-08").exitCode).toBe(0);
+    const written = live(root);
+    const back = fillLegalDaysCommand(days("2027-01-05", "2027-01-20"), root, "2027-01-08");
+    expect(back.exitCode).toBe(1);
+    expect(back.lines[1]).toContain("January 27, 2027");
+    expect(live(root)).toEqual(written);
+    expect(fillLegalDaysCommand([...days("2027-01-05", "2027-01-20"), EMAIL_NOT_SENT_OPTION], root, "2027-01-08").exitCode).toBe(0);
+    expect(newTermsDayOf(live(root)[0])).toBe("2027-01-20");
+  });
+
   it("says so when the email can go on one day only", () => {
-    const said = fillLegalDaysCommand(days("2027-01-05", "2027-01-20"), folder()).lines.join("\n");
+    const said = fillLegalDaysCommand(days("2027-01-05", "2027-01-20"), folder(), TODAY).lines.join("\n");
     expect(said).toContain("on January 6, 2027 only");
   });
 
   it("--check says what it would write, and writes nothing", () => {
     const root = folder();
-    const { exitCode, lines } = fillLegalDaysCommand([...days("2027-01-05", "2027-01-20"), "--check"], root);
+    const { exitCode, lines } = fillLegalDaysCommand([...days("2027-01-05", "2027-01-20"), "--check"], root, TODAY);
     expect(exitCode).toBe(0);
     expect(lines.join("\n")).toContain("nothing was written");
     expect(lines.join("\n")).toContain("January 20, 2027");
@@ -225,7 +314,7 @@ describe("the command of go-live day", () => {
     });
     for (const check of [[], ["--check"]]) {
       const root = folder({ terms, privacy });
-      const { exitCode, lines } = fillLegalDaysCommand([...days(at.noticeDay, at.newTermsDay), ...check], root);
+      const { exitCode, lines } = fillLegalDaysCommand([...days(at.noticeDay, at.newTermsDay), ...check], root, TODAY);
       expect(exitCode).toBe(1);
       expect(lines).toContain(sentence);
       expect(live(root)).toEqual(untouched);
@@ -234,7 +323,7 @@ describe("the command of go-live day", () => {
 
   it("refuses when the new-terms day is not given, in the rule's own sentence", () => {
     const root = folder();
-    const { exitCode, lines } = fillLegalDaysCommand(["--notice-day", "2027-01-05"], root);
+    const { exitCode, lines } = fillLegalDaysCommand(["--notice-day", "2027-01-05"], root, TODAY);
     expect(exitCode).toBe(1);
     expect(lines).toContain(refusalOf(() => fillLegalDays(TERMS, { noticeDay: "2027-01-05" })));
     expect(live(root)).toEqual(untouched);
@@ -249,7 +338,7 @@ describe("the command of go-live day", () => {
     ["the same day twice", [...days("2027-01-05", "2027-01-20"), "--notice-day", "2027-01-06"]],
   ])("refuses %s, and writes nothing", (_name, args) => {
     const root = folder();
-    expect(fillLegalDaysCommand(args, root).exitCode).toBe(1);
+    expect(fillLegalDaysCommand(args, root, TODAY).exitCode).toBe(1);
     expect(live(root)).toEqual(untouched);
   });
 
@@ -258,7 +347,7 @@ describe("the command of go-live day", () => {
     ["privacy", { privacy: null }],
   ])("says so when the %s draft is missing, and writes nothing", (name, missing) => {
     const root = folder(missing);
-    const { exitCode, lines } = fillLegalDaysCommand(days("2027-01-05", "2027-01-20"), root);
+    const { exitCode, lines } = fillLegalDaysCommand(days("2027-01-05", "2027-01-20"), root, TODAY);
     expect(exitCode).toBe(1);
     expect(lines.join("\n")).toContain(`content/legal/drafts/${name}.md`);
     expect(live(root)).toEqual(untouched);

@@ -47,6 +47,10 @@ before production. Never set it for Development: the browser tests on this Mac p
 **Why 15 days.** The pages are live for a day before the email goes. The email then gives 14 days' notice of the new
 terms. So the new-terms day is never sooner than the notice day plus 15, and the command refuses anything sooner.
 
+**What else the command refuses.** A notice day that is not today or tomorrow in California, so last year can't be typed by
+mistake. A new-terms day more than 60 days after the notice day. And, once the new terms are live, an earlier new-terms day
+than they already carry, because the email may have named it. If the email has not gone, add `--the-email-has-not-gone`.
+
 An example: with launch day Jan 12, 2027, the last free day is Feb 11, 2027 and the half-price day is Mar 12, 2027. If the
 pages go live on Jan 5, 2027, the new-terms day can be Jan 20, 2027 or later, and the email can go from Jan 6, 2027.
 
@@ -111,7 +115,7 @@ The first four are an agent's, on your word. Do them on the day the branch is pu
   back for everyone who had put it away. If the email has gone out, it named the old day, so shapers need telling.
 - **Launch day passes and plans are still off:** nothing breaks. The pages and the note say plans start soon, and name no
   launch day.
-- **The email slips past its last day:** run the command again with the same notice day and a later new-terms day. Write the
+- **The email slips past its last day:** run the command again with the same notice day, which it still takes, and a later new-terms day. Write the
   two words pages again, `npm test`, commit and push. Then send.
 
 ## On launch day (Phase 32)
