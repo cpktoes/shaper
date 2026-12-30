@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { foundingDates } from "@/lib/entitlements/founding";
+import { foundingDates, lastWholeDayText } from "@/lib/entitlements/founding";
 import { CARD_GRACE_DAYS, earlyStanding, entitlementsFor, paidStanding, type AccountRecord } from "@/lib/entitlements/reader";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { LEGAL_DOCUMENTS, termsEffectiveDay } from "@/lib/legal/documents";
@@ -11,7 +11,7 @@ import { BILLING_COPY, offeredPlanOf } from "./billing-copy";
 import { MAX_CONSENTS_AN_HOUR, checkoutOfferFor, startCheckoutFor, type CheckoutInput } from "./checkout";
 import { endPlanForOwner } from "./end-plan";
 import { EARLY_COPY, earlyAgreementVersion } from "./early-copy";
-import { EARLY_USER_COPY, firstPaymentLine } from "./early-user-copy";
+import { EARLY_USER_COPY, cancelledNotChargedLine, firstPaymentLine } from "./early-user-copy";
 import { firstPaymentSeconds } from "./first-payment";
 import { foundersCents } from "./founders-guard";
 import { planViewDayText, planViewOf } from "./plan-view";
@@ -709,6 +709,23 @@ describe("cancelled before the first payment, a deleted account, and a first pay
     it("Your plan reads it as a plan on its way out, with the first payment's moment still on it", async () => {
       const { fake } = await cancelled();
       expect(viewOf(fake)).toMatchObject({ kind: "ending", tier: "low", day: FREE_MONTH_ENDS.toISOString(), firstPaymentAt: FREE_MONTH_ENDS.toISOString(), canMoveUp: false });
+    });
+
+    it("Your plan says it is cancelled and nothing will be charged, with the last whole day before the free month's end", async () => {
+      const { fake } = await cancelled();
+      expect(cancelledNotChargedLine(viewOf(fake), ZONE)).toBe(
+        `Your plan is cancelled, and you won't be charged. Its last day is Feb 4, 2027, then you're on the ${TIER_NAMES.free} plan. You keep every board.`,
+      );
+      // The day is the last one that is theirs from its first minute to its last: the plan stops during the next.
+      expect(cancelledNotChargedLine(viewOf(fake), ZONE)).toBe(EARLY_USER_COPY.yourPlan.cancelledNotCharged(lastWholeDayText(FREE_MONTH_ENDS, ZONE)!));
+    });
+
+    it("a plan Stripe sets to stop after the first payment reads today's cancelled sentence on Your plan", async () => {
+      const later = await boughtAndQuiet();
+      later.plan.cancel_at = Math.floor(FREE_MONTH_ENDS.getTime() / SECOND) + 10 * 24 * 60 * 60;
+      await syncFromStripe(later.fake.deps, later.customerId);
+      expect(viewOf(later.fake)).toMatchObject({ kind: "ending", firstPaymentAt: FREE_MONTH_ENDS.toISOString() });
+      expect(cancelledNotChargedLine(viewOf(later.fake), ZONE)).toBeNull();
     });
 
     it("the founder is told once, of a cancellation before the first payment", async () => {

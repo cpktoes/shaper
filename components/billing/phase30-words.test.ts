@@ -29,8 +29,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { BILLING_COPY, OFFERED_PLANS, START_NOW, agreementWords, moveUpWords, termsLineText, tickWords, type AgreementWords, type PlanInterval } from "@/lib/billing/billing-copy";
 import { EARLY_COPY, earlyAgreementWords, earlyMoveUpWords } from "@/lib/billing/early-copy";
-import { EARLY_USER_COPY, firstPaymentLine, freeMonthLines, moveUpHowLine, noPlanLines, planStartsNote } from "@/lib/billing/early-user-copy";
+import { EARLY_USER_COPY, cancelledNotChargedLine, firstPaymentLine, freeMonthLines, moveUpHowLine, noPlanLines, planStartsNote } from "@/lib/billing/early-user-copy";
 import { foundersCents } from "@/lib/billing/founders-guard";
+import type { PlanChange } from "@/lib/billing/plan-change";
 import { planDayText } from "@/lib/billing/plan-view";
 import { SELLER_BY_EMAIL, SELLER_COPY } from "@/lib/billing/seller-line";
 import { PLAN_NOTICE_COPY, buildPlanNotice, type PlanNoticeWho } from "@/lib/contact/plan-notice";
@@ -263,6 +264,13 @@ export function phase30Words(): WordsEntry[] {
     "Under that plan, above its button for the plan above, in place of the sentence about paying the difference",
     moveUpHowLine({ kind: "paid", canMoveUp: true, firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
   );
+  add(
+    SCREENS.yourPlan,
+    "The same plan, cancelled before its first payment",
+    mine.planName(GOOD),
+    cancelledNotChargedLine({ kind: "ending", day: DATES.freeUntil.toISOString(), firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
+    mine.keepIt,
+  );
   add(SCREENS.yourPlan, "After a plan that ended inside the 60 days", mine.planName(FAIR), ...noPlanLines(mine.ended(GOOD), { ended: true, halfPriceUntil: view.halfPriceUntil }, ZONE));
 
   // 8.
@@ -278,6 +286,28 @@ export function phase30Words(): WordsEntry[] {
   ] as const) {
     add(SCREENS.notes, `A new plan, a move up or a cancellation, ${who}: one new line`, noteLine(cents));
   }
+  // A plan bought in the free month (plan 30-12, D-24): what three notes say more, and the one new kind.
+  const waiting = { tier: "low", interval: "month", amountCents: early("low", "month") } as const;
+  const lineOf = (change: PlanChange, lead: string): string => {
+    const found = buildPlanNotice(change, JANE, LAUNCH.getTime())
+      .text.split("\n")
+      .filter((line) => line.startsWith(lead));
+    if (found.length !== 1) throw new Error(`the note has ${found.length} lines that start "${lead}"`);
+    return found[0];
+  };
+  add(
+    SCREENS.notes,
+    "A new plan or a move up, bought in the free month and not yet charged: one more line, under the price",
+    lineOf({ kind: "new-plan", ...waiting, firstPaymentAt: DATES.freeUntil }, PLAN_NOTICE_COPY.firstPaymentLead),
+  );
+  add(
+    SCREENS.notes,
+    "A cancellation before the first payment: one more line, under the day the plan ends",
+    lineOf({ kind: "cancelled", ...waiting, endsAt: DATES.freeUntil, beforeFirstPayment: true }, PLAN_NOTICE_COPY.cancelledBeforeFirstPayment),
+  );
+  const failed = buildPlanNotice({ kind: "first-payment-failed", ...waiting }, JANE, LAUNCH.getTime());
+  add(SCREENS.notes, "A first payment that doesn't go through: the subject", failed.subject);
+  add(SCREENS.notes, "A first payment that doesn't go through: the note's first line", failed.text.split("\n")[0]);
   const unearned = buildPlanNotice({ kind: "unearned-price", tier: "low", interval: "month", amountCents: early("low", "month") }, JANE, LAUNCH.getTime());
   add(SCREENS.notes, "A plan at the early user's price that nobody should have: the subject", unearned.subject);
   add(SCREENS.notes, "The same note: its first line", unearned.text.split("\n")[0]);
@@ -490,6 +520,7 @@ describe("the list leaves nothing out", () => {
     "EARLY_USER_COPY.yourPlan.freeMonthEnded": [planDayText(DATES.freeUntil, ZONE)],
     "EARLY_USER_COPY.yourPlan.firstPayment": [FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.yourPlan.moveUpOpensNow": [EPIC, FIRST_PAYMENT_DAY],
+    "EARLY_USER_COPY.yourPlan.cancelledNotCharged": [FREE_DAY],
     "EARLY_USER_COPY.note.startsOn": [GOOD, FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.note.openNow": [EPIC, FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.strip.sentence": [FREE_DAY, early("low", "month")],
