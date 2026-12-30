@@ -26,8 +26,12 @@
  * place of its button; and no plan is marked as the reader's and no Manage Your Plan line is drawn, whatever else was
  * handed in. Everything else is the ordinary page, from the same model. The words and their days are worked out on the
  * server, the same for every reader, so they are there from the first draw.
+ *
+ * Under the tax line, on both forms of the page, one link goes to the plan questions and answers (Phase 31, D-10). Its
+ * words and its address are handed in by the server, from `lib/faq/faq-links.ts`. That page is open whenever this one is.
  */
 
+import Link from "next/link";
 import { useState } from "react";
 import { ManageYourPlan } from "@/components/account/your-plan-page";
 import { PricingCard, useAwake } from "@/components/pricing/pricing-card";
@@ -75,14 +79,23 @@ export interface PricingToRead {
   cardStarts: string;
 }
 
+/** The link under the plans to the questions and answers: where it goes and what it says. */
+export interface PricingFaqLink {
+  href: string;
+  words: string;
+}
+
 export function PricingView({
   model,
   currentTier,
+  faq,
   toRead,
 }: {
   model: PricingModel;
   /** The signed-in shaper's plan, or null for a visitor and for a shaper whose plan could not be read. */
   currentTier: TierId | null;
+  /** The link to the plan questions and answers, under the tax line. */
+  faq: PricingFaqLink;
   /** The page to be read's lines, before plans start. Left out on the ordinary page. */
   toRead?: PricingToRead;
 }) {
@@ -152,6 +165,16 @@ export function PricingView({
       </ul>
       <p data-pricing-tax className="mt-3 text-[13px] text-surf-ink-muted">
         {PRICING_COPY.tax}
+      </p>
+      <p className="mt-2">
+        {/* A text link in the line: 44 dots tall for a finger, with no change to the line a mouse sees. */}
+        <Link
+          href={faq.href}
+          data-pricing-faq
+          className="focus-ring-accent rounded-sm text-sm font-bold text-surf-accent-ink underline-offset-4 hover:underline coarse:inline-flex coarse:min-h-11 coarse:items-center"
+        >
+          {faq.words}
+        </Link>
       </p>
       {/* Only for a shaper whose own plan is a paid one. A visitor, the free plan and an unreadable plan see no line. */}
       {ownTier !== null && ownTier !== "free" && <ManageYourPlan className="mt-2" />}

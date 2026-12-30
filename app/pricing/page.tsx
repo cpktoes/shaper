@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PricingView, type PricingToRead } from "@/components/pricing/pricing-view";
+import { PricingView, type PricingFaqLink, type PricingToRead } from "@/components/pricing/pricing-view";
 import { SiteFooter } from "@/components/site-footer";
 import { resolveEarlyUser, resolvePaidPrice } from "@/lib/early-user-server";
 import { resolveEntitlements } from "@/lib/entitlements-server";
 import { TIER_NAMES, type TierId } from "@/lib/entitlements/tier-table";
 import { NOT_FOUND_COPY } from "@/lib/error-pages/copy";
+import { FAQ_LINKS, FAQ_ROUTE } from "@/lib/faq/faq-links";
 import { resolveLaunchNotice } from "@/lib/launch-day-server";
 import { LAUNCH_COPY } from "@/lib/launch/launch-copy";
 import type { LaunchNotice } from "@/lib/launch/launch-day";
@@ -55,6 +56,9 @@ const COLUMN = "mx-auto max-w-[1080px] px-8 max-shell:px-4 [@media(max-height:50
  * switch's alone (`lib/launch/closed-until-launch.test.ts`).
  */
 
+/** The link under the plans to the questions and answers, on both forms of the page. That page is open whenever this one is (D-10). */
+const FAQ_LINK: PricingFaqLink = { href: FAQ_ROUTE, words: FAQ_LINKS.link };
+
 /** The three lines of the page to be read, as plain words, or null when there is no launch day to say. */
 function wordsToRead(notice: LaunchNotice): PricingToRead | null {
   const starts = LAUNCH_COPY.pricing.starts(notice);
@@ -78,7 +82,7 @@ function PricingFrame({ model, currentTier, toRead }: { model: PricingModel; cur
           {PRICING_COPY.headline}
         </h1>
         <p className="mt-2 max-w-[56ch] text-base text-surf-ink-muted">{PRICING_COPY.lead}</p>
-        <PricingView model={model} currentTier={currentTier} toRead={toRead} />
+        <PricingView model={model} currentTier={currentTier} faq={FAQ_LINK} toRead={toRead} />
       </div>
       <div className={`${COLUMN} pb-8 max-shell:pb-6`}>
         <SiteFooter className="mt-0" />
@@ -89,13 +93,12 @@ function PricingFrame({ model, currentTier, toRead }: { model: PricingModel; cur
 
 export default async function PricingPage() {
   const { entitlements, signedIn, unreadable } = await resolveEntitlements();
-  if (!entitlements.live) {
-    // Plans are not on. With a launch day the page can be read and nothing more; with none it is not found.
-    const toRead = wordsToRead(await resolveLaunchNotice());
-    if (toRead === null) notFound();
-    // Built for nobody, and nobody's plan is marked: what the reader holds, pays or is owed is never asked on this road.
-    return <PricingFrame model={buildPricingModel()} currentTier={null} toRead={toRead} />;
-  }
+  // Plans not on, and a launch day set: the page can be read and nothing more. Plans on is asked first, and wins.
+  const toRead = entitlements.live ? null : wordsToRead(await resolveLaunchNotice());
+  // Built for nobody, and nobody's plan is marked: what the reader holds, pays or is owed is never asked on this road.
+  if (toRead !== null) return <PricingFrame model={buildPricingModel()} currentTier={null} toRead={toRead} />;
+  // Plans not on and no launch day to say: the page does not exist, for anyone.
+  if (!entitlements.live) notFound();
   const [early, paid] = await Promise.all([resolveEarlyUser(), resolvePaidPrice()]);
   const model = buildPricingModel(undefined, undefined, paid === "unknown" ? undefined : { early, paid });
   return <PricingFrame model={model} currentTier={signedIn && !unreadable ? entitlements.tier : null} />;
