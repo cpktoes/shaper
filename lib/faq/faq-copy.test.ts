@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { BILLING_COPY, REFUND_DAYS } from "@/lib/billing/billing-copy";
+import { FIRST_PAYMENT_LEAD_MS } from "@/lib/billing/first-payment";
 import { CONTACT_ADDRESS } from "@/lib/contact/message";
 import { FREE_MONTHS, HALF_PRICE_DAYS } from "@/lib/entitlements/founding";
 import { CARD_GRACE_DAYS } from "@/lib/entitlements/reader";
@@ -123,10 +124,11 @@ describe("the answers a shaper leans on", () => {
     expect(answer(8)).not.toContain("$");
   });
 
-  it("answers 6 and 8 say nothing is charged before the free month ends (D-08)", () => {
-    expect(answer(6)).toContain("there's nothing to pay until it ends");
-    expect(answer(8)).toContain("nothing is charged before it ends");
-    expect(answer(8)).toContain("you're never charged");
+  it("answers 6 and 8 say nothing is charged before the free month ends, but for the last two hours the checkout charges at once in (D-08)", () => {
+    expect(FIRST_PAYMENT_LEAD_MS).toBe(2 * 60 * 60 * 1000);
+    expect(answer(6)).toContain("there's nothing to pay until it ends, unless you move up in its last two hours.");
+    expect(answer(8)).toContain("nothing is charged before it ends, unless you buy in its last two hours.");
+    expect(answer(8)).toContain("Cancel before your first payment and you're never charged.");
   });
 });
 
