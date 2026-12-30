@@ -3,24 +3,29 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CONTACT_ADDRESS } from "@/lib/contact/message";
 import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
-import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
+import { LEGAL_DOCUMENTS, SIGN_UP_CONSENT, TERMS_ROUTE, termsEffectiveDay } from "@/lib/legal/documents";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import { priceText } from "@/lib/pricing/price-text";
 import {
-  AGREEMENT_WORDS_VERSION,
   BILLING_COPY,
   KEPT_BOARDS_WORDS,
   OFFERED_PLANS,
   PRICE_NOTICE_DAYS,
   REFUND_DAYS,
+  TERMS_LINE_ROUTE,
+  agreementClosedWords,
   agreementText,
+  agreementTextOf,
   agreementVersionOf,
   agreementWords,
+  agreementWordsVersion,
   moveUpText,
   moveUpWords,
   moveUpWordsVersion,
   offeredLookupKey,
   offeredPlanOf,
+  termsLineOf,
+  termsLineText,
   wordsMark,
 } from "./billing-copy";
 import { PRICES, isFoundersLookupKey, lookupKeyFor } from "./stripe-catalog";
@@ -30,6 +35,16 @@ import { PRICES, isFoundersLookupKey, lookupKeyFor } from "./stripe-catalog";
  */
 
 const KEYS = OFFERED_PLANS.map((plan) => plan.lookupKey);
+
+/**
+ * The day the Terms of Service are dated, read from the real Terms page: the words name the Terms by it (Phase 30,
+ * D-17). Never typed here. Two made-up days stand in wherever a test needs the day to change or to be pinned.
+ */
+const TERMS_DAY = termsEffectiveDay(readFileSync(fileURLToPath(new URL(`../../${LEGAL_DOCUMENTS.terms.file}`, import.meta.url)), "utf8"))!;
+const MADE_UP_DAY = "March 2, 2027";
+const LATER_MADE_UP_DAY = "April 5, 2027";
+/** Everything that is not a day as the Terms page writes one. */
+const NOT_A_DAY = [null, undefined, "", " ", "soon", "March 2", "2027-03-02", "March 2, 2027.", "[NOTICE DAY]"] as const;
 
 /** Every text in the copy, functions called with a stand-in name. */
 function everyWord(): string[] {
@@ -41,12 +56,12 @@ function everyWord(): string[] {
   };
   visit(BILLING_COPY);
   for (const key of KEYS) {
-    visit(agreementWords(key));
-    visit(agreementText(key));
+    visit(agreementWords(key, TERMS_DAY));
+    visit(agreementText(key, TERMS_DAY));
   }
   for (const interval of ["month", "year"] as const) {
-    visit(moveUpWords(interval, "Jan 20, 2027"));
-    visit(moveUpText(interval, "Jan 20, 2027"));
+    visit(moveUpWords(interval, "Jan 20, 2027", TERMS_DAY));
+    visit(moveUpText(interval, "Jan 20, 2027", TERMS_DAY));
   }
   return found;
 }
@@ -71,8 +86,8 @@ describe("the plans on offer", () => {
     for (const key of KEYS) expect(isFoundersLookupKey(key), key).toBe(false);
     for (const price of PRICES.filter((one) => one.set === "founders")) {
       expect(offeredPlanOf(price.lookupKey), price.lookupKey).toBeNull();
-      expect(agreementWords(price.lookupKey), price.lookupKey).toBeNull();
-      expect(agreementText(price.lookupKey), price.lookupKey).toBeNull();
+      expect(agreementWords(price.lookupKey, TERMS_DAY), price.lookupKey).toBeNull();
+      expect(agreementText(price.lookupKey, TERMS_DAY), price.lookupKey).toBeNull();
     }
   });
 
@@ -80,15 +95,15 @@ describe("the plans on offer", () => {
     "%s is no plan: no words and no text to store",
     (value) => {
       expect(offeredPlanOf(value)).toBeNull();
-      expect(agreementWords(value)).toBeNull();
-      expect(agreementText(value)).toBeNull();
+      expect(agreementWords(value, TERMS_DAY)).toBeNull();
+      expect(agreementText(value, TERMS_DAY)).toBeNull();
     },
   );
 });
 
 describe("the agreement window's words (D-01, BILL-08)", () => {
   it.each(OFFERED_PLANS.map((plan) => [plan.lookupKey, plan] as const))("%s: the plan's name, its price and how often, from the tier table", (key, plan) => {
-    const words = agreementWords(key)!;
+    const words = agreementWords(key, TERMS_DAY)!;
     const name = TIER_NAMES[plan.tier];
     const price = priceText(plan.cents);
     expect(words.title).toBe(`Start your ${name} plan`);
@@ -96,14 +111,14 @@ describe("the agreement window's words (D-01, BILL-08)", () => {
     expect(words.lines[1]).toBe(`It renews every ${plan.interval} until you cancel. If the price is going to change, we tell you at least 30 days before you renew.`);
     // The other tier's name and the other interval are nowhere in this plan's window.
     const other = TIER_NAMES[plan.tier === "low" ? "high" : "low"];
-    const text = agreementText(key)!;
+    const text = agreementText(key, TERMS_DAY)!;
     expect(text).not.toContain(other);
     expect(text).not.toContain(plan.interval === "month" ? "year" : "month");
   });
 
   it("every plan's window says the same five things in the same order: the price, that it renews, cancelling, the refund, starting now", () => {
     for (const key of KEYS) {
-      const { lines } = agreementWords(key)!;
+      const { lines } = agreementWords(key, TERMS_DAY)!;
       expect(lines).toHaveLength(5);
       expect(lines[0]).toMatch(/plus tax where it applies\.$/);
       expect(lines[1]).toMatch(/^It renews every (month|year) until you cancel\. If the price is going to change, we tell you at least 30 days before you renew\.$/);
@@ -114,23 +129,24 @@ describe("the agreement window's words (D-01, BILL-08)", () => {
     expect(REFUND_DAYS).toBe(14);
   });
 
-  it("the box to tick asks for the plan to start now, and the two buttons are the same on every plan", () => {
+  it("the box to tick says the plan renews and asks for it to start now (D-18), and the two buttons are the same on every plan", () => {
     for (const key of KEYS) {
-      const words = agreementWords(key)!;
-      expect(words.tick).toBe("I agree, and I ask for my plan to start now.");
+      const words = agreementWords(key, TERMS_DAY)!;
+      expect(words.tick).toBe("I agree that my plan renews until I cancel, and I ask for it to start now.");
       expect(words.go).toBe("Continue to Payment");
       expect(words.cancel).toBe("Cancel");
     }
   });
 
-  it("the text stored with a yes is the title, the five lines and the tick box's label, a line each, and not the buttons", () => {
+  it("the text stored with a yes is the title, the five lines, the terms line and the tick box's label, a line each, and not the buttons", () => {
     for (const key of KEYS) {
-      const words = agreementWords(key)!;
-      const text = agreementText(key)!;
-      expect(text.split("\n")).toEqual([words.title, ...words.lines, words.tick]);
+      const words = agreementWords(key, TERMS_DAY)!;
+      const text = agreementText(key, TERMS_DAY)!;
+      expect(text.split("\n")).toEqual([words.title, ...words.lines, termsLineText(words.terms), words.tick]);
+      expect(text).toBe(agreementTextOf(words));
       expect(text).not.toContain(words.go);
     }
-    expect(agreementText("low_month")).toBe(
+    expect(agreementText("low_month", TERMS_DAY)).toBe(
       [
         `Start your ${TIER_NAMES.low} plan`,
         `The ${TIER_NAMES.low} plan is ${priceText(TIER_PRICE_CENTS.low.month)} a month, plus tax where it applies.`,
@@ -138,21 +154,62 @@ describe("the agreement window's words (D-01, BILL-08)", () => {
         "You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for.",
         "Email support@shaperassistant.com within 14 days of your first payment and you get a full refund, or more where the law gives you more.",
         "Your plan starts straight away.",
-        "I agree, and I ask for my plan to start now.",
+        `Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`,
+        "I agree that my plan renews until I cancel, and I ask for it to start now.",
       ].join("\n"),
     );
+  });
+
+  it("every window carries the terms line in three pieces: what comes before the link, the Terms' own name, and what comes after (D-17)", () => {
+    const windows = [...KEYS.map((key) => agreementWords(key, TERMS_DAY)!), moveUpWords("month", "Jan 20, 2027", TERMS_DAY), moveUpWords("year", "Jan 20, 2027", TERMS_DAY)];
+    expect(windows).toHaveLength(6);
+    for (const words of windows) {
+      expect(words.terms).toEqual({ before: "Our ", link: "Terms of Service", after: `, dated ${TERMS_DAY}, apply to your plan.` });
+      expect(words.terms).toEqual(termsLineOf(TERMS_DAY));
+      expect(termsLineText(words.terms)).toBe(`Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`);
+      // The link's words are the Terms' own name as the sign-up line spells it, and the line is none of the sentences above it.
+      expect(words.terms.link).toBe(SIGN_UP_CONSENT.terms);
+      expect(words.lines).not.toContain(termsLineText(words.terms));
+    }
+    // Where the window's link leads is the Terms page's own address, typed once in the legal pages' file.
+    expect(TERMS_LINE_ROUTE).toBe(TERMS_ROUTE);
+  });
+
+  it("the line names the day it is handed, so another date on the Terms page is another line in every window", () => {
+    for (const key of KEYS) {
+      expect(termsLineText(agreementWords(key, MADE_UP_DAY)!.terms)).toBe(`Our Terms of Service, dated ${MADE_UP_DAY}, apply to your plan.`);
+      expect(agreementText(key, MADE_UP_DAY)).not.toBe(agreementText(key, LATER_MADE_UP_DAY));
+      // Nothing else in the window follows the day.
+      expect({ ...agreementWords(key, MADE_UP_DAY)!, terms: null }).toEqual({ ...agreementWords(key, LATER_MADE_UP_DAY)!, terms: null });
+    }
+  });
+
+  it.each(NOT_A_DAY.map((day) => [JSON.stringify(day) ?? "undefined", day] as const))("with %s for the Terms' day there are no words, no text and no version", (_name, day) => {
+    for (const key of KEYS) {
+      expect(agreementWords(key, day)).toBeNull();
+      expect(agreementText(key, day)).toBeNull();
+    }
+    expect(agreementWordsVersion(day)).toBeNull();
+  });
+
+  it("a window whose words can't be built still has the plan's title and the button that closes it, and nothing to agree to", () => {
+    for (const key of KEYS) {
+      const words = agreementWords(key, TERMS_DAY)!;
+      expect(agreementClosedWords(key)).toEqual({ title: words.title, cancel: words.cancel });
+    }
+    for (const not of ["low_week", "founders_low_month", "", null, undefined, 7]) expect(agreementClosedWords(not)).toBeNull();
   });
 
   it("the notice before a price changes is the number of days the terms promise", () => {
     const terms = readFileSync(fileURLToPath(new URL(`../../${LEGAL_DOCUMENTS.terms.file}`, import.meta.url)), "utf8");
     const promised = [...terms.matchAll(/We may change prices with at least (\d+) days' notice before your next renewal\./g)].map((found) => Number(found[1]));
     expect(promised).toEqual([PRICE_NOTICE_DAYS]);
-    for (const key of KEYS) expect(agreementText(key)).toContain(`at least ${PRICE_NOTICE_DAYS} days before you renew`);
-    for (const interval of ["month", "year"] as const) expect(moveUpText(interval, "Jan 20, 2027")).toContain(`at least ${PRICE_NOTICE_DAYS} days before you renew`);
+    for (const key of KEYS) expect(agreementText(key, TERMS_DAY)).toContain(`at least ${PRICE_NOTICE_DAYS} days before you renew`);
+    for (const interval of ["month", "year"] as const) expect(moveUpText(interval, "Jan 20, 2027", TERMS_DAY)).toContain(`at least ${PRICE_NOTICE_DAYS} days before you renew`);
   });
 
   it("nothing in either window can be read as a promise about the price, and both say whom to write to for the refund", () => {
-    const texts = [...KEYS.map((key) => agreementText(key)!), moveUpText("month", "Jan 20, 2027"), moveUpText("year", "Jan 20, 2027")];
+    const texts = [...KEYS.map((key) => agreementText(key, TERMS_DAY)!), moveUpText("month", "Jan 20, 2027", TERMS_DAY), moveUpText("year", "Jan 20, 2027", TERMS_DAY)];
     for (const text of texts) {
       expect(text).not.toMatch(/at that price/);
       expect(text).toContain(`Email ${CONTACT_ADDRESS} within ${REFUND_DAYS} days`);
@@ -160,16 +217,16 @@ describe("the agreement window's words (D-01, BILL-08)", () => {
   });
 
   it("the four plans' texts are four different texts", () => {
-    expect(new Set(KEYS.map((key) => agreementText(key))).size).toBe(4);
+    expect(new Set(KEYS.map((key) => agreementText(key, TERMS_DAY))).size).toBe(4);
   });
 });
 
 describe("the words' version changes whenever a word does", () => {
-  const texts = KEYS.map((key) => agreementText(key)!);
+  const texts = KEYS.map((key) => agreementText(key, TERMS_DAY)!);
 
   it("is worked out from every plan's words, so nobody has to remember to change it", () => {
-    expect(AGREEMENT_WORDS_VERSION).toBe(agreementVersionOf(texts));
-    expect(AGREEMENT_WORDS_VERSION).toMatch(/^[0-9a-f]{16}$/);
+    expect(agreementWordsVersion(TERMS_DAY)).toBe(agreementVersionOf(texts));
+    expect(agreementWordsVersion(TERMS_DAY)).toMatch(/^[0-9a-f]{16}$/);
   });
 
   it("the same words give the same version every time", () => {
@@ -178,7 +235,7 @@ describe("the words' version changes whenever a word does", () => {
   });
 
   it("one letter changed, added or taken away in any one plan's words gives another version", () => {
-    const seen = new Set([AGREEMENT_WORDS_VERSION]);
+    const seen = new Set([agreementWordsVersion(TERMS_DAY)]);
     for (let plan = 0; plan < texts.length; plan += 1) {
       const text = texts[plan];
       for (let at = 0; at < text.length; at += 1) {
@@ -187,7 +244,7 @@ describe("the words' version changes whenever a word does", () => {
         const added = text.slice(0, at) + "x" + text.slice(at);
         for (const edit of [changed, removed, added]) {
           const version = agreementVersionOf(texts.map((one, index) => (index === plan ? edit : one)));
-          expect(version, `${KEYS[plan]} at letter ${at}`).not.toBe(AGREEMENT_WORDS_VERSION);
+          expect(version, `${KEYS[plan]} at letter ${at}`).not.toBe(agreementWordsVersion(TERMS_DAY));
           seen.add(version);
         }
       }
@@ -197,13 +254,13 @@ describe("the words' version changes whenever a word does", () => {
   });
 
   it("a figure that changes changes the version: another number of days for the refund or for the notice of a price, a dollar more, a new name", () => {
-    const seen = new Set([AGREEMENT_WORDS_VERSION]);
+    const seen = new Set([agreementWordsVersion(TERMS_DAY)]);
     // Both numbers of days are in the words, so each is changed into the other: the refund's alone, then the notice's.
     const edits: [string, string][] = [["14 days", "30 days"], ["30 days", "14 days"], [priceText(TIER_PRICE_CENTS.low.month), priceText(TIER_PRICE_CENTS.low.month + 100)], [TIER_NAMES.high, "BEST"]];
     for (const [from, to] of edits) {
       expect(texts.some((text) => text.includes(from)), from).toBe(true);
       const version = agreementVersionOf(texts.map((text) => text.replaceAll(from, to)));
-      expect(version, from).not.toBe(AGREEMENT_WORDS_VERSION);
+      expect(version, from).not.toBe(agreementWordsVersion(TERMS_DAY));
       seen.add(version);
     }
     // And each change gives a version of its own.
@@ -211,11 +268,22 @@ describe("the words' version changes whenever a word does", () => {
   });
 
   it("two plans' words swapped is another version: which plan the words belong to is part of it", () => {
-    expect(agreementVersionOf([texts[1], texts[0], texts[2], texts[3]])).not.toBe(AGREEMENT_WORDS_VERSION);
+    expect(agreementVersionOf([texts[1], texts[0], texts[2], texts[3]])).not.toBe(agreementWordsVersion(TERMS_DAY));
+  });
+
+  it("the version changes with the day the Terms are dated, so a yes always names the terms it was given under (D-17)", () => {
+    const today = agreementWordsVersion(TERMS_DAY);
+    const one = agreementWordsVersion(MADE_UP_DAY);
+    const other = agreementWordsVersion(LATER_MADE_UP_DAY);
+    expect(new Set([today, one, other]).size).toBe(3);
+    for (const version of [today, one, other]) expect(version).toMatch(/^[0-9a-f]{16}$/);
+    // The same day gives the same version, every time.
+    expect(agreementWordsVersion(MADE_UP_DAY)).toBe(one);
   });
 
   it("the version of the words as they stand today, pinned so that a change of words shows up here as a line to change on purpose", () => {
-    expect(AGREEMENT_WORDS_VERSION).toBe("5cdb28bcabcd6ec0");
+    // Pinned for a made-up day, so that changing the date on the Terms page changes no line here: only a word does.
+    expect(agreementWordsVersion(MADE_UP_DAY)).toBe("e0e87ef08e8af434");
   });
 });
 
@@ -225,7 +293,7 @@ describe("the move-up window's words (plan 29-06; D-01, D-04)", () => {
   const HIGH = TIER_NAMES.high;
 
   it.each(["month", "year"] as const)("by the %s: the difference today, that Stripe shows the amount, the renewal day and price, starting once paid, cancelling and the refund", (interval) => {
-    const words = moveUpWords(interval, DAY);
+    const words = moveUpWords(interval, DAY, TERMS_DAY);
     const price = priceText(TIER_PRICE_CENTS.high[interval]);
     expect(words.title).toBe(`Move up to the ${HIGH} plan`);
     expect(words.lines).toEqual([
@@ -237,15 +305,15 @@ describe("the move-up window's words (plan 29-06; D-01, D-04)", () => {
       "You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for.",
       "Email support@shaperassistant.com within 14 days of your first payment and you get a full refund, or more where the law gives you more.",
     ]);
-    expect(words.tick).toBe(`I agree, and I ask for my ${HIGH} plan to start now.`);
+    expect(words.tick).toBe(`I agree that my ${HIGH} plan renews until I cancel, and I ask for it to start now.`);
     expect(words.go).toBe("Continue to Payment");
     expect(words.cancel).toBe("Cancel");
   });
 
   it("the renewal, cancel and refund words are the first purchase's own, word for word, and the buttons are the same two", () => {
     for (const interval of ["month", "year"] as const) {
-      const first = agreementWords(offeredLookupKey("high", interval))!;
-      const words = moveUpWords(interval, DAY);
+      const first = agreementWords(offeredLookupKey("high", interval), TERMS_DAY)!;
+      const words = moveUpWords(interval, DAY, TERMS_DAY);
       // The price line ends with the first window's second line, but for its opening "It".
       expect(words.lines[3].endsWith(`, and ${first.lines[1].replace(/^It/, "it")}`)).toBe(true);
       expect(words.lines).toContain(first.lines[2]);
@@ -256,7 +324,7 @@ describe("the move-up window's words (plan 29-06; D-01, D-04)", () => {
 
   it("no amount to pay today is in them: the only figure is the price the plan renews at, from the tier table", () => {
     for (const interval of ["month", "year"] as const) {
-      const text = moveUpText(interval, DAY);
+      const text = moveUpText(interval, DAY, TERMS_DAY);
       const figures = text.match(/\$[\d.,]+/g) ?? [];
       expect(figures).toEqual([priceText(TIER_PRICE_CENTS.high[interval])]);
       // The lower plan's price is never set beside it for anyone to subtract.
@@ -266,39 +334,48 @@ describe("the move-up window's words (plan 29-06; D-01, D-04)", () => {
 
   it("wherever money is named it says tax is added where it applies", () => {
     for (const interval of ["month", "year"] as const) {
-      const { lines } = moveUpWords(interval, DAY);
+      const { lines } = moveUpWords(interval, DAY, TERMS_DAY);
       expect(lines[0]).toMatch(/plus tax where it applies\.$/);
       expect(lines[3]).toContain(", plus tax where it applies,");
     }
   });
 
   it("a monthly plan's words never say year, and a yearly plan's never say month", () => {
-    expect(moveUpText("month", DAY)).not.toMatch(/year/i);
-    expect(moveUpText("year", DAY)).not.toMatch(/month/i);
+    expect(moveUpText("month", DAY, TERMS_DAY)).not.toMatch(/year/i);
+    expect(moveUpText("year", DAY, TERMS_DAY)).not.toMatch(/month/i);
   });
 
-  it("the text stored with a yes is the title, the seven lines and the tick box's label, a line each, and not the buttons", () => {
+  it("the text stored with a yes is the title, the seven lines, the terms line and the tick box's label, a line each, and not the buttons", () => {
     for (const interval of ["month", "year"] as const) {
-      const words = moveUpWords(interval, DAY);
-      const text = moveUpText(interval, DAY);
-      expect(text.split("\n")).toEqual([words.title, ...words.lines, words.tick]);
+      const words = moveUpWords(interval, DAY, TERMS_DAY);
+      const text = moveUpText(interval, DAY, TERMS_DAY);
+      expect(text.split("\n")).toEqual([words.title, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`, words.tick]);
+      expect(text).toBe(agreementTextOf(words));
       expect(words.lines).toHaveLength(7);
       expect(text).not.toContain(words.go);
     }
   });
 
   it("the version is the mark of that very text: another period, another day or another word is another version", () => {
-    const version = moveUpWordsVersion("month", DAY);
-    expect(version).toBe(wordsMark(moveUpText("month", DAY)));
-    expect(moveUpWordsVersion("month", DAY)).toBe(version);
-    expect(moveUpWordsVersion("year", DAY)).not.toBe(version);
-    expect(moveUpWordsVersion("month", "Jan 21, 2027")).not.toBe(version);
+    const version = moveUpWordsVersion("month", DAY, TERMS_DAY);
+    expect(version).toBe(wordsMark(moveUpText("month", DAY, TERMS_DAY)));
+    expect(moveUpWordsVersion("month", DAY, TERMS_DAY)).toBe(version);
+    expect(moveUpWordsVersion("year", DAY, TERMS_DAY)).not.toBe(version);
+    expect(moveUpWordsVersion("month", "Jan 21, 2027", TERMS_DAY)).not.toBe(version);
     expect(version).toMatch(/^[0-9a-f]{16}$/);
   });
 
+  it("the version changes with the day the Terms are dated, for each period (D-17)", () => {
+    for (const interval of ["month", "year"] as const) {
+      const versions = [TERMS_DAY, MADE_UP_DAY, LATER_MADE_UP_DAY].map((day) => moveUpWordsVersion(interval, DAY, day));
+      expect(new Set(versions).size, interval).toBe(3);
+      expect(moveUpText(interval, DAY, MADE_UP_DAY)).toContain(`Our Terms of Service, dated ${MADE_UP_DAY}, apply to your plan.`);
+    }
+  });
+
   it("the first purchase's words and their version are untouched by them", () => {
-    expect(AGREEMENT_WORDS_VERSION).toBe(agreementVersionOf(KEYS.map((key) => agreementText(key)!)));
-    for (const interval of ["month", "year"] as const) expect(moveUpWordsVersion(interval, DAY)).not.toBe(AGREEMENT_WORDS_VERSION);
+    expect(agreementWordsVersion(TERMS_DAY)).toBe(agreementVersionOf(KEYS.map((key) => agreementText(key, TERMS_DAY)!)));
+    for (const interval of ["month", "year"] as const) expect(moveUpWordsVersion(interval, DAY, TERMS_DAY)).not.toBe(agreementWordsVersion(TERMS_DAY));
   });
 
   it("Your plan's button names the plan to move up to, in the pricing page's own title case, with a line that names no figure", () => {
@@ -363,7 +440,7 @@ describe("Your plan's words (plan 29-05; D-03, D-05, D-06)", () => {
     for (const plan of OFFERED_PLANS) {
       const price = priceText(plan.cents);
       const shown = words.price[plan.interval](price);
-      const agreed = agreementWords(plan.lookupKey)!.lines[0];
+      const agreed = agreementWords(plan.lookupKey, TERMS_DAY)!.lines[0];
       expect(shown, plan.lookupKey).toMatch(/, plus tax where it applies\.$/);
       // The agreement says "The NAME plan is" and then exactly what the page shows.
       expect(agreed, plan.lookupKey).toBe(`The ${TIER_NAMES[plan.tier]} plan is ${shown}`);

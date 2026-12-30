@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { lastWholeDayText } from "@/lib/entitlements/founding";
 import { earlyStanding, type EarlyStanding } from "@/lib/entitlements/reader";
 import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+import { LEGAL_DOCUMENTS, termsEffectiveDay } from "@/lib/legal/documents";
 import { priceText } from "@/lib/pricing/price-text";
 import { FAKE_PRODUCT, fakeBilling, type FakeBilling, type FakeSubscription } from "./__fixtures__/fake-billing";
 import { moveUpText, moveUpWords, moveUpWordsVersion } from "./billing-copy";
@@ -49,6 +50,14 @@ const ORIGIN = "https://www.shaperassistant.com";
 const ZONE = "America/Los_Angeles";
 const DAY_SECONDS = 24 * 60 * 60;
 
+/**
+ * The day the Terms of Service are dated, read from the real Terms page as the server reads it: every move's words
+ * name the Terms by it (Phase 30, D-17). Never typed here. Two made-up days stand in where the date has to change.
+ */
+const TERMS_DAY = termsEffectiveDay(readFileSync(fileURLToPath(new URL(`../../${LEGAL_DOCUMENTS.terms.file}`, import.meta.url)), "utf8"))!;
+const MADE_UP_DAY = "March 2, 2027";
+const LATER_MADE_UP_DAY = "April 5, 2027";
+
 /** The fake's own id for the price under a lookup key. */
 const priceId = (lookupKey: string) => `price_fake_${lookupKey}`;
 
@@ -88,6 +97,7 @@ const halfSaid = (interval: "month" | "year", renewsOn: string): EarlyMoveUpInpu
   cents: halfCents(interval),
   usualCents: TIER_PRICE_CENTS.high[interval],
   halfPriceLastDay: null,
+  termsDay: TERMS_DAY,
 });
 
 /** What the late move's words are made from: the usual price, and the last whole day half price could be started. */
@@ -97,6 +107,7 @@ const lateSaid = (interval: "month" | "year", renewsOn: string, ended: Date = SI
   cents: TIER_PRICE_CENTS.high[interval],
   usualCents: TIER_PRICE_CENTS.high[interval],
   halfPriceLastDay: lastWholeDayText(ended, zone)!,
+  termsDay: TERMS_DAY,
 });
 
 /** A plan as the rule reads one. With nothing said: the lower paid plan by the month, on today's price, paid up and renewing. */
@@ -251,24 +262,65 @@ describe("what a plan moves up to", () => {
 
 describe("what a shaper is offered, from the plans Stripe holds", () => {
   it("no live plan: they may buy, as anyone may", () => {
-    expect(moveUpOfferOf([], TODAY, ZONE)).toEqual({ kind: "buy" });
-    expect(moveUpOfferOf([plan({ status: "canceled" })], TODAY, ZONE)).toEqual({ kind: "buy" });
+    expect(moveUpOfferOf([], TODAY, TERMS_DAY, ZONE)).toEqual({ kind: "buy" });
+    expect(moveUpOfferOf([plan({ status: "canceled" })], TODAY, TERMS_DAY, ZONE)).toEqual({ kind: "buy" });
   });
 
   it.each(["month", "year"] as const)("a plan that can move up, by the %s: the words for its own period, with the day it renews where the shaper is", (interval) => {
     const one = plan({ interval });
-    const offer = moveUpOfferOf([one], TODAY, ZONE);
+    const offer = moveUpOfferOf([one], TODAY, TERMS_DAY, ZONE);
     const day = planDayText(new Date(one.items.data[0].current_period_end * 1000), ZONE)!;
-    expect(offer).toMatchObject({ kind: "move-up", interval, words: moveUpWords(interval, day), wordsVersion: moveUpWordsVersion(interval, day), text: moveUpText(interval, day) });
+    expect(offer).toMatchObject({ kind: "move-up", interval, words: moveUpWords(interval, day, TERMS_DAY), wordsVersion: moveUpWordsVersion(interval, day, TERMS_DAY), text: moveUpText(interval, day, TERMS_DAY) });
   });
+
+  it("the words name the Terms of Service by the day handed in, and the version follows that day (D-17)", () => {
+    for (const interval of ["month", "year"] as const) {
+      const one = plan({ interval });
+      const offers = [TERMS_DAY, MADE_UP_DAY, LATER_MADE_UP_DAY].map((day) => {
+        const offer = moveUpOfferOf([one], TODAY, day, ZONE);
+        if (offer.kind !== "move-up") throw new Error("no offer");
+        expect(offer.text.split("\n")).toContain(`Our Terms of Service, dated ${day}, apply to your plan.`);
+        expect(offer.text.split("\n").at(-1)).toBe(`I agree that my ${TIER_NAMES.high} plan renews until I cancel, and I ask for it to start now.`);
+        return offer;
+      });
+      expect(new Set(offers.map((offer) => offer.wordsVersion)).size).toBe(3);
+      // The same for an early user's plan, at half price and after the 60 days.
+      const half = plan({ interval, price: priceId(`founders_low_${interval}`) });
+      for (const early of [EARLY_OPEN, EARLY_LATE]) {
+        const versions = [TERMS_DAY, MADE_UP_DAY, LATER_MADE_UP_DAY].map((day) => {
+          const offer = moveUpOfferOf([half], TODAY_WITH_HALF, day, ZONE, early);
+          if (offer.kind !== "move-up") throw new Error("no offer");
+          expect(offer.text.split("\n")).toContain(`Our Terms of Service, dated ${day}, apply to your plan.`);
+          return offer.wordsVersion;
+        });
+        expect(new Set(versions).size).toBe(3);
+      }
+    }
+  });
+
+  it.each([[null], [undefined], [""], ["soon"], ["March 2"], ["2027-03-02"], ["[NOTICE DAY]"], [20270302]])(
+    "with %s for the day the Terms are dated, a plan that could move is offered nothing to agree to",
+    (day) => {
+      const termsDay = day as unknown as string | null;
+      expect(moveUpOfferOf([plan()], TODAY, termsDay, ZONE)).toEqual({ kind: "no-terms-day" });
+      expect(moveUpOfferOf([plan({ interval: "year" })], TODAY, termsDay, ZONE)).toEqual({ kind: "no-terms-day" });
+      for (const early of [EARLY_OPEN, EARLY_LATE]) {
+        expect(moveUpOfferOf([plan({ price: priceId("founders_low_month") })], TODAY_WITH_HALF, termsDay, ZONE, early)).toEqual({ kind: "no-terms-day" });
+      }
+      // A plan that could not move anyway is answered as it always was: the day is asked for only when words are needed.
+      expect(moveUpOfferOf([], TODAY, termsDay, ZONE)).toEqual({ kind: "buy" });
+      expect(moveUpOfferOf([plan({ tier: "high" })], TODAY, termsDay, ZONE)).toEqual({ kind: "your-plan", standing: "not-good" });
+      expect(moveUpOfferOf([plan({ status: "past_due" })], TODAY, termsDay, ZONE)).toEqual({ kind: "your-plan", standing: "card-failed" });
+    },
+  );
 
   it("the day is the calendar day of the renewal where the shaper is, so it reads as Your plan's own", () => {
     // 2027-01-21 02:00 by the world clock is still the 20th in California.
     const end = Date.UTC(2027, 0, 21, 2) / 1000;
     const one = plan();
     const late = { ...one, items: { data: [{ ...one.items.data[0], current_period_end: end }] } };
-    const here = moveUpOfferOf([late], TODAY, "America/Los_Angeles");
-    const there = moveUpOfferOf([late], TODAY, "Europe/London");
+    const here = moveUpOfferOf([late], TODAY, TERMS_DAY, "America/Los_Angeles");
+    const there = moveUpOfferOf([late], TODAY, TERMS_DAY, "Europe/London");
     if (here.kind !== "move-up" || there.kind !== "move-up") throw new Error("no offer");
     expect(here.text).toContain("Jan 20, 2027");
     expect(there.text).toContain("Jan 21, 2027");
@@ -281,14 +333,14 @@ describe("what a shaper is offered, from the plans Stripe holds", () => {
     ["a plan past due", plan({ status: "past_due" }), "card-failed"],
     ["a founders' price", plan({ price: priceId("founders_low_month") }), "other-price"],
   ] as const)("%s is sent to Your plan, and is shown no words to agree to", (_name, one, standing) => {
-    expect(moveUpOfferOf([one], TODAY, ZONE)).toEqual({ kind: "your-plan", standing });
+    expect(moveUpOfferOf([one], TODAY, TERMS_DAY, ZONE)).toEqual({ kind: "your-plan", standing });
   });
 
   it("a move from the normal price says which two prices it is between and what the yes is stored at, and an early user's is the same move", () => {
     for (const early of [undefined, null, EARLY_OPEN, EARLY_LATE]) {
       const one = plan();
       const day = planDayText(new Date(one.items.data[0].current_period_end * 1000), ZONE)!;
-      expect(moveUpOfferOf([one], TODAY_WITH_HALF, ZONE, early)).toEqual({
+      expect(moveUpOfferOf([one], TODAY_WITH_HALF, TERMS_DAY, ZONE, early)).toEqual({
         kind: "move-up",
         plan: one,
         interval: "month",
@@ -296,9 +348,9 @@ describe("what a shaper is offered, from the plans Stripe holds", () => {
         target: "high_month",
         cents: TIER_PRICE_CENTS.high.month,
         renewsOn: day,
-        words: moveUpWords("month", day),
-        wordsVersion: moveUpWordsVersion("month", day),
-        text: moveUpText("month", day),
+        words: moveUpWords("month", day, TERMS_DAY),
+        wordsVersion: moveUpWordsVersion("month", day, TERMS_DAY),
+        text: moveUpText("month", day, TERMS_DAY),
       });
     }
   });
@@ -307,7 +359,7 @@ describe("what a shaper is offered, from the plans Stripe holds", () => {
     const one = plan({ interval, price: priceId(`founders_low_${interval}`) });
     const day = planDayText(new Date(one.items.data[0].current_period_end * 1000), ZONE)!;
     const said = halfSaid(interval, day);
-    const offer = moveUpOfferOf([one], TODAY_WITH_HALF, ZONE, EARLY_OPEN);
+    const offer = moveUpOfferOf([one], TODAY_WITH_HALF, TERMS_DAY, ZONE, EARLY_OPEN);
     expect(offer).toEqual({
       kind: "move-up",
       plan: one,
@@ -324,14 +376,14 @@ describe("what a shaper is offered, from the plans Stripe holds", () => {
     // The price named is the one charged, with the usual one beside it.
     expect(offer.text).toContain(`${priceText(halfCents(interval))} ${interval === "month" ? "a month" : "a year"} for you`);
     expect(offer.text).toContain(EARLY_COPY.moveUpHalf(priceText(TIER_PRICE_CENTS.high[interval])));
-    expect(offer.wordsVersion).not.toBe(moveUpWordsVersion(interval, day));
+    expect(offer.wordsVersion).not.toBe(moveUpWordsVersion(interval, day, TERMS_DAY));
   });
 
   it.each(["month", "year"] as const)("the same plan, by the %s, after the 60 days: the higher plan at its normal price, with the day half price could last be started", (interval) => {
     const one = plan({ interval, price: priceId(`founders_low_${interval}`) });
     const day = planDayText(new Date(one.items.data[0].current_period_end * 1000), ZONE)!;
     const said = lateSaid(interval, day);
-    const offer = moveUpOfferOf([one], TODAY_WITH_HALF, ZONE, EARLY_LATE);
+    const offer = moveUpOfferOf([one], TODAY_WITH_HALF, TERMS_DAY, ZONE, EARLY_LATE);
     expect(offer).toEqual({
       kind: "move-up",
       plan: one,
@@ -347,9 +399,9 @@ describe("what a shaper is offered, from the plans Stripe holds", () => {
     if (offer.kind !== "move-up") throw new Error("no offer");
     expect(offer.text).toContain(EARLY_COPY.moveUpLate(TIER_NAMES.high, lastWholeDayText(SIXTY_DAYS_END, ZONE)!));
     // Every line of the normal move is still there, the price line among them, and no half price is named.
-    for (const line of moveUpWords(interval, day).lines) expect(offer.words.lines).toContain(line);
+    for (const line of moveUpWords(interval, day, TERMS_DAY).lines) expect(offer.words.lines).toContain(line);
     expect(offer.text).not.toContain(priceText(halfCents(interval)));
-    expect(offer.wordsVersion).not.toBe(moveUpWordsVersion(interval, day));
+    expect(offer.wordsVersion).not.toBe(moveUpWordsVersion(interval, day, TERMS_DAY));
     expect(offer.wordsVersion).not.toBe(earlyMoveUpVersion(halfSaid(interval, day)));
   });
 
@@ -357,8 +409,8 @@ describe("what a shaper is offered, from the plans Stripe holds", () => {
     // The 60 days ended at 08:00 by the world clock on Mar 6: midnight in California, so Mar 5 was the last whole day
     // there, and in London Mar 5 as well (Mar 6 was already eight hours old).
     const one = plan({ price: priceId("founders_low_month") });
-    const here = moveUpOfferOf([one], TODAY_WITH_HALF, "America/Los_Angeles", EARLY_LATE);
-    const tokyo = moveUpOfferOf([one], TODAY_WITH_HALF, "Asia/Tokyo", EARLY_LATE);
+    const here = moveUpOfferOf([one], TODAY_WITH_HALF, TERMS_DAY, "America/Los_Angeles", EARLY_LATE);
+    const tokyo = moveUpOfferOf([one], TODAY_WITH_HALF, TERMS_DAY, "Asia/Tokyo", EARLY_LATE);
     if (here.kind !== "move-up" || tokyo.kind !== "move-up") throw new Error("no offer");
     expect(here.text).toContain(`until ${lastWholeDayText(SIXTY_DAYS_END, "America/Los_Angeles")}.`);
     expect(tokyo.text).toContain(`until ${lastWholeDayText(SIXTY_DAYS_END, "Asia/Tokyo")}.`);
@@ -367,31 +419,31 @@ describe("what a shaper is offered, from the plans Stripe holds", () => {
 
   it("a half-price plan on an account that is not an early user's is sent to Your plan, with every price known", () => {
     const one = plan({ price: priceId("founders_low_month") });
-    expect(moveUpOfferOf([one], TODAY_WITH_HALF, ZONE)).toEqual({ kind: "your-plan", standing: "other-price" });
-    expect(moveUpOfferOf([one], TODAY_WITH_HALF, ZONE, null)).toEqual({ kind: "your-plan", standing: "other-price" });
+    expect(moveUpOfferOf([one], TODAY_WITH_HALF, TERMS_DAY, ZONE)).toEqual({ kind: "your-plan", standing: "other-price" });
+    expect(moveUpOfferOf([one], TODAY_WITH_HALF, TERMS_DAY, ZONE, null)).toEqual({ kind: "your-plan", standing: "other-price" });
   });
 
   it("a late move on a record with no day to name still names the true price: the normal words stand", () => {
     const one = plan({ price: priceId("founders_low_month") });
     const day = planDayText(new Date(one.items.data[0].current_period_end * 1000), ZONE)!;
     const noDay: EarlyStanding = { freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: null };
-    expect(moveUpOfferOf([one], TODAY_WITH_HALF, ZONE, noDay)).toMatchObject({
+    expect(moveUpOfferOf([one], TODAY_WITH_HALF, TERMS_DAY, ZONE, noDay)).toMatchObject({
       kind: "move-up",
       from: "founders_low_month",
       target: "high_month",
       cents: TIER_PRICE_CENTS.high.month,
-      wordsVersion: moveUpWordsVersion("month", day),
+      wordsVersion: moveUpWordsVersion("month", day, TERMS_DAY),
     });
   });
 
   it("two live plans on one account are never moved: that is for the founder to sort out", () => {
-    expect(moveUpOfferOf([plan(), plan({ id: "sub_fake_two" })], TODAY, ZONE)).toEqual({ kind: "your-plan", standing: "other-price" });
+    expect(moveUpOfferOf([plan(), plan({ id: "sub_fake_two" })], TODAY, TERMS_DAY, ZONE)).toEqual({ kind: "your-plan", standing: "other-price" });
     const half = priceId("founders_low_month");
-    expect(moveUpOfferOf([plan({ price: half }), plan({ id: "sub_fake_two", price: half })], TODAY_WITH_HALF, ZONE, EARLY_OPEN)).toEqual({ kind: "your-plan", standing: "other-price" });
+    expect(moveUpOfferOf([plan({ price: half }), plan({ id: "sub_fake_two", price: half })], TODAY_WITH_HALF, TERMS_DAY, ZONE, EARLY_OPEN)).toEqual({ kind: "your-plan", standing: "other-price" });
   });
 
   it("an ended plan beside a live one does not count: the live one is the plan", () => {
-    expect(moveUpOfferOf([plan({ id: "sub_fake_old", status: "canceled" }), plan()], TODAY, ZONE).kind).toBe("move-up");
+    expect(moveUpOfferOf([plan({ id: "sub_fake_old", status: "canceled" }), plan()], TODAY, TERMS_DAY, ZONE).kind).toBe("move-up");
   });
 });
 
@@ -535,7 +587,7 @@ function bench(): Bench {
 
 /** The version of the words the server would show this account for a plan, as the window would send it back. */
 function versionFor(subscription: FakeSubscription, interval: "month" | "year" = "month"): string {
-  return moveUpWordsVersion(interval, planDayText(new Date(subscription.items.data[0].current_period_end * 1000), ZONE)!);
+  return moveUpWordsVersion(interval, planDayText(new Date(subscription.items.data[0].current_period_end * 1000), ZONE)!, TERMS_DAY);
 }
 
 const press = (overrides: Partial<Parameters<typeof startMoveUpFor>[1]> = {}): Parameters<typeof startMoveUpFor>[1] => ({
@@ -545,6 +597,7 @@ const press = (overrides: Partial<Parameters<typeof startMoveUpFor>[1]> = {}): P
   origin: ORIGIN,
   returnPath: "/",
   timeZone: ZONE,
+  termsDay: TERMS_DAY,
   ...overrides,
 });
 
@@ -556,23 +609,23 @@ describe("asking the server what a press on the higher plan's button should open
     const billing = fakeBilling();
     billing.store.addRow("user_new");
     const { deps } = bench();
-    expect(await moveUpOfferFor({ ...deps, billing: billing.deps }, { clerkUserId: "user_new", timeZone: ZONE })).toEqual({ kind: "buy" });
-    expect(await moveUpOfferFor({ ...deps, billing: billing.deps }, { clerkUserId: "user_nobody", timeZone: ZONE })).toEqual({ kind: "buy" });
+    expect(await moveUpOfferFor({ ...deps, billing: billing.deps }, { clerkUserId: "user_new", timeZone: ZONE, termsDay: TERMS_DAY })).toEqual({ kind: "buy" });
+    expect(await moveUpOfferFor({ ...deps, billing: billing.deps }, { clerkUserId: "user_nobody", timeZone: ZONE, termsDay: TERMS_DAY })).toEqual({ kind: "buy" });
     expect(billing.calls.filter((call) => call.startsWith("stripe."))).toEqual([]);
   });
 
   it("a customer with no live plan may buy: a tier held by a gift alone never stands in the way", async () => {
     const { billing, deps } = bench();
     billing.store.rows.get(OWNER)!.grantTier = "low";
-    expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE })).toEqual({ kind: "buy" });
+    expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY })).toEqual({ kind: "buy" });
   });
 
   it("a live plan on today's lower price is offered the move, in the words for its own period", async () => {
     const { billing, deps, customerId } = bench();
     const held = billing.stripe.addSubscription(customerId, { lookupKey: "low_year" });
-    const offer = await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE });
+    const offer = await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY });
     const day = planDayText(new Date(held.items.data[0].current_period_end * 1000), ZONE)!;
-    expect(offer).toMatchObject({ kind: "move-up", interval: "year", words: moveUpWords("year", day), wordsVersion: moveUpWordsVersion("year", day) });
+    expect(offer).toMatchObject({ kind: "move-up", interval: "year", words: moveUpWords("year", day, TERMS_DAY), wordsVersion: moveUpWordsVersion("year", day, TERMS_DAY) });
     // Reading only: nothing is written and no page of Stripe's is opened by asking.
     expect(billing.calls.filter((call) => /recordConsent|createMoveUpSession|writePaidFacts/.test(call))).toEqual([]);
   });
@@ -584,14 +637,14 @@ describe("asking the server what a press on the higher plan's button should open
   ] as const)("%s is sent to Your plan", async (_name, overrides, standing) => {
     const { billing, deps, customerId } = bench();
     billing.stripe.addSubscription(customerId, overrides);
-    expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE })).toEqual({ kind: "your-plan", standing });
+    expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY })).toEqual({ kind: "your-plan", standing });
   });
 
   it("a plan on a founders' price, or any price but today's, is sent to Your plan", async () => {
     const { billing, deps, customerId, priceOverride } = bench();
     const held = billing.stripe.addSubscription(customerId);
     priceOverride.set(held.id, priceId("founders_low_month"));
-    expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE })).toEqual({ kind: "your-plan", standing: "other-price" });
+    expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY })).toEqual({ kind: "your-plan", standing: "other-price" });
   });
 
   it("a price at Stripe that is not the tier table's stops the offer: nothing is shown on a wrong figure", async () => {
@@ -599,22 +652,22 @@ describe("asking the server what a press on the higher plan's button should open
       const { billing, deps, customerId } = bench();
       billing.stripe.addSubscription(customerId);
       billing.stripe.prices.find((price) => price.lookupKey === wrong)!.unit_amount = 1;
-      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE }), wrong).toEqual({ kind: "price-mismatch" });
+      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY }), wrong).toEqual({ kind: "price-mismatch" });
     }
   });
 
   it("a plan Stripe holds on the early user's half price, on an account that is not an early user's, is sent to Your plan: the half prices are not even asked for", async () => {
     const { billing, deps, customerId } = bench();
     billing.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
-    expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE })).toEqual({ kind: "your-plan", standing: "other-price" });
-    expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, early: null })).toEqual({ kind: "your-plan", standing: "other-price" });
+    expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY })).toEqual({ kind: "your-plan", standing: "other-price" });
+    expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, early: null })).toEqual({ kind: "your-plan", standing: "other-price" });
     expect(billing.stripe.activePricesAsked.some((key) => key.startsWith("founders_"))).toBe(false);
   });
 
   it.each(["month", "year"] as const)("an early user's half-price plan, by the %s, inside the 60 days, is offered the higher plan at half price", async (interval) => {
     const { billing, deps, customerId } = bench();
     const held = billing.stripe.addSubscription(customerId, { lookupKey: `founders_low_${interval}` });
-    const offer = await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, early: EARLY_OPEN });
+    const offer = await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, early: EARLY_OPEN });
     const said = halfSaid(interval, renewalDay(held));
     expect(offer).toMatchObject({
       kind: "move-up",
@@ -632,7 +685,7 @@ describe("asking the server what a press on the higher plan's button should open
   it.each(["month", "year"] as const)("the same plan, by the %s, after the 60 days, is offered the higher plan at its normal price, and told when half price ended", async (interval) => {
     const { billing, deps, customerId } = bench();
     const held = billing.stripe.addSubscription(customerId, { lookupKey: `founders_low_${interval}` });
-    const offer = await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, early: EARLY_LATE });
+    const offer = await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, early: EARLY_LATE });
     const said = lateSaid(interval, renewalDay(held));
     expect(offer).toMatchObject({
       kind: "move-up",
@@ -651,12 +704,12 @@ describe("asking the server what a press on the higher plan's button should open
     const { billing, deps, customerId } = bench();
     const held = billing.stripe.addSubscription(customerId);
     for (const early of [EARLY_FREE_MONTH, EARLY_OPEN, EARLY_LATE]) {
-      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, early })).toMatchObject({
+      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, early })).toMatchObject({
         kind: "move-up",
         from: "low_month",
         target: "high_month",
         cents: TIER_PRICE_CENTS.high.month,
-        wordsVersion: moveUpWordsVersion("month", renewalDay(held)),
+        wordsVersion: moveUpWordsVersion("month", renewalDay(held), TERMS_DAY),
       });
     }
     expect(billing.stripe.activePricesAsked.some((key) => key.startsWith("founders_"))).toBe(false);
@@ -673,7 +726,7 @@ describe("asking the server what a press on the higher plan's button should open
       const { billing, deps, customerId } = bench();
       billing.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
       billing.stripe.prices.find((price) => price.lookupKey === wrong)!.unit_amount = 1;
-      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, early }), wrong).toEqual({ kind: "price-mismatch" });
+      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, early }), wrong).toEqual({ kind: "price-mismatch" });
     }
   });
 
@@ -684,7 +737,7 @@ describe("asking the server what a press on the higher plan's button should open
     ] as const) {
       const { billing, deps, customerId } = bench();
       billing.stripe.addSubscription(customerId, { lookupKey: "founders_low_month", ...overrides });
-      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, early: EARLY_OPEN })).toEqual({ kind: "your-plan", standing });
+      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, early: EARLY_OPEN })).toEqual({ kind: "your-plan", standing });
       expect(billing.stripe.activePricesAsked).toEqual([]);
     }
   });
@@ -694,7 +747,7 @@ describe("asking the server what a press on the higher plan's button should open
       const { billing, deps, customerId } = bench();
       billing.stripe.addSubscription(customerId, { lookupKey });
       for (const early of [null, EARLY_OPEN, EARLY_LATE]) {
-        expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, early, heldForGood: true }), lookupKey).toEqual({ kind: "your-plan", standing: "not-good" });
+        expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, early, heldForGood: true }), lookupKey).toEqual({ kind: "your-plan", standing: "not-good" });
       }
       expect(billing.stripe.activePricesAsked).toEqual([]);
     }
@@ -703,8 +756,8 @@ describe("asking the server what a press on the higher plan's button should open
   it("an account held on the top plan for good with no plan is answered as anyone with no plan is: there is nothing to move", async () => {
     const { billing, deps } = bench();
     for (const early of [null, EARLY_OPEN, EARLY_LATE]) {
-      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, early, heldForGood: true })).toEqual({ kind: "buy" });
-      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, early })).toEqual({ kind: "buy" });
+      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, early, heldForGood: true })).toEqual({ kind: "buy" });
+      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, early })).toEqual({ kind: "buy" });
     }
     expect(billing.stripe.activePricesAsked).toEqual([]);
   });
@@ -728,8 +781,8 @@ describe("starting a move up", () => {
       interval: "month",
       amountCents: TIER_PRICE_CENTS.high.month,
       currency: STRIPE_CURRENCY,
-      wordsVersion: moveUpWordsVersion("month", day),
-      words: moveUpText("month", day),
+      wordsVersion: moveUpWordsVersion("month", day, TERMS_DAY),
+      words: moveUpText("month", day, TERMS_DAY),
     });
     expect(CONSENT_KIND_MOVE_UP).toBe("move-up");
 
@@ -805,8 +858,8 @@ describe("starting a move up", () => {
       for (const early of [undefined, null, EARLY_OPEN, EARLY_LATE]) {
         expect(await startMoveUpFor(deps, press({ wordsVersion, early }))).toEqual({
           kind: "words-changed",
-          words: moveUpWords("month", day),
-          wordsVersion: moveUpWordsVersion("month", day),
+          words: moveUpWords("month", day, TERMS_DAY),
+          wordsVersion: moveUpWordsVersion("month", day, TERMS_DAY),
           why: "words",
           halfPriceEndedAt: null,
         });
@@ -995,12 +1048,82 @@ describe("starting a move up", () => {
       const { billing, deps, customerId, sessions } = bench();
       const held = billing.stripe.addSubscription(customerId, { lookupKey });
       const day = renewalDay(held);
-      for (const wordsVersion of [versionFor(held), moveUpWordsVersion("month", day), earlyMoveUpVersion(halfSaid("month", day)), earlyMoveUpVersion(lateSaid("month", day))]) {
+      for (const wordsVersion of [versionFor(held), moveUpWordsVersion("month", day, TERMS_DAY), earlyMoveUpVersion(halfSaid("month", day)), earlyMoveUpVersion(lateSaid("month", day))]) {
         for (const early of [null, EARLY_OPEN, EARLY_LATE]) {
           expect(await startMoveUpFor(deps, press({ wordsVersion, early, heldForGood: true })), lookupKey).toEqual({ kind: "your-plan", standing: "not-good" });
         }
       }
       expect(billing.stripe.activePricesAsked).toEqual([]);
+      expect(billing.store.consents).toEqual([]);
+      expect(sessions).toEqual([]);
+    }
+  });
+
+  it("with no day to name the Terms by, nothing is agreed: no consent row, no page of Stripe's, whatever version is sent (D-17, T-30-31)", async () => {
+    for (const lookupKey of ["low_month", "low_year", "founders_low_month", "founders_low_year"]) {
+      const interval = lookupKey.endsWith("year") ? "year" : "month";
+      for (const early of lookupKey.startsWith("founders") ? [EARLY_OPEN, EARLY_LATE] : [null, EARLY_OPEN, EARLY_LATE]) {
+        const { billing, deps, customerId, sessions } = bench();
+        const held = billing.stripe.addSubscription(customerId, { lookupKey });
+        const day = renewalDay(held);
+        billing.store.failNext("recordConsent", new Error("no yes must ever be stored without a day to name the Terms by"));
+        for (const termsDay of [null, "", "soon", "[NOTICE DAY]"]) {
+          for (const wordsVersion of [versionFor(held, interval), earlyMoveUpVersion(halfSaid(interval, day)), earlyMoveUpVersion(lateSaid(interval, day)), "an-older-version"]) {
+            expect(await startMoveUpFor(deps, press({ wordsVersion, early, termsDay })), lookupKey).toEqual({ kind: "no-terms-day" });
+          }
+          expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay, early }), lookupKey).toEqual({ kind: "no-terms-day" });
+        }
+        expect(billing.store.consents).toEqual([]);
+        expect(sessions).toEqual([]);
+        expect(billing.calls.filter((call) => /recordConsent|createMoveUpSession|portalSetups|recentConsentCount/.test(call))).toEqual([]);
+      }
+    }
+  });
+
+  it("with no day, an unticked box is still an unticked box and an account with no plan is still told to buy", async () => {
+    const { billing, deps, customerId } = bench();
+    expect(await startMoveUpFor(deps, press({ termsDay: null }))).toEqual({ kind: "buy" });
+    const held = billing.stripe.addSubscription(customerId);
+    expect(await startMoveUpFor(deps, press({ agreed: false, wordsVersion: versionFor(held), termsDay: null }))).toEqual({ kind: "not-agreed" });
+    expect(await startMoveUpFor(deps, press({ wordsVersion: versionFor(held), termsDay: null, heldForGood: true }))).toEqual({ kind: "your-plan", standing: "not-good" });
+    expect(billing.store.consents).toEqual([]);
+  });
+
+  it("a version built with yesterday's date, sent after the Terms' date changed, is answered with the server's own words: a change of words, nothing stored (D-17, T-30-30)", async () => {
+    const { billing, deps, customerId, sessions } = bench();
+    const held = billing.stripe.addSubscription(customerId);
+    const day = renewalDay(held);
+    const yesterday = moveUpWordsVersion("month", day, MADE_UP_DAY);
+    expect(await startMoveUpFor(deps, press({ wordsVersion: yesterday, termsDay: LATER_MADE_UP_DAY }))).toEqual({
+      kind: "words-changed",
+      words: moveUpWords("month", day, LATER_MADE_UP_DAY),
+      wordsVersion: moveUpWordsVersion("month", day, LATER_MADE_UP_DAY),
+      why: "words",
+      halfPriceEndedAt: null,
+    });
+    expect(billing.store.consents).toEqual([]);
+    expect(sessions).toEqual([]);
+    // Agreed to as they now stand, the press goes through, and the yes is kept with today's date in it.
+    expect((await startMoveUpFor(deps, press({ wordsVersion: moveUpWordsVersion("month", day, LATER_MADE_UP_DAY), termsDay: LATER_MADE_UP_DAY }))).kind).toBe("go");
+    expect(billing.store.consents).toHaveLength(1);
+    expect(billing.store.consents[0].words.split("\n")).toContain(`Our Terms of Service, dated ${LATER_MADE_UP_DAY}, apply to your plan.`);
+    expect(billing.store.consents[0].wordsVersion).toBe(moveUpWordsVersion("month", day, LATER_MADE_UP_DAY));
+  });
+
+  it("the same for an early user's plan: a half-price version built with yesterday's date is a change of words, inside the 60 days and after them", async () => {
+    for (const early of [EARLY_OPEN, EARLY_LATE]) {
+      const { billing, deps, customerId, sessions } = bench();
+      const held = billing.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+      const day = renewalDay(held);
+      const yesterday = earlyMoveUpVersion({ ...halfSaid("month", day), termsDay: MADE_UP_DAY });
+      const now = { ...(early === EARLY_OPEN ? halfSaid("month", day) : lateSaid("month", day)), termsDay: LATER_MADE_UP_DAY };
+      expect(await startMoveUpFor(deps, press({ wordsVersion: yesterday, early, termsDay: LATER_MADE_UP_DAY }))).toEqual({
+        kind: "words-changed",
+        words: earlyMoveUpWords(now),
+        wordsVersion: earlyMoveUpVersion(now),
+        why: "words",
+        halfPriceEndedAt: null,
+      });
       expect(billing.store.consents).toEqual([]);
       expect(sessions).toEqual([]);
     }
@@ -1171,7 +1294,7 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
   /** The offer as the action works it out: a choice with a launch moment pays the early user's half prices. */
   const offerFor = (choice: BillingStandInChoice) => {
     const pretend = pretendMoveUpPlans(billingStandInFacts(choice, NOW), billingStandInLaunch(choice, NOW) === null ? "normal" : "founders");
-    return moveUpOfferOf(pretend.plans, pretend.prices, ZONE, standingFor(choice));
+    return moveUpOfferOf(pretend.plans, pretend.prices, TERMS_DAY, ZONE, standingFor(choice));
   };
 
   it("every choice is answered", () => {
@@ -1268,7 +1391,7 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
     for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
       if (billingStandInLaunch(choice, NOW) !== null) continue;
       const before = pretendMoveUpPlans(billingStandInFacts(choice, NOW));
-      const asItWas = moveUpOfferOf(before.plans, before.prices, ZONE);
+      const asItWas = moveUpOfferOf(before.plans, before.prices, TERMS_DAY, ZONE);
       expect(standingFor(choice), choice).toBeNull();
       if (asItWas.kind === "move-up") expect(offerFor(choice), choice).toMatchObject({ kind: "move-up", words: asItWas.words, wordsVersion: asItWas.wordsVersion, text: asItWas.text });
       else expect(offerFor(choice), choice).toEqual(asItWas);
@@ -1281,7 +1404,7 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
       ["good-year", "year"],
     ] as const) {
       const day = planDayText(billingStandInFacts(choice, NOW).paidPeriodEnd, ZONE)!;
-      expect(offerFor(choice)).toMatchObject({ kind: "move-up", interval, wordsVersion: moveUpWordsVersion(interval, day) });
+      expect(offerFor(choice)).toMatchObject({ kind: "move-up", interval, wordsVersion: moveUpWordsVersion(interval, day, TERMS_DAY) });
     }
   });
 

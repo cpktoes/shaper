@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { agreementWords, offeredLookupKey, type PlanInterval } from "../lib/billing/billing-copy";
+import { agreementWords, offeredLookupKey, termsLineText, type PlanInterval } from "../lib/billing/billing-copy";
 import { PLAN_MARK, PLAN_MARK_WELCOME } from "../lib/billing/return-path";
 import { TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId } from "../lib/entitlements/tier-table";
 import { formatMark } from "../lib/geometry/measure-display";
@@ -16,7 +16,14 @@ import { billingStandIn, builtOnce, onStandInPage, standInPage } from "./helpers
 import { hideDevBadge } from "./helpers/dev-badge";
 import { asShaper, asUnreadable, asVisitor } from "./helpers/plan";
 import { openAppSettings } from "./helpers/settings";
+import { termsDay } from "./helpers/terms";
 import { tierView } from "./helpers/tier";
+
+/**
+ * The day the Terms of Service are dated, read from the real Terms page with the app's own reader (Phase 30, D-17):
+ * every window names the Terms by it, and every version is worked out with it. Never typed here.
+ */
+const TERMS_DAY = termsDay();
 
 /**
  * The pricing page (Phase 27, BILL-01, plan 27-03), as a visitor and a signed-in shaper meet it once charging has
@@ -234,7 +241,7 @@ test.describe("the pricing page (plan 27-03)", () => {
     await expect(agreement).toHaveCount(0);
 
     const press = async (tier: PaidTierId, which: PlanInterval) => {
-      const words = agreementWords(offeredLookupKey(tier, which))!;
+      const words = agreementWords(offeredLookupKey(tier, which), TERMS_DAY)!;
       const choose = card(page, tier).locator(`[data-pricing-choose="${tier}"]`);
       await expect(choose).toHaveText(PRICING_COPY.choose(TIER_NAMES[tier]));
       await expect(choose).toBeEnabled();
@@ -249,6 +256,7 @@ test.describe("the pricing page (plan 27-03)", () => {
       await expect(agreement).toHaveAttribute("data-agreement", offeredLookupKey(tier, which));
       await expect(page.getByRole("dialog", { name: words.title })).toBeVisible();
       await expect(agreement.locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
+      await expect(agreement.locator("[data-agreement-terms]")).toHaveText(termsLineText(words.terms));
       await expect(agreement.locator("label")).toHaveText(words.tick);
       await expect(go).toHaveText(words.go);
       await expect(page.locator("[data-agreement-cancel]")).toHaveText(words.cancel);
@@ -277,7 +285,7 @@ test.describe("the pricing page (plan 27-03)", () => {
     await interval(page, "year").click();
     await expect(interval(page, "year")).toHaveAttribute("aria-pressed", "true");
     for (const tier of PAID) await press(tier, "year");
-    expect(agreementWords(offeredLookupKey("low", "year"))!.lines).not.toEqual(agreementWords(offeredLookupKey("low", "month"))!.lines);
+    expect(agreementWords(offeredLookupKey("low", "year"), TERMS_DAY)!.lines).not.toEqual(agreementWords(offeredLookupKey("low", "month"), TERMS_DAY)!.lines);
 
     // A window opened again starts with nothing ticked.
     await card(page, "low").locator('[data-pricing-choose="low"]').click();

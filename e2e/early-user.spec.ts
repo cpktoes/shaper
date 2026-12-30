@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { AGREEMENT_WORDS_VERSION, BILLING_COPY, agreementWords, offeredLookupKey, type PlanInterval } from "../lib/billing/billing-copy";
+import { BILLING_COPY, agreementWords, agreementWordsVersion, offeredLookupKey, termsLineText, type PlanInterval } from "../lib/billing/billing-copy";
 import { billingStandInLaunch, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
 import { EARLY_COPY, earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "../lib/billing/early-copy";
 import { foundersCents } from "../lib/billing/founders-guard";
@@ -15,6 +15,15 @@ import { billingStandIn, builtOnce, standInNowHolds, standInPage, standInPaid } 
 import { hideDevBadge } from "./helpers/dev-badge";
 import { asEarlyUser } from "./helpers/early";
 import { asShaper } from "./helpers/plan";
+import { termsDay } from "./helpers/terms";
+
+/**
+ * The day the Terms of Service are dated, read from the real Terms page with the app's own reader (Phase 30, D-17):
+ * every window names the Terms by it, and every version is worked out with it. Never typed here.
+ */
+const TERMS_DAY = termsDay();
+/** The version of the normal first-plan words, as the server works it out with that day. */
+const NORMAL_VERSION = agreementWordsVersion(TERMS_DAY)!;
 
 /**
  * An early user, walked in a browser on a computer (Phase 30, plan 30-02; FOUND-02, GRANT-03): a shaper who had an
@@ -71,7 +80,7 @@ const isServerCall = (request: { method(): string; headers(): Record<string, str
 
 /** What the early user's words for a plan are made from, with both prices read from the two price lists. */
 function earlySaid(tier: PaidTierId, interval: PlanInterval, freeMonth: boolean): EarlyAgreementInput {
-  return { lookupKey: offeredLookupKey(tier, interval), earlyCents: foundersCents(tier, interval)!, usualCents: TIER_PRICE_CENTS[tier][interval], freeMonth };
+  return { lookupKey: offeredLookupKey(tier, interval), earlyCents: foundersCents(tier, interval)!, usualCents: TIER_PRICE_CENTS[tier][interval], freeMonth, termsDay: TERMS_DAY };
 }
 
 /** A plan's usual price as its card writes one: the sum, then how often. */
@@ -137,6 +146,7 @@ test.describe("an early user starts paying (plan 30-02)", () => {
     await expect(agreement(page)).toHaveAttribute("data-agreement", lookupKey);
     await expect(page.getByRole("dialog", { name: words.title })).toBeVisible();
     await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
+    await expect(agreement(page).locator("[data-agreement-terms]")).toHaveText(termsLineText(words.terms));
     await expect(agreement(page).locator("label")).toHaveText(words.tick);
     await expect(go(page)).toHaveText(words.go);
     // Among them: the early price, and that the charge and the end of the free month are today.
@@ -203,6 +213,7 @@ test.describe("an early user starts paying (plan 30-02)", () => {
     await expect(agreement(page)).toHaveAttribute("data-agreement", lookupKey);
     await expect(page.getByRole("dialog", { name: words.title })).toBeVisible();
     await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
+    await expect(agreement(page).locator("[data-agreement-terms]")).toHaveText(termsLineText(words.terms));
     expect(words.lines).toContain(EARLY_COPY.chargedToday);
     expect(words.lines[0]).toContain(priceText(earlyCents));
 
@@ -233,6 +244,7 @@ test.describe("an early user starts paying (plan 30-02)", () => {
     const words = earlyAgreementWords(earlySaid(LOW, "month", false))!;
     await expect(agreement(page)).toBeVisible();
     await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
+    await expect(agreement(page).locator("[data-agreement-terms]")).toHaveText(termsLineText(words.terms));
     expect(words.lines).not.toContain(EARLY_COPY.chargedToday);
   });
 
@@ -246,6 +258,7 @@ test.describe("an early user starts paying (plan 30-02)", () => {
     const lookupKey = offeredLookupKey(LOW, "month");
     const early = earlyAgreementWords(earlySaid(LOW, "month", false))!;
     await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...early.lines]);
+    await expect(agreement(page).locator("[data-agreement-terms]")).toHaveText(termsLineText(early.terms));
     await tick(page).check();
 
     // The 60 days end under the open window: from now on the pretend shaper's launch moment is seventy days back.
@@ -256,8 +269,9 @@ test.describe("an early user starts paying (plan 30-02)", () => {
     // Told plainly: half price has passed, and the last day it could be started, in this browser's own time zone.
     await expect(said(page)).toHaveText(EARLY_COPY.priceChanged(await halfPriceLastDay(page, "early-after-60")), SERVER);
     // The usual price's words, in place of the early ones, and the yes given to the early ones is not carried over.
-    const usual = agreementWords(lookupKey)!;
+    const usual = agreementWords(lookupKey, TERMS_DAY)!;
     await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...usual.lines]);
+    await expect(agreement(page).locator("[data-agreement-terms]")).toHaveText(termsLineText(usual.terms));
     expect(usual.lines[0]).toContain(priceText(TIER_PRICE_CENTS[LOW].month));
     await expect(tick(page)).not.toBeChecked();
     await expect(go(page)).toBeDisabled();
@@ -270,7 +284,7 @@ test.describe("an early user starts paying (plan 30-02)", () => {
     await expect(standInPage(page)).toBeVisible(SERVER);
     expect(presses.map((press) => JSON.parse(press).slice(0, 3))).toEqual([
       [lookupKey, true, earlyAgreementVersion(earlySaid(LOW, "month", false))],
-      [lookupKey, true, AGREEMENT_WORDS_VERSION],
+      [lookupKey, true, NORMAL_VERSION],
     ]);
   });
 

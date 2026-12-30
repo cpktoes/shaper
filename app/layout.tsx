@@ -36,6 +36,7 @@ import { resolveEntitlementsHandoff } from "@/lib/entitlements-server";
 import { resolveEarlyUser } from "@/lib/early-user-server";
 import { PRIVACY_ROUTE } from "@/lib/privacy/copy";
 import { TERMS_ROUTE } from "@/lib/legal/documents";
+import { readTermsDay } from "@/lib/legal/read-document";
 
 export const metadata: Metadata = SITE_METADATA;
 
@@ -92,6 +93,14 @@ export const viewport: Viewport = {
  * A ninth answer rides in the same `Promise.all` (Phase 30): what this shaper is owed as an early user, a shaper who
  * had an account before launch day. It is no provider's: it goes to the agreement window alone, which is drawn here
  * once for the whole app, so the window an early user ticks shows their own price. It is null for everyone else.
+ *
+ * And a tenth (Phase 30, D-17): the day the Terms of Service are dated, read on the server from the Terms page's own
+ * Effective date line. The agreement window names the Terms by that day in the words a shaper ticks, so it is handed
+ * the day, as a short text, and nothing else of the Terms: no file a browser loads takes in the Terms page. This layout
+ * already answers per request (see above), so the read waits for nothing more. A page that Next builds ahead of time
+ * (the not-found page) may carry the day as it stood at the build, and that is right: the Terms file changes only with
+ * a deploy, which builds every such page again. Whatever a page shows, the server reads the day again before it stores
+ * a yes.
  */
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const [
@@ -104,6 +113,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     communityHandoff,
     entitlementsHandoff,
     earlyUser,
+    termsDay,
   ] = await Promise.all([
     resolveUnitsHandoff(),
     resolvePrintRailInstructionsHandoff(),
@@ -116,6 +126,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     // What this shaper is owed as an early user (Phase 30): the agreement window's own words and prices for them.
     // It reads the same answer the line above does, remembered for the request, so it costs no second read.
     resolveEarlyUser(),
+    // The day the Terms of Service are dated (Phase 30, D-17), for the line in the agreement window that names them.
+    readTermsDay(),
   ]);
   return (
     // ClerkProvider is the outermost app-level provider — it owns nothing about the theme or
@@ -219,7 +231,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                                     <BoardLimitWindow />
                                     {/* The window between Choose and Stripe's page: the price, that it renews, the
                                         refund and a box to tick (Phase 29, D-01). Draws nothing until a plan is chosen. */}
-                                    <AgreementWindow early={earlyUser} />
+                                    <AgreementWindow early={earlyUser} termsDay={termsDay} />
                                     {/* Back from Stripe's page: reads the shaper's plan again and says what they are
                                         on (Phase 29). Draws nothing unless the address carries the mark. */}
                                     <PlanReturn />

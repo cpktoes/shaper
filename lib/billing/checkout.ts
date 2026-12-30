@@ -34,11 +34,18 @@
  * the yes is looked at, before anything is read or written, and before Stripe is asked for anything, whichever of the
  * four plans it names and whatever version it carries.
  *
+ * **The words name the Terms of Service by their date (Phase 30, D-17).** Every offer's words carry one more line,
+ * built from the day on the Terms page's own Effective date line. The action reads that day on the server
+ * (`readTermsDay`) and hands it in (`termsDay`); the browser never sends it. The day is in the stored words and in
+ * their version, so a version built with an older date is answered with the server's own words, like any other change
+ * of words. With no day there are no words to agree to, and nothing is sold: `no-terms-day`, before anything is read,
+ * written or asked of Stripe.
+ *
  * The order matters, and `checkout.test.ts` pins it:
  *
  * 1. The plan must be one of the four on offer. A founders' price can never be asked for by name. Then an account held
  *    for good is told it has the plan, and nothing more happens.
- * 2. The yes, then the words' version against the offer's.
+ * 2. The yes, then the Terms' day, then the words' version against the offer's.
  * 3. **One customer per account.** Find the account's Stripe customer or make it, and store it.
  * 4. **Never two plans.** Ask Stripe what plans the customer has. If one is live, write what Stripe says first
  *    (`syncFromStripe`) and only then answer that they have a plan. So a shaper who paid and whose news never arrived
@@ -66,7 +73,8 @@
 
 import { CONSENT_KIND_NEW } from "@/lib/db/billing-writes";
 import type { EarlyStanding } from "@/lib/entitlements/reader";
-import { AGREEMENT_WORDS_VERSION, OFFERED_PLANS, agreementText, agreementWords, offeredPlanOf, type AgreementWords, type OfferedPlan } from "./billing-copy";
+import { isTermsDay } from "@/lib/legal/documents";
+import { OFFERED_PLANS, agreementText, agreementWords, agreementWordsVersion, offeredPlanOf, type AgreementWords, type OfferedPlan } from "./billing-copy";
 import { earlyAgreementText, earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "./early-copy";
 import { foundersCents, foundersOfferAt, offeredLookupKey } from "./founders-guard";
 import { hasLivePlan, isLiveStatus, tierOfProduct, type StripeSubscriptionLike } from "./plan-state";
@@ -120,6 +128,11 @@ export interface CheckoutInput {
    * (`resolveEntitlements().heldForGood`). Never from the browser's request. Only exactly true counts.
    */
   heldForGood?: boolean;
+  /**
+   * The day the Terms of Service are dated, from the server's own read of their page (`readTermsDay`). Never from the
+   * browser's request. Null, or anything that is not a day as that page writes one, and nothing is sold.
+   */
+  termsDay: string | null;
 }
 
 export type CheckoutOutcome =
@@ -128,6 +141,11 @@ export type CheckoutOutcome =
   /** The lookup key is not one of the four on offer. */
   | { kind: "unknown-plan" }
   | { kind: "not-agreed" }
+  /**
+   * The day the Terms of Service are dated could not be read, so the words a yes is stored with can't be built.
+   * Nothing was stored or asked of Stripe, and nothing is sold.
+   */
+  | { kind: "no-terms-day" }
   /**
    * The version sent is not the version of the offer the server would make this account now. Nothing was stored or
    * asked of Stripe. The offer's own words and their version come back, to be shown unticked.
@@ -205,17 +223,18 @@ export interface CheckoutOffer {
 
 /**
  * The server's own offer for a plan, from where the account stands as an early user (see the header). `plan` is one of
- * the four a browser may name; `early` is the reader's answer for the account's own record, or null.
+ * the four a browser may name; `early` is the reader's answer for the account's own record, or null; `termsDay` is the
+ * day the Terms of Service are dated, from the server's own read of their page.
  *
  * The price's name comes from the guard's one rule (`offeredLookupKey`) for the offer `foundersOfferAt` answers: the
  * founders' key while the account's 60 days are open, and the normal key for everyone else. A founders' key carries the
  * price list's own cents and the early user's words, with the charged-today line only while the free month is what the
  * account is on. A normal key carries the tier table's cents and the normal words.
  *
- * Null when the price list could not stand behind an offer (no key, no figure, or words that can't be said): nothing is
- * then sold at any price.
+ * Null when the price list could not stand behind an offer (no key, no figure, or words that can't be said, which
+ * includes a Terms' day that is not a day): nothing is then sold at any price.
  */
-export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null | undefined): CheckoutOffer | null {
+export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null | undefined, termsDay: string | null): CheckoutOffer | null {
   const standing = early ?? null;
   const offered = offeredLookupKey({ foundersOffer: foundersOfferAt(standing), tier: plan.tier, interval: plan.interval });
   if (offered.status !== "ok") return null;
@@ -223,15 +242,22 @@ export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null 
   if (!isFoundersLookupKey(offered.lookupKey)) {
     // The normal price is the plan's own key and nothing else.
     if (offered.lookupKey !== plan.lookupKey) return null;
-    const words = agreementWords(plan.lookupKey);
-    const text = agreementText(plan.lookupKey);
-    if (words === null || text === null) return null;
-    return { lookupKey: plan.lookupKey, cents: plan.cents, words, text, version: AGREEMENT_WORDS_VERSION };
+    const words = agreementWords(plan.lookupKey, termsDay);
+    const text = agreementText(plan.lookupKey, termsDay);
+    const version = agreementWordsVersion(termsDay);
+    if (words === null || text === null || version === null) return null;
+    return { lookupKey: plan.lookupKey, cents: plan.cents, words, text, version };
   }
 
   const cents = foundersCents(plan.tier, plan.interval);
   if (cents === null) return null;
-  const said: EarlyAgreementInput = { lookupKey: plan.lookupKey, earlyCents: cents, usualCents: plan.cents, freeMonth: standing !== null && standing.freeUntil !== null };
+  const said: EarlyAgreementInput = {
+    lookupKey: plan.lookupKey,
+    earlyCents: cents,
+    usualCents: plan.cents,
+    freeMonth: standing !== null && standing.freeUntil !== null,
+    termsDay,
+  };
   const words = earlyAgreementWords(said);
   const text = earlyAgreementText(said);
   const version = earlyAgreementVersion(said);
@@ -239,12 +265,15 @@ export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null 
   return { lookupKey: offered.lookupKey, cents, words, text, version };
 }
 
-/** The versions the early user's words for one plan can have: with the charged-today line, and without it. */
-function earlyVersionsOf(plan: OfferedPlan): string[] {
+/**
+ * The versions the early user's words for one plan can have today: with the charged-today line, and without it, each
+ * for the day the Terms are dated now.
+ */
+function earlyVersionsOf(plan: OfferedPlan, termsDay: string | null): string[] {
   const cents = foundersCents(plan.tier, plan.interval);
   if (cents === null) return [];
   return [true, false]
-    .map((freeMonth) => earlyAgreementVersion({ lookupKey: plan.lookupKey, earlyCents: cents, usualCents: plan.cents, freeMonth }))
+    .map((freeMonth) => earlyAgreementVersion({ lookupKey: plan.lookupKey, earlyCents: cents, usualCents: plan.cents, freeMonth, termsDay }))
     .filter((version): version is string => version !== null);
 }
 
@@ -252,14 +281,21 @@ function earlyVersionsOf(plan: OfferedPlan): string[] {
  * The answer to a press whose version is not the offer's: the offer's own words and version, and why they differ.
  *
  * The price is what changed only when all three hold: the server's offer is the normal price, the account's own record
- * says its 60 days have ended, and what was sent is the early version of this same plan's words. Then the moment they
- * ended rides along, for the window to name the day. A stranger who sends an early version was never offered half
- * price, so nothing is said to them about a day it ended: theirs is a change of words, like any other.
+ * says its 60 days have ended, and what was sent is the early version of this same plan's words as they read for the
+ * Terms' day now (`termsDay`). Then the moment they ended rides along, for the window to name the day. A stranger who
+ * sends an early version was never offered half price, so nothing is said to them about a day it ended: theirs is a
+ * change of words, like any other. So is a version built with an older date of the Terms.
  */
-export function wordsChangedFor(plan: OfferedPlan, offer: CheckoutOffer, early: EarlyStanding | null | undefined, sentVersion: unknown): WordsChanged {
+export function wordsChangedFor(
+  plan: OfferedPlan,
+  offer: CheckoutOffer,
+  early: EarlyStanding | null | undefined,
+  sentVersion: unknown,
+  termsDay: string | null,
+): WordsChanged {
   const ended = early?.halfPriceEndedAt;
   const endedAt = ended instanceof Date && !Number.isNaN(ended.getTime()) ? ended.toISOString() : null;
-  const priceChanged = endedAt !== null && !isFoundersLookupKey(offer.lookupKey) && typeof sentVersion === "string" && earlyVersionsOf(plan).includes(sentVersion);
+  const priceChanged = endedAt !== null && !isFoundersLookupKey(offer.lookupKey) && typeof sentVersion === "string" && earlyVersionsOf(plan, termsDay).includes(sentVersion);
   return {
     kind: "words-changed",
     words: offer.words,
@@ -314,10 +350,14 @@ export async function startCheckoutFor(deps: SyncDeps, input: CheckoutInput): Pr
   // them, and before anything is read, written or asked of Stripe.
   if (input.heldForGood === true) return { kind: "have-plan", unlocked: true };
   if (input.agreed !== true) return { kind: "not-agreed" };
+  // The words name the Terms of Service by their date. With no day they can't be built, so there is nothing to agree to
+  // and nothing is sold: said before anything is read, written or asked of Stripe.
+  const termsDay = isTermsDay(input.termsDay) ? input.termsDay : null;
+  if (termsDay === null) return { kind: "no-terms-day" };
   // The offer for this account now, from the server's own read of its record. The browser named only the plan.
-  const offer = checkoutOfferFor(plan, input.early);
+  const offer = checkoutOfferFor(plan, input.early, termsDay);
   if (offer === null) return { kind: "price-mismatch" };
-  if (input.wordsVersion !== offer.version) return wordsChangedFor(plan, offer, input.early, input.wordsVersion);
+  if (input.wordsVersion !== offer.version) return wordsChangedFor(plan, offer, input.early, input.wordsVersion, termsDay);
 
   const customerId = await customerFor(deps, input.clerkUserId);
 

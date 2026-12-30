@@ -55,6 +55,14 @@
  * zone, and never just that the terms changed. The usual price's words take the early ones' place, unticked. A move
  * up says the same when an early user's half-price move met the end of the 60 days (plan 30-04).
  *
+ * **The Terms of Service, by their date (Phase 30, D-17).** Every window carries one more line under its sentences,
+ * for every buyer: that our Terms of Service, dated the day on their own page, apply to the plan. The root layout hands
+ * this window that day as a short text (`termsDay`), read on the server from the Terms page; the window never reads the
+ * page itself. A first plan's words and their version are built with it here, and the server builds the same again
+ * from its own read before it stores a yes. A move up's words arrive from the server with the line in them. With no
+ * day there are no words to agree to: a first plan's window then shows its title and the try-again line in place of
+ * the box and the button, and nothing in it can be pressed but Cancel.
+ *
  * Every word comes from `lib/billing/billing-copy.ts` and, for an early user, `lib/billing/early-copy.ts`.
  */
 
@@ -66,7 +74,15 @@ import { YourPlanDialog } from "@/components/billing/your-plan-dialog";
 import { LOCK_EDGE } from "@/components/locks/plan-lock-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { AGREEMENT_WORDS_VERSION, BILLING_COPY, agreementWords, offeredLookupKey, offeredPlanOf, type AgreementWords } from "@/lib/billing/billing-copy";
+import {
+  BILLING_COPY,
+  agreementClosedWords,
+  agreementWords,
+  agreementWordsVersion,
+  offeredLookupKey,
+  offeredPlanOf,
+  type AgreementWords,
+} from "@/lib/billing/billing-copy";
 import { EARLY_COPY, earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "@/lib/billing/early-copy";
 import { PLAN_RETURN_PATH_KEY } from "@/lib/billing/plan-return-rules";
 import { HOME_PATH } from "@/lib/billing/return-path";
@@ -224,17 +240,29 @@ function noRequest(): AgreementRequest | null {
  * What the early user's words for one plan are made from, or null when this shaper is shown the normal words: nobody's
  * view, a view with no prices (half price can no longer be started), or a plan that is not on offer.
  */
-function earlyWordsFor(lookupKey: string, early: EarlyUserView | null): EarlyAgreementInput | null {
+function earlyWordsFor(lookupKey: string, early: EarlyUserView | null, termsDay: string): EarlyAgreementInput | null {
   const plan = offeredPlanOf(lookupKey);
   if (plan === null || early === null || early.cents === null) return null;
-  return { lookupKey: plan.lookupKey, earlyCents: early.cents[plan.tier][plan.interval], usualCents: plan.cents, freeMonth: early.freeUntil !== null };
+  return {
+    lookupKey: plan.lookupKey,
+    earlyCents: early.cents[plan.tier][plan.interval],
+    usualCents: plan.cents,
+    freeMonth: early.freeUntil !== null,
+    termsDay,
+  };
 }
 
 export function AgreementWindow({
   early = null,
+  termsDay = null,
 }: {
   /** What this shaper is owed as an early user, worked out by the server, or null for everyone else. */
   early?: EarlyUserView | null;
+  /**
+   * The day the Terms of Service are dated, as their own page writes it, read by the server and handed down by the
+   * root layout. Null when the server could not read it: then no first plan can be agreed to here.
+   */
+  termsDay?: string | null;
 }) {
   const router = useRouter();
   const shown = useSyncExternalStore(subscribeToAgreementRequests, agreementRequest, noRequest);
@@ -303,7 +331,9 @@ export function AgreementWindow({
     <>
       <Dialog open={agreement !== null} onOpenChange={handleOpenChange}>
         {/* A new press is a new window: nothing ticked, nothing said. */}
-        {drawn !== null && drawn.view.kind === "buy" && <BuyContent key={drawn.serial} serial={drawn.serial} lookupKey={drawn.view.lookupKey} early={early} />}
+        {drawn !== null && drawn.view.kind === "buy" && (
+          <BuyContent key={drawn.serial} serial={drawn.serial} lookupKey={drawn.view.lookupKey} early={early} termsDay={termsDay} />
+        )}
         {drawn !== null && drawn.view.kind === "move-up" && (
           <AgreementContent
             key={drawn.serial}
@@ -328,22 +358,51 @@ export function AgreementWindow({
  * The first-purchase window for one plan: its own words, and a press that starts a checkout. An early user who can
  * still start at half price reads the early user's words and sends their version; everyone else, and an early user
  * whose words can't be said from the view, reads the normal ones. Either way the server has the last word on both.
+ *
+ * Both sets of words name the Terms of Service by the day the server handed down, and so do their versions. With no
+ * day neither can be built, and the window that opens can only be closed (`ClosedContent`).
  */
-function BuyContent({ serial, lookupKey, early }: { serial: number; lookupKey: string; early: EarlyUserView | null }) {
-  const said = earlyWordsFor(lookupKey, early);
+function BuyContent({ serial, lookupKey, early, termsDay }: { serial: number; lookupKey: string; early: EarlyUserView | null; termsDay: string | null }) {
+  const said = termsDay === null ? null : earlyWordsFor(lookupKey, early, termsDay);
   const earlyWords = said === null ? null : earlyAgreementWords(said);
   const earlyVersion = said === null ? null : earlyAgreementVersion(said);
   const mine = earlyWords !== null && earlyVersion !== null ? { words: earlyWords, version: earlyVersion } : null;
-  const words = mine?.words ?? agreementWords(lookupKey);
-  if (words === null) return null;
+  const words = mine?.words ?? agreementWords(lookupKey, termsDay);
+  const version = mine?.version ?? agreementWordsVersion(termsDay);
+  if (words === null || version === null) {
+    // No day to name the Terms by, so no words to agree to: the plan's title, the try-again line, and Cancel.
+    const closed = agreementClosedWords(lookupKey);
+    return closed === null ? null : <ClosedContent mark={lookupKey} title={closed.title} cancel={closed.cancel} />;
+  }
   return (
-    <AgreementContent
-      serial={serial}
-      mark={lookupKey}
-      words={words}
-      version={mine?.version ?? AGREEMENT_WORDS_VERSION}
-      press={(ticked, version) => pressToBuy(lookupKey, ticked, version)}
-    />
+    <AgreementContent serial={serial} mark={lookupKey} words={words} version={version} press={(ticked, sent) => pressToBuy(lookupKey, ticked, sent)} />
+  );
+}
+
+/** The window's panel and edge, shared by the window itself and the one that can only be closed. */
+const WINDOW_CLASS = cn("max-h-[85dvh] overflow-y-auto bg-surf-panel text-surf-ink sm:max-w-sm", LOCK_EDGE);
+
+/**
+ * The window when its words can't be built (the day the Terms are dated could not be read): the plan's title, the
+ * try-again line where the box and the button would be, and Cancel. There is no box and no button on to Stripe's page,
+ * so nothing can be agreed to and nothing is sent to the server.
+ */
+function ClosedContent({ mark, title, cancel }: { mark: string; title: string; cancel: string }) {
+  const windowRef = useRef<HTMLDivElement>(null);
+  return (
+    <DialogContent ref={windowRef} initialFocus={windowRef} data-agreement={mark} data-agreement-closed showCloseButton={false} className={WINDOW_CLASS}>
+      <DialogHeader>
+        <DialogTitle data-agreement-title className="leading-snug text-surf-ink">
+          {title}
+        </DialogTitle>
+        <DialogDescription role="status" data-agreement-said className="text-[13px] leading-4 text-surf-ink">
+          {BILLING_COPY.refusals.tryAgain}
+        </DialogDescription>
+      </DialogHeader>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <DialogClose render={<Button type="button" variant="outline" data-lock-exempt data-agreement-cancel />}>{cancel}</DialogClose>
+      </div>
+    </DialogContent>
   );
 }
 
@@ -429,16 +488,24 @@ function AgreementContent({
       data-agreement={mark}
       showCloseButton={false}
       // The lock windows' panel and edge, on the ordinary ground every other window stands on: this one was asked for.
-      className={cn("max-h-[85dvh] overflow-y-auto bg-surf-panel text-surf-ink sm:max-w-sm", LOCK_EDGE)}
+      className={WINDOW_CLASS}
     >
       <DialogHeader>
         <DialogTitle data-agreement-title className="leading-snug text-surf-ink">
           {words.title}
         </DialogTitle>
-        <DialogDescription render={<div />} data-agreement-lines className="flex flex-col gap-1.5 text-surf-ink">
-          {words.lines.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
+        {/* What is agreed to: the sentences, then the line that names the Terms of Service by their date. */}
+        <DialogDescription render={<div />} className="flex flex-col gap-1.5 text-surf-ink">
+          <div data-agreement-lines className="contents">
+            {words.lines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+          <p data-agreement-terms>
+            {words.terms.before}
+            {words.terms.link}
+            {words.terms.after}
+          </p>
         </DialogDescription>
       </DialogHeader>
       {/* One box, in a row 44 dots tall so a finger can't miss it. */}

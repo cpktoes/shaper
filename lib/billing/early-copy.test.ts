@@ -3,16 +3,19 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+import { LEGAL_DOCUMENTS, termsEffectiveDay } from "@/lib/legal/documents";
 import { priceText } from "@/lib/pricing/price-text";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import {
-  AGREEMENT_WORDS_VERSION,
   OFFERED_PLANS,
   agreementText,
+  agreementTextOf,
   agreementWords,
+  agreementWordsVersion,
   moveUpText,
   moveUpWords,
   moveUpWordsVersion,
+  termsLineText,
   wordsMark,
   type OfferedPlan,
   type PlanInterval,
@@ -40,6 +43,16 @@ import { PRICES } from "./stripe-catalog";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
+/**
+ * The day the Terms of Service are dated, read from the real Terms page: every window names the Terms by it (Phase 30,
+ * D-17). Never typed here. Two made-up days stand in where a test needs the day to change.
+ */
+const TERMS_DAY = termsEffectiveDay(readFileSync(join(REPO_ROOT, LEGAL_DOCUMENTS.terms.file), "utf8"))!;
+const MADE_UP_DAY = "March 2, 2027";
+const LATER_MADE_UP_DAY = "April 5, 2027";
+/** Everything that is not a day as the Terms page writes one. */
+const NOT_A_DAY = [null, undefined, "", "  ", "soon", "Mar 2, 2027", "[NOTICE DAY]"] as const;
+
 /** The founders' price for a plan, from the price list: what the server hands an early user's page. */
 const earlyCentsOf = (plan: OfferedPlan) => PRICES.find((price) => price.set === "founders" && price.tier === plan.tier && price.interval === plan.interval)!.cents;
 const input = (plan: OfferedPlan, freeMonth: boolean, over: Partial<EarlyAgreementInput> = {}): EarlyAgreementInput => ({
@@ -47,6 +60,7 @@ const input = (plan: OfferedPlan, freeMonth: boolean, over: Partial<EarlyAgreeme
   earlyCents: earlyCentsOf(plan),
   usualCents: plan.cents,
   freeMonth,
+  termsDay: TERMS_DAY,
   ...over,
 });
 const LOW_MONTH = OFFERED_PLANS.find((plan) => plan.tier === "low" && plan.interval === "month")!;
@@ -54,7 +68,7 @@ const ALL = OFFERED_PLANS.flatMap((plan) => [input(plan, true), input(plan, fals
 
 describe("the lower plan by the month, for an early user in the free month", () => {
   const words = earlyAgreementWords(input(LOW_MONTH, true))!;
-  const normal = agreementWords(LOW_MONTH.lookupKey)!;
+  const normal = agreementWords(LOW_MONTH.lookupKey, TERMS_DAY)!;
   const name = TIER_NAMES.low;
   const early = priceText(earlyCentsOf(LOW_MONTH));
   const usual = priceText(TIER_PRICE_CENTS.low.month);
@@ -82,7 +96,14 @@ describe("the lower plan by the month, for an early user in the free month", () 
     expect(words.lines[0]).toContain(usual);
   });
 
+  it("the line that names the Terms by their date is the normal window's own, under the sentences and not among them (D-17)", () => {
+    expect(words.terms).toEqual(normal.terms);
+    expect(termsLineText(words.terms)).toBe(`Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`);
+    expect(words.lines).not.toContain(termsLineText(words.terms));
+  });
+
   it("the box and both buttons are the normal window's own", () => {
+    expect(words.tick).toBe("I agree that my plan renews until I cancel, and I ask for it to start now.");
     expect(words.tick).toBe(normal.tick);
     expect(words.go).toBe(normal.go);
     expect(words.cancel).toBe(normal.cancel);
@@ -93,7 +114,7 @@ describe("every plan, in the free month and after it", () => {
   it.each(OFFERED_PLANS.map((plan) => [plan.lookupKey, plan] as const))("%s: its own name, its own two prices and how often it is paid", (_key, plan) => {
     for (const freeMonth of [true, false]) {
       const words = earlyAgreementWords(input(plan, freeMonth))!;
-      const normal = agreementWords(plan.lookupKey)!;
+      const normal = agreementWords(plan.lookupKey, TERMS_DAY)!;
       const period = plan.interval === "year" ? PRICING_COPY.aYear : PRICING_COPY.aMonth;
       expect(words.title).toBe(normal.title);
       expect(words.lines[0]).toBe(EARLY_COPY.price(TIER_NAMES[plan.tier], priceText(earlyCentsOf(plan)), period, priceText(plan.cents)));
@@ -116,12 +137,19 @@ describe("every plan, in the free month and after it", () => {
   });
 
   it("the normal window's price line is not among the words: nobody is shown two prices to agree to", () => {
-    for (const said of ALL) expect(earlyAgreementWords(said)!.lines).not.toContain(agreementWords(said.lookupKey)!.lines[0]);
+    for (const said of ALL) expect(earlyAgreementWords(said)!.lines).not.toContain(agreementWords(said.lookupKey, TERMS_DAY)!.lines[0]);
   });
 
-  it("no sentence carries a date, so the words are the same in every time zone", () => {
+  // Changed in the open by plan 30-06 (D-17): the words now name the Terms of Service by their date. That one date is
+  // the Terms' own, a text read from their page and the same for everybody, so the rule still holds for every other
+  // sentence and the words are still the same in every time zone.
+  it("the one date in the words is the day the Terms are dated, in its own line, so the words are the same in every time zone", () => {
     const months = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d|\b20\d\d\b|\d{1,2}\/\d{1,2}/;
-    for (const said of ALL) expect(earlyAgreementText(said)!).not.toMatch(months);
+    for (const said of ALL) {
+      const words = earlyAgreementWords(said)!;
+      for (const sentence of [words.title, ...words.lines, words.tick]) expect(sentence).not.toMatch(months);
+      expect(earlyAgreementText(said)!.split("\n").filter((line) => months.test(line))).toEqual([`Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`]);
+    }
   });
 
   it("no sentence promises a price that never changes, suggests a board is taken away, or calls the shaper a founder (D-16)", () => {
@@ -147,7 +175,8 @@ describe("words that can't be said truthfully are not said", () => {
     ["a price that is not a whole number of cents", { earlyCents: 1.5, usualCents: 3 }],
     ["a price that is text", { earlyCents: "300" as unknown as number }],
     ["no usual price", { usualCents: Number.NaN }],
-  ])("%s: no words, no text and no version", (_name, over) => {
+    ...NOT_A_DAY.map((day) => [`${JSON.stringify(day) ?? "undefined"} for the day the Terms are dated`, { termsDay: day }] as [string, Partial<EarlyAgreementInput>]),
+  ] as [string, Partial<EarlyAgreementInput>][])("%s: no words, no text and no version", (_name, over) => {
     for (const freeMonth of [true, false]) {
       const said = input(LOW_MONTH, freeMonth, over);
       expect(earlyAgreementWords(said)).toBeNull();
@@ -158,10 +187,11 @@ describe("words that can't be said truthfully are not said", () => {
 });
 
 describe("the version is the proof of which words were shown (D-15, T-30-06)", () => {
-  it("the stored text is the title, each line and the box's label, a line each, and the version is that text's own mark", () => {
+  it("the stored text is the title, each line, the terms line and the box's label, a line each, and the version is that text's own mark", () => {
     for (const said of ALL) {
       const words = earlyAgreementWords(said)!;
-      expect(earlyAgreementText(said)).toBe([words.title, ...words.lines, words.tick].join("\n"));
+      expect(earlyAgreementText(said)).toBe([words.title, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`, words.tick].join("\n"));
+      expect(earlyAgreementText(said)).toBe(agreementTextOf(words));
       expect(earlyAgreementVersion(said)).toBe(wordsMark(earlyAgreementText(said)!));
       expect(earlyAgreementVersion(said)).toMatch(/^[0-9a-f]{16}$/);
     }
@@ -170,9 +200,19 @@ describe("the version is the proof of which words were shown (D-15, T-30-06)", (
   it("the eight early versions are eight different ones, none is the normal words' and none is a move up's", () => {
     const versions = ALL.map((said) => earlyAgreementVersion(said)!);
     expect(new Set(versions).size).toBe(8);
-    expect(versions).not.toContain(AGREEMENT_WORDS_VERSION);
-    for (const plan of OFFERED_PLANS) expect(versions).not.toContain(wordsMark(agreementText(plan.lookupKey)!));
-    for (const interval of ["month", "year"] as const) expect(versions).not.toContain(moveUpWordsVersion(interval, "Jan 20, 2027"));
+    expect(versions).not.toContain(agreementWordsVersion(TERMS_DAY));
+    for (const plan of OFFERED_PLANS) expect(versions).not.toContain(wordsMark(agreementText(plan.lookupKey, TERMS_DAY)!));
+    for (const interval of ["month", "year"] as const) expect(versions).not.toContain(moveUpWordsVersion(interval, "Jan 20, 2027", TERMS_DAY));
+  });
+
+  it("it changes with the day the Terms are dated, for every plan, with and without the free-month sentence (D-17)", () => {
+    for (const said of ALL) {
+      const versions = [TERMS_DAY, MADE_UP_DAY, LATER_MADE_UP_DAY].map((termsDay) => earlyAgreementVersion({ ...said, termsDay }));
+      expect(new Set(versions).size).toBe(3);
+      expect(earlyAgreementText({ ...said, termsDay: MADE_UP_DAY })!.split("\n")).toContain(`Our Terms of Service, dated ${MADE_UP_DAY}, apply to your plan.`);
+      // Nothing but the terms line follows the day.
+      expect({ ...earlyAgreementWords({ ...said, termsDay: MADE_UP_DAY })!, terms: null }).toEqual({ ...earlyAgreementWords({ ...said, termsDay: LATER_MADE_UP_DAY })!, terms: null });
+    }
   });
 
   it("it differs with and without the free-month sentence, for every plan", () => {
@@ -238,6 +278,7 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
     cents: halfOf(interval),
     usualCents: usualOf(interval),
     halfPriceLastDay: null,
+    termsDay: TERMS_DAY,
     ...over,
   });
   const late = (interval: PlanInterval, over: Partial<EarlyMoveUpInput> = {}): EarlyMoveUpInput => ({
@@ -246,6 +287,7 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
     cents: usualOf(interval),
     usualCents: usualOf(interval),
     halfPriceLastDay: LAST_DAY,
+    termsDay: TERMS_DAY,
     ...over,
   });
   const PERIOD: Record<PlanInterval, string> = { month: PRICING_COPY.aMonth, year: PRICING_COPY.aYear };
@@ -253,7 +295,7 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
 
   it.each(INTERVALS)("inside the 60 days, by the %s: the price line names the half price, says it is the early user's beside the usual one, and keeps the rest of the sentence", (interval) => {
     const words = earlyMoveUpWords(half(interval))!;
-    const normal = moveUpWords(interval, RENEWS);
+    const normal = moveUpWords(interval, RENEWS, TERMS_DAY);
     const at = normal.lines.findIndex((line) => line.includes(`${priceText(usualOf(interval))} ${PERIOD[interval]},`));
     expect(at).toBeGreaterThan(-1);
     expect(words.lines[at]).toBe(
@@ -274,7 +316,7 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
 
   it.each(INTERVALS)("after the 60 days, by the %s: the normal move's words whole, with the day half price could last be started said just before the price", (interval) => {
     const words = earlyMoveUpWords(late(interval))!;
-    const normal = moveUpWords(interval, RENEWS);
+    const normal = moveUpWords(interval, RENEWS, TERMS_DAY);
     const at = normal.lines.findIndex((line) => line.includes(`${priceText(usualOf(interval))} ${PERIOD[interval]},`));
     expect(words.lines).toEqual([
       ...normal.lines.slice(0, at),
@@ -305,16 +347,33 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
     ["no price at all", half("month", { cents: 0, usualCents: 0 })],
     ["no renewal day", half("month", { renewsOn: "" })],
     ["a period that is neither", half("month", { interval: "week" as PlanInterval })],
-  ])("words that can't be said truthfully are not said: %s", (_name, said) => {
+    ...NOT_A_DAY.flatMap((day) => [
+      [`a half-price move with ${JSON.stringify(day) ?? "undefined"} for the day the Terms are dated`, half("month", { termsDay: day })] as [string, EarlyMoveUpInput],
+      [`a late move with ${JSON.stringify(day) ?? "undefined"} for the day the Terms are dated`, late("year", { termsDay: day })] as [string, EarlyMoveUpInput],
+    ]),
+  ] as [string, EarlyMoveUpInput][])("words that can't be said truthfully are not said: %s", (_name, said) => {
     expect(earlyMoveUpWords(said)).toBeNull();
     expect(earlyMoveUpText(said)).toBeNull();
     expect(earlyMoveUpVersion(said)).toBeNull();
   });
 
-  it("the stored text is the title, each line and the box's label, a line each, and the version is that text's own mark", () => {
+  it("the terms line and the words beside the box are the normal move's own, and the version changes with the day the Terms are dated (D-17, D-18)", () => {
     for (const said of [...INTERVALS.map((interval) => half(interval)), ...INTERVALS.map((interval) => late(interval))]) {
       const words = earlyMoveUpWords(said)!;
-      expect(earlyMoveUpText(said)).toBe([words.title, ...words.lines, words.tick].join("\n"));
+      const normal = moveUpWords(said.interval, RENEWS, TERMS_DAY);
+      expect(words.terms).toEqual(normal.terms);
+      expect(termsLineText(words.terms)).toBe(`Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`);
+      expect(words.tick).toBe(`I agree that my ${name} plan renews until I cancel, and I ask for it to start now.`);
+      const versions = [TERMS_DAY, MADE_UP_DAY, LATER_MADE_UP_DAY].map((termsDay) => earlyMoveUpVersion({ ...said, termsDay }));
+      expect(new Set(versions).size).toBe(3);
+    }
+  });
+
+  it("the stored text is the title, each line, the terms line and the box's label, a line each, and the version is that text's own mark", () => {
+    for (const said of [...INTERVALS.map((interval) => half(interval)), ...INTERVALS.map((interval) => late(interval))]) {
+      const words = earlyMoveUpWords(said)!;
+      expect(earlyMoveUpText(said)).toBe([words.title, ...words.lines, `Our Terms of Service, dated ${TERMS_DAY}, apply to your plan.`, words.tick].join("\n"));
+      expect(earlyMoveUpText(said)).toBe(agreementTextOf(words));
       expect(earlyMoveUpVersion(said)).toBe(wordsMark(earlyMoveUpText(said)!));
     }
   });
@@ -323,16 +382,16 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
     const versions = [
       ...INTERVALS.map((interval) => earlyMoveUpVersion(half(interval))!),
       ...INTERVALS.map((interval) => earlyMoveUpVersion(late(interval))!),
-      ...INTERVALS.map((interval) => moveUpWordsVersion(interval, RENEWS)),
+      ...INTERVALS.map((interval) => moveUpWordsVersion(interval, RENEWS, TERMS_DAY)),
     ];
     expect(new Set(versions).size).toBe(6);
-    expect(versions).not.toContain(AGREEMENT_WORDS_VERSION);
+    expect(versions).not.toContain(agreementWordsVersion(TERMS_DAY));
     for (const said of ALL) expect(versions).not.toContain(earlyAgreementVersion(said));
     // It changes with the renewal day and with the day half price ended, and with nothing else left the same.
     expect(earlyMoveUpVersion(half("month", { renewsOn: "Jan 21, 2027" }))).not.toBe(earlyMoveUpVersion(half("month")));
     expect(earlyMoveUpVersion(late("month", { halfPriceLastDay: "Mar 6, 2027" }))).not.toBe(earlyMoveUpVersion(late("month")));
     expect(earlyMoveUpVersion(half("month"))).toBe(earlyMoveUpVersion(half("month")));
-    expect(moveUpText("month", RENEWS)).not.toBe(earlyMoveUpText(half("month")));
+    expect(moveUpText("month", RENEWS, TERMS_DAY)).not.toBe(earlyMoveUpText(half("month")));
   });
 
   it("no sentence promises a price that never changes, suggests a board is taken away, or calls the shaper a founder (D-16)", () => {
@@ -362,7 +421,9 @@ describe("the file a browser loads", () => {
 
   it("imports no price list and no file that knows one: an early user's prices arrive as numbers", () => {
     const imports = [...code.matchAll(/from "([^"]+)"/g)].map((found) => found[1]).sort();
-    expect(imports).toEqual(["./billing-copy", "@/lib/entitlements/tier-table", "@/lib/pricing/price-text", "@/lib/pricing/pricing-copy"]);
+    // Plan 30-06 added the legal pages' pure file, for the one question of whether a text is a day as the Terms page
+    // writes one. It knows no price either.
+    expect(imports).toEqual(["./billing-copy", "@/lib/entitlements/tier-table", "@/lib/legal/documents", "@/lib/pricing/price-text", "@/lib/pricing/pricing-copy"]);
     expect(code).not.toMatch(/stripe-catalog|founders-guard|TIER_PRICE_CENTS/);
   });
 

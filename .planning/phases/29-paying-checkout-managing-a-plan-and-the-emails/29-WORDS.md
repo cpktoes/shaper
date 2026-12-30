@@ -16,6 +16,11 @@ Each shaper's yes is stored with the exact words they read.
 
 All settled by the founder on 2026-12-29 ("use all suggested words"): c, e, g and h changed as suggested, a, d and f left as they are, and b done the same day.
 
+Changed after that, in both windows (the founder, 2026-12-29, Phase 30 D-17 and D-18):
+
+1. A new line just above the box to tick names the Terms of Service by their date, and the words Terms of Service are a link that opens the Terms in a new tab. The date is read from the Terms page itself, so it is never typed twice.
+2. The words beside the box now say that the plan renews until it is cancelled, as well as asking for it to start now.
+
 ## Emails a shaper gets
 
 Stripe writes and sends all of them. The app writes none to a shaper. (D-08, D-10)
@@ -81,7 +86,8 @@ You will not find these, and nothing is missing. You put them off on 2026-12-27.
 | Cancelling | a signed-in shaper with no paid plan, pressing Choose | You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for. | the same in all four windows |
 | The refund | a signed-in shaper with no paid plan, pressing Choose | Email support@shaperassistant.com within 14 days of your first payment and you get a full refund, or more where the law gives you more. | the same in all four windows |
 | When it starts | a signed-in shaper with no paid plan, pressing Choose | Your plan starts straight away. | the same in all four windows |
-| Beside the box to tick | a signed-in shaper with no paid plan, pressing Choose | I agree, and I ask for my plan to start now. | the same in all four windows |
+| The Terms of Service, by their date | a signed-in shaper with no paid plan, pressing Choose | Our Terms of Service, dated October 6, 2026, apply to your plan. | the same in all four windows; the date is read from the Terms page itself; the words Terms of Service are a link that opens the Terms in a new tab |
+| Beside the box to tick | a signed-in shaper with no paid plan, pressing Choose | I agree that my plan renews until I cancel, and I ask for it to start now. | the same in all four windows |
 | The button on to Stripe's page, dimmed until the box is ticked | a signed-in shaper with no paid plan, pressing Choose | Continue to Payment | the same in all four windows |
 | The button that closes the window | a signed-in shaper with no paid plan, pressing Choose | Cancel | the same in all four windows |
 
@@ -99,7 +105,8 @@ You will not find these, and nothing is missing. You put them off on 2026-12-27.
 | When it starts, and if the payment fails | a shaper paying for GOOD, pressing Choose on EPIC | Your EPIC plan starts as soon as the payment goes through. If it does not go through, you stay on the GOOD plan. |  |
 | Cancelling | a shaper paying for GOOD, pressing Choose on EPIC | You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for. | the first window's own sentence |
 | The refund | a shaper paying for GOOD, pressing Choose on EPIC | Email support@shaperassistant.com within 14 days of your first payment and you get a full refund, or more where the law gives you more. | the first window's own sentence, and your ruling: one rule, from the first payment |
-| Beside the box to tick | a shaper paying for GOOD, pressing Choose on EPIC | I agree, and I ask for my EPIC plan to start now. |  |
+| The Terms of Service, by their date | a shaper paying for GOOD, pressing Choose on EPIC | Our Terms of Service, dated October 6, 2026, apply to your plan. | the date is read from the Terms page itself; the words Terms of Service are a link that opens the Terms in a new tab |
+| Beside the box to tick | a shaper paying for GOOD, pressing Choose on EPIC | I agree that my EPIC plan renews until I cancel, and I ask for it to start now. |  |
 | The button on to Stripe's page, dimmed until the box is ticked | a shaper paying for GOOD, pressing Choose on EPIC | Continue to Payment |  |
 | The button that closes the window | a shaper paying for GOOD, pressing Choose on EPIC | Cancel |  |
 

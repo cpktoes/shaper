@@ -10,7 +10,7 @@
  * **The agreement window's words are evidence (D-01).** What a shaper ticks is stored with their account: the words
  * themselves (`agreementText`), which plan and price, when, and the words' version. So:
  *
- * - `AGREEMENT_WORDS_VERSION` is worked out from the words, every word of every plan's window. Change one letter, a
+ * - `agreementWordsVersion` is worked out from the words, every word of every plan's window. Change one letter, a
  *   price or a tier's name and the version changes with it; nobody has to remember to.
  * - The server refuses a yes given to an older version, so a page left open across a change of words can't agree to
  *   words it never showed.
@@ -20,6 +20,16 @@
  * amount, the day and the price the plan renews at, and the same renewal, cancel and refund words. They carry the plan's
  * own renewal day, so their version is worked out from that very text (`moveUpWordsVersion`) and the first purchase's
  * version is not touched by them.
+ *
+ * **Both windows name the Terms of Service by their date (Phase 30, D-17).** One more line, for every buyer: "Our
+ * Terms of Service, dated [day], apply to your plan." The day is the one on the Terms page's own Effective date line,
+ * read from that page on the server (`lib/legal/read-document.ts`) and handed in here; it is typed nowhere else. The
+ * line is part of the words that are stored with a yes and part of their version, so a yes always names the terms it
+ * was given under, and changing the Terms' date changes every version, on purpose. It is held in three pieces
+ * (`TermsLine`) so the window can draw its middle as a link to the Terms page without typing a word. With no day
+ * there are no words, no version and nothing to agree to.
+ *
+ * **The words beside the box say that the plan renews (Phase 30, D-18),** in both windows.
  *
  * Three rules on what the words may say. Nothing promises that a price will stay the same, and both windows say how
  * long before a renewal a shaper is told of a change (`PRICE_NOTICE_DAYS`, the terms' own number of days). Nothing
@@ -41,6 +51,7 @@
 
 import { CONTACT_ADDRESS } from "@/lib/contact/message";
 import { TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId } from "@/lib/entitlements/tier-table";
+import { SIGN_UP_CONSENT, TERMS_ROUTE, isTermsDay } from "@/lib/legal/documents";
 import { priceText } from "@/lib/pricing/price-text";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 
@@ -82,11 +93,24 @@ export const REFUND_DAYS = 14;
 /** How many days before a renewal a shaper is told that the price will change. The terms (section 8) promise the same. */
 export const PRICE_NOTICE_DAYS = 30;
 
+/**
+ * The line that names the Terms of Service by their date, in the three pieces the window draws: what comes before the
+ * link, the link's own words, and what comes after. Read end to end they are one sentence (`termsLineText`).
+ */
+export interface TermsLine {
+  before: string;
+  /** The words that are the link to the Terms page. */
+  link: string;
+  after: string;
+}
+
 /** The agreement window's words for one plan. */
 export interface AgreementWords {
   title: string;
   /** The terms, one sentence to a line, in the order they are read. */
   lines: readonly string[];
+  /** Under those lines: the Terms of Service, by their date. */
+  terms: TermsLine;
   /** Beside the box to tick. */
   tick: string;
   /** The button on to Stripe's page. */
@@ -108,13 +132,40 @@ const renewsWords = (interval: PlanInterval): string =>
 const CANCEL_WORDS = "You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for.";
 const REFUND_WORDS = `Email ${CONTACT_ADDRESS} within ${REFUND_DAYS} days of your first payment and you get a full refund, or more where the law gives you more.`;
 
-/** The agreement window's words for the plan under a lookup key, or null when no such plan is on offer. */
-export function agreementWords(lookupKey: unknown): AgreementWords | null {
+/** Where the terms line's link leads: the Terms of Service's own page. The window draws its link to here. */
+export const TERMS_LINE_ROUTE: string = TERMS_ROUTE;
+
+/**
+ * The terms line for one day (D-17). `termsDay` is the day on the Terms page's Effective date line, as that page writes
+ * it. The link's words are the Terms' own name, as the sign-up line already spells it.
+ */
+export function termsLineOf(termsDay: string): TermsLine {
+  return { before: "Our ", link: SIGN_UP_CONSENT.terms, after: `, dated ${termsDay}, apply to your plan.` };
+}
+
+/** The terms line as the one sentence it reads as: what is stored with a yes. */
+export function termsLineText(line: TermsLine): string {
+  return `${line.before}${line.link}${line.after}`;
+}
+
+/** The buttons every agreement window has: on to Stripe's page, and the one that closes the window. */
+const GO_WORDS = "Continue to Payment";
+const CANCEL_BUTTON = "Cancel";
+
+/** A first plan's title. */
+const startTitle = (plan: OfferedPlan): string => `Start your ${TIER_NAMES[plan.tier]} plan`;
+
+/**
+ * The agreement window's words for the plan under a lookup key, or null when they can't be said: no such plan is on
+ * offer, or `termsDay` is not a day as the Terms page writes one. `termsDay` is the server's own read of that page
+ * (`readTermsDay`), handed to the window by the root layout.
+ */
+export function agreementWords(lookupKey: unknown, termsDay: string | null | undefined): AgreementWords | null {
   const plan = offeredPlanOf(lookupKey);
-  if (plan === null) return null;
+  if (plan === null || !isTermsDay(termsDay)) return null;
   const name = TIER_NAMES[plan.tier];
   return {
-    title: `Start your ${name} plan`,
+    title: startTitle(plan),
     lines: [
       `The ${name} plan is ${priceText(plan.cents)} ${A[plan.interval]}, plus tax where it applies.`,
       `It ${renewsWords(plan.interval)}`,
@@ -122,19 +173,37 @@ export function agreementWords(lookupKey: unknown): AgreementWords | null {
       REFUND_WORDS,
       "Your plan starts straight away.",
     ],
-    tick: "I agree, and I ask for my plan to start now.",
-    go: "Continue to Payment",
-    cancel: "Cancel",
+    terms: termsLineOf(termsDay),
+    tick: "I agree that my plan renews until I cancel, and I ask for it to start now.",
+    go: GO_WORDS,
+    cancel: CANCEL_BUTTON,
   };
 }
 
 /**
- * The words a shaper agreed to for one plan, as one text: the title, each line and the tick box's label, a line each.
- * This is what is stored with their yes. Null when no such plan is on offer.
+ * What a first plan's window still says when its words can't be built because the Terms' day could not be read: the
+ * plan's title and the button that closes the window. Nothing in it can be agreed to. Null when no such plan is on offer.
  */
-export function agreementText(lookupKey: unknown): string | null {
-  const words = agreementWords(lookupKey);
-  return words === null ? null : [words.title, ...words.lines, words.tick].join("\n");
+export function agreementClosedWords(lookupKey: unknown): Pick<AgreementWords, "title" | "cancel"> | null {
+  const plan = offeredPlanOf(lookupKey);
+  return plan === null ? null : { title: startTitle(plan), cancel: CANCEL_BUTTON };
+}
+
+/**
+ * One window's words as one text: the title, each line, the terms line and the tick box's label, a line each. This is
+ * what is stored with a yes, for every window: a first plan's, a move up's and an early user's.
+ */
+export function agreementTextOf(words: AgreementWords): string {
+  return [words.title, ...words.lines, termsLineText(words.terms), words.tick].join("\n");
+}
+
+/**
+ * The words a shaper agreed to for one plan, as one text. This is what is stored with their yes. Null when the words
+ * can't be said (see `agreementWords`).
+ */
+export function agreementText(lookupKey: unknown, termsDay: string | null | undefined): string | null {
+  const words = agreementWords(lookupKey, termsDay);
+  return words === null ? null : agreementTextOf(words);
 }
 
 /**
@@ -159,10 +228,15 @@ export function agreementVersionOf(texts: readonly string[]): string {
 }
 
 /**
- * The version of the words in this build. It is worked out from the words of all four plans, so it changes whenever a
- * word, a price or a tier's name does.
+ * The version of a first plan's words in this build, for the day the Terms are dated. It is worked out from the words
+ * of all four plans, so it changes whenever a word, a price or a tier's name does, and whenever the Terms' date does:
+ * a yes always names the terms it was given under (D-17). Null when `termsDay` is not a day, because then there are no
+ * words to have a version.
  */
-export const AGREEMENT_WORDS_VERSION: string = agreementVersionOf(OFFERED_PLANS.map((plan) => agreementText(plan.lookupKey) ?? ""));
+export function agreementWordsVersion(termsDay: string | null | undefined): string | null {
+  if (!isTermsDay(termsDay)) return null;
+  return agreementVersionOf(OFFERED_PLANS.map((plan) => agreementText(plan.lookupKey, termsDay) ?? ""));
+}
 
 /** The plan a move up leaves, the plan it reaches, and the stretch of paid time the difference is for. */
 const MOVE_FROM = TIER_NAMES.low;
@@ -172,12 +246,13 @@ const REST_OF: Record<PlanInterval, string> = { month: "the rest of the month yo
 /**
  * The agreement window's words for moving up from the lower paid plan to the higher one (plan 29-06; D-01, D-04).
  * `interval` is the plan's own period, which a move up never changes. `renewsOn` is the day the plan renews, already
- * written out for where the shaper is.
+ * written out for where the shaper is. `termsDay` is the day the Terms of Service are dated, as their page writes it:
+ * the server checks that it is one before it builds these (`lib/billing/move-up.ts`).
  *
  * No amount is in them. Stripe works out the difference and its own page shows it before the shaper confirms, so the
  * words say that and name only the price the plan renews at, from the tier table.
  */
-export function moveUpWords(interval: PlanInterval, renewsOn: string): AgreementWords {
+export function moveUpWords(interval: PlanInterval, renewsOn: string, termsDay: string): AgreementWords {
   const price = priceText(TIER_PRICE_CENTS.high[interval]);
   return {
     title: `Move up to the ${MOVE_TO} plan`,
@@ -190,24 +265,25 @@ export function moveUpWords(interval: PlanInterval, renewsOn: string): Agreement
       CANCEL_WORDS,
       REFUND_WORDS,
     ],
-    tick: `I agree, and I ask for my ${MOVE_TO} plan to start now.`,
-    go: "Continue to Payment",
-    cancel: "Cancel",
+    terms: termsLineOf(termsDay),
+    tick: `I agree that my ${MOVE_TO} plan renews until I cancel, and I ask for it to start now.`,
+    go: GO_WORDS,
+    cancel: CANCEL_BUTTON,
   };
 }
 
-/** The words a shaper agreed to for a move up, as one text: the title, each line and the tick box's label, a line each. */
-export function moveUpText(interval: PlanInterval, renewsOn: string): string {
-  const words = moveUpWords(interval, renewsOn);
-  return [words.title, ...words.lines, words.tick].join("\n");
+/** The words a shaper agreed to for a move up, as one text: the title, each line, the terms line and the tick box's label. */
+export function moveUpText(interval: PlanInterval, renewsOn: string, termsDay: string): string {
+  return agreementTextOf(moveUpWords(interval, renewsOn, termsDay));
 }
 
 /**
  * The version of one set of move-up words: the mark of that very text. It changes with a word, the price, a tier's name,
- * the period and the renewal day, so a yes can only ever be given to the words the server would show at that moment.
+ * the period, the renewal day and the day the Terms are dated, so a yes can only ever be given to the words the server
+ * would show at that moment.
  */
-export function moveUpWordsVersion(interval: PlanInterval, renewsOn: string): string {
-  return wordsMark(moveUpText(interval, renewsOn));
+export function moveUpWordsVersion(interval: PlanInterval, renewsOn: string, termsDay: string): string {
+  return wordsMark(moveUpText(interval, renewsOn, termsDay));
 }
 
 /** The words every sentence about a plan ending carries: nothing is ever taken away when a plan ends (Phase 28). */

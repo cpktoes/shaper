@@ -35,6 +35,12 @@
  * were the half-price ones, on a plan whose 60 days have since ended, is answered with the normal-price words and with
  * `why: "price"` and the moment the 60 days ended, so the window can say that it is the price that changed.
  *
+ * **The words name the Terms of Service by their date (Phase 30, D-17).** Every move's words carry one more line,
+ * built from the day on the Terms page's own Effective date line, which the action reads on the server and hands in
+ * (`termsDay`). The day is in the stored words and in their version. With no day there are no words to show or agree
+ * to: a plan that could move is answered `no-terms-day`, nothing is stored and no page of Stripe's is opened. A plan
+ * that can't move, or no plan at all, needs no words and is answered as it always was.
+ *
  * **The yes is kept first.** `startMoveUpFor` writes the shaper's agreement (the words they were shown, their version,
  * and the price the plan will renew at, which is the target's own) before the one request that can lead to a charge,
  * and that request carries a key made from the agreement's own id, so a press sent twice opens one page.
@@ -48,6 +54,7 @@
 
 import { lastWholeDayText } from "@/lib/entitlements/founding";
 import type { EarlyStanding } from "@/lib/entitlements/reader";
+import { isTermsDay } from "@/lib/legal/documents";
 import { moveUpText, moveUpWords, moveUpWordsVersion, offeredPlanOf, type AgreementWords, type OfferedPlan, type PlanInterval } from "./billing-copy";
 import type { BillingStandInFacts } from "./billing-stand-in";
 import { MAX_CONSENTS_AN_HOUR, priceForPlan } from "./checkout";
@@ -208,9 +215,13 @@ interface MoveUpSaid {
   version: string;
 }
 
-/** The words every move from the normal price reads. */
-function normalSaid(interval: PlanInterval, renewsOn: string): MoveUpSaid {
-  return { words: moveUpWords(interval, renewsOn), text: moveUpText(interval, renewsOn), version: moveUpWordsVersion(interval, renewsOn) };
+/** The words every move from the normal price reads. `termsDay` is the day the Terms are dated, already known to be one. */
+function normalSaid(interval: PlanInterval, renewsOn: string, termsDay: string): MoveUpSaid {
+  return {
+    words: moveUpWords(interval, renewsOn, termsDay),
+    text: moveUpText(interval, renewsOn, termsDay),
+    version: moveUpWordsVersion(interval, renewsOn, termsDay),
+  };
 }
 
 /** An early user's words for one move, or null when they can't be said truthfully. */
@@ -233,6 +244,11 @@ export type MoveUpOffer =
   /** A live plan that cannot move up. Your plan says how it stands. */
   | { kind: "your-plan"; standing: Exclude<MoveUpStanding, "can"> }
   /**
+   * The plan could move, and the day the Terms of Service are dated could not be read, so the words can't be built.
+   * Nothing is shown to agree to and nothing is sold.
+   */
+  | { kind: "no-terms-day" }
+  /**
    * The move, with the words to agree to. `text` is what is stored with the yes. `from` and `target` are the names of
    * the price the plan is on and the price it moves to; `cents` is what the target must be at Stripe and what the yes
    * is stored at; `renewsOn` is the renewal day as the words write it.
@@ -251,13 +267,16 @@ export type MoveUpOffer =
     };
 
 /**
- * What the plans Stripe holds for one customer come to. `timeZone` is where the shaper is, for the calendar day their
- * plan renews and the day half price could last be started; with none, or one nobody knows, the server's own. `early`
- * is where the account's own record stands as an early user, or null.
+ * What the plans Stripe holds for one customer come to. `termsDay` is the day the Terms of Service are dated, from the
+ * server's own read of their page, or null: the words of a move are built with it, so a plan that could move is
+ * answered `no-terms-day` without one. `timeZone` is where the shaper is, for the calendar day their plan renews and
+ * the day half price could last be started; with none, or one nobody knows, the server's own. `early` is where the
+ * account's own record stands as an early user, or null.
  */
 export function moveUpOfferOf(
   plans: readonly MoveUpPlanLike[],
   priceIdByLookupKey: ReadonlyMap<string, string>,
+  termsDay: string | null,
   timeZone?: string,
   early: EarlyStanding | null = null,
 ): MoveUpOffer {
@@ -277,21 +296,24 @@ export function moveUpOfferOf(
   const priced = target === null ? null : pricedPlanOf(target);
   if (interval === null || target === null || renewsOn === null || priced === null) return { kind: "your-plan", standing: "other-price" };
 
+  // The plan can move. Its words name the Terms by their date, so with no day there is nothing to show or agree to.
+  if (!isTermsDay(termsDay)) return { kind: "no-terms-day" };
+
   const atHalfPrice = onEarlyPrice(item.price.id, interval, early, priceIdByLookupKey);
   const from = lookupKeyFor(atHalfPrice ? "founders" : "normal", "low", interval);
 
-  let said: MoveUpSaid | null = normalSaid(interval, renewsOn);
+  let said: MoveUpSaid | null = normalSaid(interval, renewsOn, termsDay);
   if (atHalfPrice) {
     const usualCents = usualHighCents(interval);
     if (usualCents === null) return { kind: "your-plan", standing: "other-price" };
     if (isFoundersLookupKey(target)) {
       // Inside the 60 days: the higher plan at half price, said so, with the usual price beside it.
-      said = earlySaid({ interval, renewsOn, cents: priced.cents, usualCents, halfPriceLastDay: null });
+      said = earlySaid({ interval, renewsOn, cents: priced.cents, usualCents, halfPriceLastDay: null, termsDay });
     } else {
       // After them: the usual price, and the day half price could last be started. With no such day on the record the
       // normal words stand as they are: they name the same price, which is the one charged.
       const lastDay = lastWholeDayText(early?.halfPriceEndedAt ?? null, timeZone);
-      if (lastDay !== null) said = earlySaid({ interval, renewsOn, cents: priced.cents, usualCents, halfPriceLastDay: lastDay });
+      if (lastDay !== null) said = earlySaid({ interval, renewsOn, cents: priced.cents, usualCents, halfPriceLastDay: lastDay, termsDay });
     }
   }
   // Words that can't be said truthfully are never shown, and nothing is sold without words.
@@ -304,13 +326,15 @@ export function moveUpOfferOf(
  * Why a press's words are not the server's own, for a move up (Phase 30). The price is what changed only when all of
  * these hold: the plan is on the early user's half price, the server's offer is now the higher plan's normal price,
  * the account's own record says its 60 days have ended, and what was sent is the version of the half-price words for
- * this same move. Then the moment they ended rides along, for the window to name the day. Everything else (a word
- * changed, a renewal day moved, a version nobody knows) is a change of words, with no day.
+ * this same move as they read for the Terms' day now. Then the moment they ended rides along, for the window to name
+ * the day. Everything else (a word changed, a renewal day moved, the Terms' date changed, a version nobody knows) is a
+ * change of words, with no day.
  */
 function whyWordsChanged(
   offer: Extract<MoveUpOffer, { kind: "move-up" }>,
   early: EarlyStanding | null,
   sentVersion: unknown,
+  termsDay: string | null,
 ): { why: "price" | "words"; halfPriceEndedAt: string | null } {
   const words = { why: "words", halfPriceEndedAt: null } as const;
   const ended = early?.halfPriceEndedAt;
@@ -320,7 +344,7 @@ function whyWordsChanged(
   const halfCents = foundersCents("high", offer.interval);
   const usualCents = usualHighCents(offer.interval);
   if (halfCents === null || usualCents === null) return words;
-  const halfVersion = earlyMoveUpVersion({ interval: offer.interval, renewsOn: offer.renewsOn, cents: halfCents, usualCents, halfPriceLastDay: null });
+  const halfVersion = earlyMoveUpVersion({ interval: offer.interval, renewsOn: offer.renewsOn, cents: halfCents, usualCents, halfPriceLastDay: null, termsDay });
   return halfVersion !== null && halfVersion === sentVersion ? { why: "price", halfPriceEndedAt: ended.toISOString() } : words;
 }
 
@@ -353,8 +377,13 @@ export function moveUpSessionParams(input: {
 /** What asking the server for the offer answers: the offer, or that Stripe's price is not the app's own figure for it. */
 export type MoveUpOfferOutcome = MoveUpOffer | { kind: "price-mismatch" };
 
-/** What the server itself read about the account, for a move up. Never from the browser's request. */
+/** What the server itself read, for a move up. Never from the browser's request. */
 export interface MoveUpOnRecord {
+  /**
+   * The day the Terms of Service are dated, from the server's own read of their page (`readTermsDay`), or null. The
+   * words of a move name the Terms by it, so with no day no move is offered or started.
+   */
+  termsDay: string | null;
   /**
    * Where the account's own record stands as an early user (`resolveEntitlements().early`), or null. Decides whether
    * a plan on the early user's half price may move up, and to which of the higher plan's two prices.
@@ -391,7 +420,7 @@ async function readOffer(deps: MoveUpDeps, input: { clerkUserId: string; timeZon
   // An account held on the top plan for good is sold nothing (D-21): a plan Stripe holds for it is never moved, and no
   // price is asked for. With no plan there is nothing to move, and it is answered as anyone with no plan is.
   if (input.heldForGood === true && live.length > 0) return answer({ kind: "your-plan", standing: "not-good" });
-  if (live.length !== 1) return answer(moveUpOfferOf(live, NO_PRICES, input.timeZone, early));
+  if (live.length !== 1) return answer(moveUpOfferOf(live, NO_PRICES, input.termsDay, input.timeZone, early));
   const [plan] = live;
 
   // Everything that needs no price is answered before a price is asked for.
@@ -426,7 +455,7 @@ async function readOffer(deps: MoveUpDeps, input: { clerkUserId: string; timeZon
   if (target === null) return answer({ kind: "your-plan", standing: "other-price" });
   if (!(await held(target))) return answer({ kind: "price-mismatch" });
 
-  return answer(moveUpOfferOf([plan], prices, input.timeZone, early), prices.get(target) ?? null);
+  return answer(moveUpOfferOf([plan], prices, input.termsDay, input.timeZone, early), prices.get(target) ?? null);
 }
 
 /** The offer for an account, read from Stripe. Nothing is written and no page is opened by asking. */
@@ -463,6 +492,8 @@ export type MoveUpOutcome =
   /** No live plan to move. */
   | { kind: "buy" }
   | { kind: "your-plan"; standing: Exclude<MoveUpStanding, "can"> }
+  /** The Terms' day could not be read, so there are no words to agree to. Nothing was stored and no page was opened. */
+  | { kind: "no-terms-day" }
   | { kind: "too-many" }
   | { kind: "price-mismatch" }
   /** The setup for this one move is not at Stripe, or two claim to be it. */
@@ -471,8 +502,9 @@ export type MoveUpOutcome =
   | { kind: "no-address" };
 
 /**
- * Starts a move up. In order: the tick, the account's own plan and its standing, the words, the hourly limit, the
- * setup to open, then the agreement is written, and only then is Stripe asked for the page.
+ * Starts a move up. In order: the tick, the account's own plan and its standing (and, for a plan that can move, that
+ * the Terms' day is known), the words, the hourly limit, the setup to open, then the agreement is written, and only
+ * then is Stripe asked for the page.
  */
 export async function startMoveUpFor(deps: MoveUpDeps, input: MoveUpInput): Promise<MoveUpOutcome> {
   if (input.agreed !== true) return { kind: "not-agreed" };
@@ -482,10 +514,16 @@ export async function startMoveUpFor(deps: MoveUpDeps, input: MoveUpInput): Prom
     timeZone: input.timeZone,
     early: input.early,
     heldForGood: input.heldForGood,
+    termsDay: input.termsDay,
   });
   if (offer.kind !== "move-up") return offer;
   if (input.wordsVersion !== offer.wordsVersion) {
-    return { kind: "words-changed", words: offer.words, wordsVersion: offer.wordsVersion, ...whyWordsChanged(offer, input.early ?? null, input.wordsVersion) };
+    return {
+      kind: "words-changed",
+      words: offer.words,
+      wordsVersion: offer.wordsVersion,
+      ...whyWordsChanged(offer, input.early ?? null, input.wordsVersion, input.termsDay),
+    };
   }
 
   const targetPlan = pricedPlanOf(offer.target);

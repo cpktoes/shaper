@@ -14,9 +14,16 @@ const nextConfig: NextConfig = {
   // with `fs` at request time is invisible to that check — so each one must be named here, against
   // the page that reads it, or the live page fails to find its own words (T-261006-05).
   // `lib/legal/wiring.test.ts` pins this mapping.
+  //
+  // The Terms file is also packed with every route, under the key that targets them all (Phase 30, D-17). The window
+  // before Stripe's page names the Terms of Service by the day on their Effective date line, and the words a shaper
+  // agrees to are stored with that day. The server reads it from this file in two places that belong to no one page:
+  // the root layout, which hands the window the day on every page, and the billing Server Actions, which run under
+  // whichever page the shaper pressed Choose on. Without the file beside a route nothing could be sold from it.
   outputFileTracingIncludes: {
     "/terms": ["./content/legal/terms.md"],
     "/privacy": ["./content/legal/privacy.md"],
+    "/*": ["./content/legal/terms.md"],
   },
   // Every Pro file is made in a worker of its own on the server (lib/pro-files/build-in-worker.ts, Phase 26 code
   // review CR-01). Turbopack, which builds the live site and runs `npm run dev`, finds the worker's built file by
