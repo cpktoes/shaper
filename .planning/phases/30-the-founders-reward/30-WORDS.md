@@ -1,0 +1,140 @@
+# Phase 30: every new word, for you to mark up
+
+Every word this phase adds or changes, as the site says it today. None of it is live yet.
+
+To change one, write the new words beside the old ones, or in the space below. An agent then changes the site and this page together.
+
+The days are worked out from a made-up launch day. The name and address are made up too.
+
+The other sentences that got shorter this week are on Phase 29's page, 29-WORDS.md, as they read now.
+
+Two rules behind the words are yours:
+
+- A plan that ended can start again at half price until the same last day (D-20).
+- The window shows the seller's name and address above the box (D-19).
+
+## Your notes
+
+
+
+## Words worth a second look
+
+You have not seen or been asked about these three. Each has one suggested answer.
+
+- (a) In the free month one button reads "Start Paying Now" and the one beside it reads "Pay for EPIC Plan Now". Suggested: keep both. The first is the plan they already have, and the second is a different one.
+- (b) A shaper who pays half price by the month still reads "or $48 a year" on that card once the 60 days are over. A yearly plan started then costs the usual price, so the line is true. Suggested: keep it.
+- (c) Two sentences on Your plan got shorter and no longer name the FAIR plan. A failed card reads "Your last payment didn't go through. Fix it by Mar 15, 2027 to keep your GOOD plan. You keep every board either way." A stopped plan reads "Your GOOD plan has stopped because the payment didn't go through. Pay what you owe to get it back. You keep every board." Suggested: keep both short. They say what to do and that no board is lost.
+
+## Every new or changed word, screen by screen
+
+### 1. The pricing page, for an early user
+
+| Where it shows | What it says |
+|---|---|
+| Above the cards, in the free month and after it, until the 60 days end | You're an early user. Start either plan by Mar 5, 2027 for half price. |
+| Above the cards, already paying half price for the GOOD plan | You're an early user. Move up to the EPIC plan by Mar 5, 2027 for half price. |
+| The GOOD card, by the month | $3 a month<br>or $24 a year<br>Half price. Usually $6 a month. |
+| The GOOD card, by the year | $24 a year<br>$2 a month, paid once a year<br>Half price. Usually $48 a year. |
+| The EPIC card, by the month | $7.50 a month<br>or $60 a year<br>Half price. Usually $15 a month. |
+| The EPIC card, by the year | $60 a year<br>$5 a month, paid once a year<br>Half price. Usually $120 a year. |
+| The GOOD card in the free month, under its price | Free through Feb 4, 2027. No card needed. |
+| The GOOD card's button in the free month | Start Paying Now |
+| The EPIC card's button in the free month | Pay for EPIC Plan Now |
+| The GOOD card after the 60 days, for a shaper paying half price for it by the month | $3 a month<br>or $48 a year<br>Half price. Usually $6 a month. |
+
+### 2. The window before Stripe's page, for an early user's first plan
+
+| Where it shows | What it says |
+|---|---|
+| GOOD plan by the month, in the free month | Start your GOOD plan<br>$3 a month, plus tax where it applies. Half the usual $6, for as long as your plan keeps running.<br>You pay today, and your free month ends today.<br>Renews every month until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
+| GOOD plan by the year, in the free month | Start your GOOD plan<br>$24 a year, plus tax where it applies. Half the usual $48, for as long as your plan keeps running.<br>You pay today, and your free month ends today.<br>Renews every year until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
+| EPIC plan by the month, in the free month | Start your EPIC plan<br>$7.50 a month, plus tax where it applies. Half the usual $15, for as long as your plan keeps running.<br>You pay today, and your free month ends today.<br>Renews every month until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
+| EPIC plan by the year, in the free month | Start your EPIC plan<br>$60 a year, plus tax where it applies. Half the usual $120, for as long as your plan keeps running.<br>You pay today, and your free month ends today.<br>Renews every year until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
+| GOOD plan by the month, after the free month | Start your GOOD plan<br>$3 a month, plus tax where it applies. Half the usual $6, for as long as your plan keeps running.<br>Renews every month until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
+| GOOD plan by the year, after the free month | Start your GOOD plan<br>$24 a year, plus tax where it applies. Half the usual $48, for as long as your plan keeps running.<br>Renews every year until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
+| EPIC plan by the month, after the free month | Start your EPIC plan<br>$7.50 a month, plus tax where it applies. Half the usual $15, for as long as your plan keeps running.<br>Renews every month until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
+| EPIC plan by the year, after the free month | Start your EPIC plan<br>$60 a year, plus tax where it applies. Half the usual $120, for as long as your plan keeps running.<br>Renews every year until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
+
+### 3. The same window, for every other buyer
+
+| Where it shows | What it says |
+|---|---|
+| GOOD plan by the month | Start your GOOD plan<br>$6 a month, plus tax where it applies.<br>Renews every month until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
+| GOOD plan by the year | Start your GOOD plan<br>$48 a year, plus tax where it applies.<br>Renews every year until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
+| EPIC plan by the month | Start your EPIC plan<br>$15 a month, plus tax where it applies.<br>Renews every month until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
+| EPIC plan by the year | Start your EPIC plan<br>$120 a year, plus tax where it applies.<br>Renews every year until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my plan renews until I cancel, and I ask for it to start now. |
+| New in this phase: the line that names the Terms by their date | Our Terms of Service, dated October 6, 2026, apply. |
+| New in this phase: the words beside the box | I agree that my plan renews until I cancel, and I ask for it to start now. |
+| The words beside the box before this phase | I agree, and I ask for my plan to start now. |
+
+### 4. The window for moving up
+
+| Where it shows | What it says |
+|---|---|
+| An early user inside the 60 days, by the month | Move up to the EPIC plan<br>You pay the difference today, plus tax where it applies. Stripe's next page shows the exact amount.<br>From Feb 15, 2027 it is $7.50 a month, plus tax where it applies. Renews every month until you cancel. Cancel any time in Your plan.<br>Half the usual $15, for as long as your plan keeps running.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my EPIC plan renews until I cancel, and I ask for it to start now. |
+| An early user inside the 60 days, by the year | Move up to the EPIC plan<br>You pay the difference today, plus tax where it applies. Stripe's next page shows the exact amount.<br>From Jan 15, 2028 it is $60 a year, plus tax where it applies. Renews every year until you cancel. Cancel any time in Your plan.<br>Half the usual $120, for as long as your plan keeps running.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my EPIC plan renews until I cancel, and I ask for it to start now. |
+| An early user after the 60 days, by the month | Move up to the EPIC plan<br>You pay the difference today, plus tax where it applies. Stripe's next page shows the exact amount.<br>The last day for half price was Mar 5, 2027.<br>From Mar 15, 2027 it is $15 a month, plus tax where it applies. Renews every month until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my EPIC plan renews until I cancel, and I ask for it to start now. |
+| An early user after the 60 days, by the year | Move up to the EPIC plan<br>You pay the difference today, plus tax where it applies. Stripe's next page shows the exact amount.<br>The last day for half price was Mar 5, 2027.<br>From Jan 15, 2028 it is $120 a year, plus tax where it applies. Renews every year until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my EPIC plan renews until I cancel, and I ask for it to start now. |
+| Every other buyer, by the month | Move up to the EPIC plan<br>You pay the difference today, plus tax where it applies. Stripe's next page shows the exact amount.<br>From Mar 15, 2027 it is $15 a month, plus tax where it applies. Renews every month until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my EPIC plan renews until I cancel, and I ask for it to start now. |
+| Every other buyer, by the year | Move up to the EPIC plan<br>You pay the difference today, plus tax where it applies. Stripe's next page shows the exact amount.<br>From Jan 15, 2028 it is $120 a year, plus tax where it applies. Renews every year until you cancel. Cancel any time in Your plan.<br>Full refund within 14 days of your first payment. Email support@shaperassistant.com.<br>Our Terms of Service, dated October 6, 2026, apply.<br>I agree that my EPIC plan renews until I cancel, and I ask for it to start now. |
+| The words beside the box before this phase | I agree, and I ask for my EPIC plan to start now. |
+
+### 5. In either window, when something changed while it was open
+
+| Where it shows | What it says |
+|---|---|
+| The 60 days ended, so the price changed | The last day for half price was Mar 5, 2027. Read the new price, then tick the box to go on. |
+| The words changed and the price did not (as before) | These terms have changed since this page was opened. Read them again, then tick the box to go on. |
+
+### 6. Who is selling, in both windows
+
+| Where it shows | What it says |
+|---|---|
+| Above the box, on the live site | Sold by Example Seller (a made-up name), 1 Example Street, Example Town, CA 00000.<br>Email support@shaperassistant.com for a copy of this and our refund policy. |
+| In the same place on a copy with nothing set, such as your test sitting's | The seller's name and address are not set on this copy of the site.<br>Email support@shaperassistant.com for a copy of this and our refund policy. |
+
+The name and address come from two settings on the live site. They are stored with nobody's yes, and they are on no page of this folder: the two above are made up.
+
+### 7. Your plan, for an early user
+
+| Where it shows | What it says |
+|---|---|
+| In the free month | GOOD plan<br>Free through Feb 4, 2027. No card needed.<br>Start the GOOD or EPIC plan by Mar 5, 2027 for half price. |
+| After the free month, with nothing paid for, until the 60 days end | FAIR plan<br>Your free month ended on Feb 5, 2027.<br>You keep every board.<br>Start the GOOD or EPIC plan by Mar 5, 2027 for half price. |
+| On the GOOD plan at half price, by the month | GOOD plan<br>$3 a month, plus tax where it applies.<br>Half price for as long as your plan keeps running.<br>Renews on Feb 15, 2027. |
+| On the GOOD plan at half price, by the year | GOOD plan<br>$24 a year, plus tax where it applies.<br>Half price for as long as your plan keeps running.<br>Renews on Jan 15, 2028. |
+| On the EPIC plan at half price, by the month | EPIC plan<br>$7.50 a month, plus tax where it applies.<br>Half price for as long as your plan keeps running.<br>Renews on Feb 15, 2027. |
+| On the EPIC plan at half price, by the year | EPIC plan<br>$60 a year, plus tax where it applies.<br>Half price for as long as your plan keeps running.<br>Renews on Jan 15, 2028. |
+| After a plan that ended inside the 60 days | FAIR plan<br>Your GOOD plan has ended. You're on the FAIR plan. You keep every board.<br>Start the GOOD or EPIC plan by Mar 5, 2027 for half price. |
+
+### 8. The strip in the free month's last seven days
+
+| Where it shows | What it says |
+|---|---|
+| The sentence, on the design pages and over the Board Rack | Your free GOOD plan runs through Feb 4, 2027. Keep it for $3 a month. |
+| Its link | See Plans |
+| Its cross, as a screen reader says it | Dismiss |
+
+### 9. Your own notes at support@
+
+| Where it shows | What it says |
+|---|---|
+| A new plan, a move up or a cancellation, at the early user's price: one new line | Price: $3 a month (the early user's price) |
+| A new plan, a move up or a cancellation, at the usual price: one new line | Price: $6 a month |
+| A plan at the early user's price that nobody should have: the subject | Shaper Assistant plan: a plan is at the early user's price on an account that is not an early user's (GOOD plan, monthly) |
+| The same note: its first line | A plan is at the early user's price on an account that is not an early user's. Nothing was changed. Look at this plan in Stripe. |
+
+### 10. What the two scripts print for you
+
+| Where it shows | What it says |
+|---|---|
+| Launch day, a few minutes before the switch: the look first | Accounts Clerk listed: 260<br>Made before the launch moment: 260<br>Already marked as early users: 0<br>Accounts this run would mark as early users: 260<br>Of those, accounts that already pay for a plan: 0. They keep the plan and the price they agreed to.<br>EPIC plans from the old Pro tag that this run would end at the launch moment: 12<br>EPIC plans from the old Pro tag with no end date: 12<br>EPIC plans from the old Pro tag that end at some other instant than the launch moment: 0<br>The site owner's own plan: EPIC, no end date, on 1 account. This run does not change it.<br>Marked accounts that were made at or after their launch moment: 0<br>The launch moment: Tuesday, January 5, 2027 at 9:00 AM Pacific time (2027-01-05T17:00:00.000Z)<br>The free month's last whole day: Feb 4, 2027. It ends Friday, February 5, 2027 at 9:00 AM Pacific time (2027-02-05T17:00:00.000Z)<br>The last whole day half price can be started: Mar 5, 2027. The 60 days end Saturday, March 6, 2027 at 9:00 AM Pacific time (2027-03-06T17:00:00.000Z)<br>This was a look: nothing was written. |
+| The real run | Accounts marked as early users by this run: 260<br>Of those, accounts that already pay for a plan: 0. They keep the plan and the price they agreed to.<br>EPIC plans from the old Pro tag ended by this run: 12 |
+| Its read-back, printed straight after it and again by the check on its own | Accounts Clerk listed: 260<br>Made before the launch moment: 260<br>Already marked as early users: 260<br>Made before the launch moment and still not marked: 0<br>EPIC plans from the old Pro tag with no end date: 0<br>EPIC plans from the old Pro tag that end at some other instant than the launch moment: 0<br>The site owner's own plan: EPIC, no end date, on 1 account. This run does not change it.<br>Marked accounts that were made at or after their launch moment: 0<br>The launch moment: Tuesday, January 5, 2027 at 9:00 AM Pacific time (2027-01-05T17:00:00.000Z)<br>The free month's last whole day: Feb 4, 2027. It ends Friday, February 5, 2027 at 9:00 AM Pacific time (2027-02-05T17:00:00.000Z)<br>The last whole day half price can be started: Mar 5, 2027. The 60 days end Saturday, March 6, 2027 at 9:00 AM Pacific time (2027-03-06T17:00:00.000Z)<br>Read back from the record: everything is as it should be. |
+| Just after the switch, moving the launch moment to now: the look first | This run would move the launch moment 7 minutes later, from Tuesday, January 5, 2027 at 9:00 AM Pacific time (2027-01-05T17:00:00.000Z).<br>Early users whose free month and 60 days would end 7 minutes later, never earlier: 260<br>Accounts Clerk listed: 263<br>Made before the launch moment: 263<br>Already marked as early users: 260<br>Accounts this run would mark as early users: 3<br>Of those, accounts that already pay for a plan: 0. They keep the plan and the price they agreed to.<br>EPIC plans from the old Pro tag that this run would end at the new launch moment: 12<br>EPIC plans from the old Pro tag with no end date: 0<br>EPIC plans from the old Pro tag that end at some other instant than the new launch moment: 12<br>The site owner's own plan: EPIC, no end date, on 1 account. This run does not change it.<br>Marked accounts that would then read as made at or after the launch moment: 0<br>The launch moment: Tuesday, January 5, 2027 at 9:07 AM Pacific time (2027-01-05T17:07:00.000Z)<br>The free month's last whole day: Feb 4, 2027. It ends Friday, February 5, 2027 at 9:07 AM Pacific time (2027-02-05T17:07:00.000Z)<br>The last whole day half price can be started: Mar 5, 2027. The 60 days end Saturday, March 6, 2027 at 9:07 AM Pacific time (2027-03-06T17:07:00.000Z)<br>This was a look: nothing was written. |
+| The move, for real | Early users whose launch moment this run moved: 260<br>Accounts marked as early users by this run: 3<br>Of those, accounts that already pay for a plan: 0. They keep the plan and the price they agreed to.<br>EPIC plans from the old Pro tag whose end this run set to the new launch moment: 12 |
+| The hand-marks script's check, once launch day is on the record | Launch day is on the record: the old Pro tag in Clerk gives no plan now.<br>Accounts still carrying the old Pro tag in Clerk: 12. Clearing them is yours to do by hand, and nothing waits for it.<br>The counts of marked, missing and differing accounts below are of the site owner's own account alone.<br>marked in Clerk and held in the record: 1 of 1<br>marked in Clerk but missing from the record: 0<br>in the record as moved, but the mark is gone from Clerk: 0<br>record rows that differ from what their mark asks for (tier, end date): 0<br>rows written by something else, left alone: 259 |
+| The hand-marks script run by mistake after that: its last line | Launch day is on the record, so this run gave no plan for the old Pro tag. |
+| The hand-marks script asked to take a plan back after that | Refusing to remove anything: launch day is on the record, so no account holds a plan from the old Pro tag any more and there is nothing to take back. Nothing was changed. |
+
+No shaper reads any of these. The counts are made up.
