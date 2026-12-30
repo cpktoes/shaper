@@ -29,7 +29,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { BILLING_COPY, OFFERED_PLANS, START_NOW, agreementWords, moveUpWords, termsLineText, tickWords, type AgreementWords, type PlanInterval } from "@/lib/billing/billing-copy";
 import { EARLY_COPY, earlyAgreementWords, earlyMoveUpWords } from "@/lib/billing/early-copy";
-import { EARLY_USER_COPY, firstPaymentLine, freeMonthLines, noPlanLines, planStartsNote } from "@/lib/billing/early-user-copy";
+import { EARLY_USER_COPY, firstPaymentLine, freeMonthLines, moveUpHowLine, noPlanLines, planStartsNote } from "@/lib/billing/early-user-copy";
 import { foundersCents } from "@/lib/billing/founders-guard";
 import { planDayText } from "@/lib/billing/plan-view";
 import { SELLER_BY_EMAIL, SELLER_COPY } from "@/lib/billing/seller-line";
@@ -258,6 +258,11 @@ export function phase30Words(): WordsEntry[] {
     EARLY_USER_COPY.yourPlan.halfPrice,
     firstPaymentLine({ kind: "paid", firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
   );
+  add(
+    SCREENS.yourPlan,
+    "Under that plan, above its button for the plan above, in place of the sentence about paying the difference",
+    moveUpHowLine({ kind: "paid", canMoveUp: true, firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
+  );
   add(SCREENS.yourPlan, "After a plan that ended inside the 60 days", mine.planName(FAIR), ...noPlanLines(mine.ended(GOOD), { ended: true, halfPriceUntil: view.halfPriceUntil }, ZONE));
 
   // 8.
@@ -484,6 +489,7 @@ describe("the list leaves nothing out", () => {
     "EARLY_USER_COPY.yourPlan.startBy": [HALF_DAY],
     "EARLY_USER_COPY.yourPlan.freeMonthEnded": [planDayText(DATES.freeUntil, ZONE)],
     "EARLY_USER_COPY.yourPlan.firstPayment": [FIRST_PAYMENT_DAY],
+    "EARLY_USER_COPY.yourPlan.moveUpOpensNow": [EPIC, FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.note.startsOn": [GOOD, FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.note.openNow": [EPIC, FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.strip.sentence": [FREE_DAY, early("low", "month")],

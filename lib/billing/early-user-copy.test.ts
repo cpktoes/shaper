@@ -6,7 +6,7 @@ import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import { BILLING_COPY, KEPT_BOARDS_WORDS } from "./billing-copy";
-import { EARLY_USER_COPY, firstPaymentLine, freeMonthEndedAt, freeMonthLines, noPlanLines, planStartsNote } from "./early-user-copy";
+import { EARLY_USER_COPY, firstPaymentLine, freeMonthEndedAt, freeMonthLines, moveUpHowLine, noPlanLines, planStartsNote } from "./early-user-copy";
 import { planDayText, planViewOf } from "./plan-view";
 
 /**
@@ -121,6 +121,42 @@ describe("a plan bought in the free month and not yet charged (plan 30-11, D-24)
     expect(firstPaymentLine({ kind: "paid", firstPaymentAt: "soon" }, ZONE)).toBeNull();
     for (const kind of ["ending", "card-failed", "stopped", "granted", "none", "free-month", "unreadable", "not-open"] as const) {
       expect(firstPaymentLine({ kind, firstPaymentAt: FIRST_PAYMENT }, ZONE), kind).toBeNull();
+    }
+  });
+});
+
+describe("moving up from a plan bought in the free month and not yet charged (plan 30-12, D-24)", () => {
+  const ZONE = "America/Los_Angeles";
+  const FIRST_PAYMENT = foundingDates(new Date("2027-01-05T17:00:00Z"))!.freeUntil.toISOString();
+  const HIGHER = TIER_NAMES.high;
+
+  it("W12: the top plan opens now, and the first payment stays the day it was", () => {
+    expect(yourPlan.moveUpOpensNow(HIGHER, "Feb 5, 2027")).toBe(`Move up to the ${HIGHER} plan and it opens now. Your first payment stays Feb 5, 2027.`);
+    // It is not the sentence a plan that has been charged reads, which speaks of paying the difference.
+    expect(yourPlan.moveUpOpensNow(HIGHER, "Feb 5, 2027")).not.toBe(BILLING_COPY.moveUp.how(HIGHER));
+  });
+
+  it("it types no day and no plan's name, and promises nothing nobody may promise", () => {
+    const bare = yourPlan.moveUpOpensNow("", "");
+    expect(bare).not.toMatch(/\b20\d\d\b|\$[1-9]/);
+    for (const name of Object.values(TIER_NAMES)) expect(bare).not.toContain(name);
+    const line = yourPlan.moveUpOpensNow(HIGHER, DAY);
+    expect(line).not.toMatch(/guarantee|locked[ -]in|for life|never go(?:es)? up|same price|price lock|forever|never change/i);
+    expect(line).not.toMatch(/founder/i);
+    expect(line).not.toMatch(/\u2014|\u2013/);
+  });
+
+  it("Your plan says it above the button only for a plan that can move up with its first payment still ahead, in the shaper's own time zone", () => {
+    const waiting = { kind: "paid", canMoveUp: true, firstPaymentAt: FIRST_PAYMENT } as const;
+    expect(moveUpHowLine(waiting, ZONE)).toBe(yourPlan.moveUpOpensNow(HIGHER, "Feb 5, 2027"));
+    expect(moveUpHowLine(waiting, "Australia/Sydney")).toBe(yourPlan.moveUpOpensNow(HIGHER, "Feb 6, 2027"));
+    // A plan that has been charged reads the sentence it always did, and so the page is handed nothing here.
+    expect(moveUpHowLine({ ...waiting, firstPaymentAt: null }, ZONE)).toBeNull();
+    expect(moveUpHowLine({ ...waiting, firstPaymentAt: "soon" }, ZONE)).toBeNull();
+    // A plan that can't move up is offered nothing, whatever else it carries.
+    expect(moveUpHowLine({ ...waiting, canMoveUp: false }, ZONE)).toBeNull();
+    for (const kind of ["ending", "card-failed", "stopped", "granted", "none", "free-month", "unreadable", "not-open"] as const) {
+      expect(moveUpHowLine({ ...waiting, kind }, ZONE), kind).toBeNull();
     }
   });
 });

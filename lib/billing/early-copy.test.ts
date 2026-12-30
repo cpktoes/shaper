@@ -30,6 +30,7 @@ import {
   earlyMoveUpText,
   earlyMoveUpVersion,
   earlyMoveUpWords,
+  replacesLowerPlanOf,
   type EarlyAgreementInput,
   type EarlyMoveUpInput,
 } from "./early-copy";
@@ -639,6 +640,15 @@ describe("the top plan takes the lower plan's place, when the lower one was boug
       expect(earlyAgreementWords(input(plan, freeMonth, { replacesLowerPlan: true }))).toBeNull();
       expect(earlyAgreementWords(input(plan, freeMonth, { replacesLowerPlan: true, firstPaymentDay: null }))).toBeNull();
     }
+  });
+
+  it("who is told so: a press for the top plan, with a first payment that waits, by a shaper whose own first payment is for the lower plan", () => {
+    // The server asks this of its own record and the window of what the page was handed: one rule for both.
+    expect(replacesLowerPlanOf("high", true, "low")).toBe(true);
+    // The lower plan again, a first payment that can no longer wait, or a shaper whose waiting plan is not the lower one.
+    expect(replacesLowerPlanOf("low", true, "low")).toBe(false);
+    expect(replacesLowerPlanOf("high", false, "low")).toBe(false);
+    for (const held of ["high", null, undefined, "", "free", true, 1]) expect(replacesLowerPlanOf("high", true, held), String(held)).toBe(false);
   });
 
   it("only exactly true says it: left out, false or anything else, the words are the ones without it", () => {
