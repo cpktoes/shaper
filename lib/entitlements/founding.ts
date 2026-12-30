@@ -81,6 +81,11 @@ export interface EarlyUserView {
   freeMonthEnds?: string | null;
   /** When a plan bought in the free month is first paid for, while that is still ahead. Left out or null where there is none. */
   firstPaymentAt?: string | null;
+  /**
+   * Which of the two paid plans that first payment is for (plan 30-12): the window says the top plan takes the lower
+   * one's place only for an account whose lower plan was bought and not yet charged. Left out where there is none.
+   */
+  firstPaymentTier?: "low" | "high" | null;
 }
 
 /** A time that can be compared, or null: only a real Date that is a real time counts. */
@@ -126,6 +131,28 @@ export function foundingDates(launchAt: Date | null | undefined): FoundingDates 
   const halfPriceUntil = launch + HALF_PRICE_DAYS * DAY_MS;
   if (Number.isNaN(freeUntil) || Number.isNaN(new Date(halfPriceUntil).getTime())) return null;
   return { launchAt: new Date(launch), freeUntil: new Date(freeUntil), halfPriceUntil: new Date(halfPriceUntil) };
+}
+
+/**
+ * The month rule backwards (plan 30-12): the launch moment whose free month ends exactly at `freeMonthEnds`, or null
+ * when no launch moment has that end.
+ *
+ * The answer is the same day number and time of day one month before. Some moments are the end of no free month: the
+ * 29th, 30th or 31st of a month whose month before is shorter and has no such day (Mar 30 after a 28-day February,
+ * Dec 31 after November). A launch on the shorter month's last day ends on that same day number, never later, so
+ * nothing ends on those days. A short month's last day is the end of several launches (Jan 28 to 31 all end on
+ * Feb 28); the answer is then the one with the same day number.
+ *
+ * It exists for the founder's test sitting, where a free month's end has to fall a few hours ahead: a shell's own
+ * month arithmetic goes wrong at a month's end, and on those days there is no answer to find. Whatever it answers is
+ * proved by running the month rule forwards on it. Null for anything that is not a real time.
+ */
+export function launchForFreeMonthEnd(freeMonthEnds: Date | null | undefined): Date | null {
+  const end = timeOf(freeMonthEnds);
+  if (end === null) return null;
+  const launch = monthsOnUtc(end, -FREE_MONTHS);
+  if (Number.isNaN(launch) || monthsOnUtc(launch, FREE_MONTHS) !== end) return null;
+  return new Date(launch);
 }
 
 /**

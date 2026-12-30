@@ -140,6 +140,7 @@ import { syncForOwner } from "@/lib/billing/sync";
 import { readAccountEntitlement } from "@/lib/db/queries";
 import { standInEarlyStanding, standInHeldForGood, standInPlanFacts } from "@/lib/early-user-server";
 import { entitlementsOrThrow, requireEntitlements, resolveEntitlements } from "@/lib/entitlements-server";
+import { foundingDates } from "@/lib/entitlements/founding";
 import { earlyStanding, paidStanding, type AccountRecord, type EarlyStanding } from "@/lib/entitlements/reader";
 import type { PaidTierId, TierId } from "@/lib/entitlements/tier-table";
 import { readTermsDay } from "@/lib/legal/read-document";
@@ -216,8 +217,12 @@ export type OpenPortalResult =
 export type MoveUpOfferResult =
   /** The caller's plan can move up. The window shows these words, and sends this version back with the yes. */
   | { kind: "move-up"; words: AgreementWords; wordsVersion: string }
-  /** No plan is paid for, so the higher plan is bought as any plan is. */
-  | { kind: "buy" }
+  /**
+   * No plan is paid for, so the higher plan is bought as any plan is. `beforeFirstCharge` is set, and only then, when
+   * the caller holds the lower plan, bought in their free month and not yet charged (plan 30-12): the higher plan is
+   * bought in its place, and a window that only wanted to look opens Your plan.
+   */
+  | { kind: "buy"; beforeFirstCharge?: true }
   /** A plan is paid for and can't move up from here. Your plan says how it stands. */
   | { kind: "your-plan" }
   | { kind: "sign-in" }
@@ -519,8 +524,16 @@ function standInMoveUpOfferAt(
   now: Date,
   termsDay: string | null,
 ): ReturnType<typeof moveUpOfferOf> {
-  const pretend = pretendMoveUpPlans(billingStandInFacts(choice, now), billingStandInLaunch(choice, now) === null ? "normal" : "founders");
-  const offer = moveUpOfferOf(pretend.plans, pretend.prices, termsDay, zoneOf(timeZone), standInEarlyStanding(choice, heldTier, now));
+  const launch = billingStandInLaunch(choice, now);
+  const early = standInEarlyStanding(choice, heldTier, now);
+  // A pretend plan bought in the free month and not yet charged carries its first payment's moment, and is judged by
+  // the same one rule as a real one (plan 30-12): the pretend launch moment, its free month's end and this moment.
+  const pretend = pretendMoveUpPlans(billingStandInFacts(choice, now), launch === null ? "normal" : "founders", early?.firstPaymentAt ?? null);
+  const offer = moveUpOfferOf(pretend.plans, pretend.prices, termsDay, zoneOf(timeZone), early, {
+    launchAt: launch,
+    freeMonthEnds: foundingDates(launch)?.freeUntil ?? null,
+    now,
+  });
   // Held on the top plan for good: a plan the pretend shaper pays for is never moved, and with no plan there is
   // nothing to move, exactly as on the real road.
   if (offer.kind !== "buy" && standInHeldForGood(choice, heldTier, now)) return { kind: "your-plan", standing: "not-good" };
@@ -549,6 +562,7 @@ async function standInMoveUpOffer(timeZone: unknown): Promise<MoveUpOfferResult>
   if (offer.kind === "move-up") return { kind: "move-up", words: offer.words, wordsVersion: offer.wordsVersion };
   // The plan could move, and there is no day to name the Terms by: no words, so nothing is offered.
   if (offer.kind === "no-terms-day") return { kind: "try-again" };
+  if (offer.kind === "buy" && offer.beforeFirstCharge === true) return { kind: "buy", beforeFirstCharge: true };
   return { kind: offer.kind };
 }
 
@@ -854,6 +868,8 @@ export async function moveUpOffer(timeZone: unknown): Promise<MoveUpOfferResult>
       case "move-up":
         return { kind: "move-up", words: offer.words, wordsVersion: offer.wordsVersion };
       case "buy":
+        // The lower plan, bought in the free month and not yet charged: the higher plan is bought in its place.
+        return offer.beforeFirstCharge === true ? { kind: "buy", beforeFirstCharge: true } : { kind: "buy" };
       case "your-plan":
         return { kind: offer.kind };
       case "no-terms-day":

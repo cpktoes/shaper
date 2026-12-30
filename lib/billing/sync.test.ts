@@ -1115,3 +1115,139 @@ describe("a plan bought in the free month is stored before its first payment, by
     expect(opens(fake, new Date(ENDS.getTime() + 1000))).not.toBe("high");
   });
 });
+
+describe("the lower plan gives way to the top one, when both wait for their first payment (plan 30-12, D-24)", () => {
+  /** Launch day: Jan 5, 2027 at 9:00 AM Pacific. The pretend clock starts five days later, at noon UTC on Jan 10. */
+  const LAUNCH = new Date("2027-01-05T17:00:00.000Z");
+  const ENDS = foundingDates(LAUNCH)!.freeUntil;
+  const ANCHOR = seconds(ENDS);
+
+  function earlyAccount(launch: Date | null = LAUNCH) {
+    const fake = fakeBilling();
+    const customerId = fake.stripe.addCustomer(USER);
+    fake.store.addRow(USER, { stripeCustomerId: customerId, foundingLaunchAt: launch });
+    return { fake, customerId, row: () => fake.store.rows.get(USER)! };
+  }
+  /** A plan at Stripe as one bought in the free month is expected to stand: in force, no bill, the first payment ahead. */
+  function waitingPlan(fake: FakeBilling, customerId: string, tier: "low" | "high", interval: "month" | "year" = "month", overrides: Partial<Omit<FakeSubscription, "items" | "customer">> = {}): FakeSubscription {
+    const plan = fake.stripe.addSubscription(customerId, { lookupKey: lookupKeyFor("founders", tier, interval), billing_cycle_anchor: ANCHOR, latest_invoice: null, ...overrides });
+    plan.items.data[0].current_period_end = ANCHOR;
+    return plan;
+  }
+  const cancels = (fake: FakeBilling) => fake.calls.filter((call) => call === "stripe.cancelSubscriptionNow").length;
+
+  it("the pretend dependencies carry the request that ends a plan, as the server's own do", () => {
+    expect(typeof fakeBilling().deps.ending?.cancelSubscriptionNow).toBe("function");
+  });
+
+  it.each([
+    ["month", "month"],
+    ["month", "year"],
+    ["year", "month"],
+    ["year", "year"],
+  ] as const)("the lower plan by the %s beside the top plan by the %s: the lower one is ended before anything is written, and one plan is stored", async (lowerBy, topBy) => {
+    const { fake, customerId, row } = earlyAccount();
+    const lower = waitingPlan(fake, customerId, "low", lowerBy);
+    const top = waitingPlan(fake, customerId, "high", topBy);
+    const outcome = await syncFromStripe(fake.deps, customerId);
+
+    expect(lower.status).toBe("canceled");
+    expect(top.status).toBe("active");
+    expect(outcome).toMatchObject({ kind: "synced", written: true, liveCount: 1 });
+    expect(row()).toMatchObject({ stripeSubscriptionId: top.id, paidTier: "high", paidInterval: topBy, paidPlanCount: 1 });
+    // The list is asked for, the plan is ended, the list is asked for again, and only then is anything written.
+    expect(fake.calls.filter((call) => /listSubscriptions|cancelSubscriptionNow|writePaidFacts/.test(call))).toEqual([
+      "stripe.listSubscriptions",
+      "stripe.cancelSubscriptionNow",
+      "stripe.listSubscriptions",
+      "store.writePaidFacts",
+    ]);
+  });
+
+  it("the lower plan was cancelled for its first payment's day and is still live: it gives way all the same", async () => {
+    const { fake, customerId, row } = earlyAccount();
+    const lower = waitingPlan(fake, customerId, "low", "month", { cancel_at: ANCHOR });
+    const top = waitingPlan(fake, customerId, "high");
+    await syncFromStripe(fake.deps, customerId);
+    expect(lower.status).toBe("canceled");
+    expect(row()).toMatchObject({ stripeSubscriptionId: top.id, paidTier: "high", paidPlanCount: 1, paidCancelAt: null });
+  });
+
+  it("where both are live, the top plan governs", async () => {
+    const { fake, customerId, row } = earlyAccount();
+    waitingPlan(fake, customerId, "low");
+    const top = waitingPlan(fake, customerId, "high");
+    // No request that ends a plan was handed to this read.
+    const outcome = await syncFromStripe({ ...fake.deps, ending: undefined }, customerId);
+    expect(outcome).toMatchObject({ kind: "synced", liveCount: 2 });
+    expect(row()).toMatchObject({ stripeSubscriptionId: top.id, paidTier: "high", paidAmountCents: 750, paidPlanCount: 2 });
+    expect(cancels(fake)).toBe(0);
+  });
+
+  describe("no other plan is ever ended by a read", () => {
+    type Account = ReturnType<typeof earlyAccount>;
+    const SHAPES: [string, (account: Account) => void][] = [
+      ["the lower plan has a paid bill", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low", "month", { latest_invoice: paidInvoice(seconds(FAKE_START)) }), void waitingPlan(fake, customerId, "high"))],
+      ["the lower plan's bill is named only by its id", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low", "month", { latest_invoice: "in_fake_unread" }), void waitingPlan(fake, customerId, "high"))],
+      [
+        "the lower plan is at the usual price",
+        ({ fake, customerId }) => {
+          const lower = fake.stripe.addSubscription(customerId, { lookupKey: "low_month", billing_cycle_anchor: ANCHOR, latest_invoice: null });
+          lower.items.data[0].current_period_end = ANCHOR;
+          waitingPlan(fake, customerId, "high");
+        },
+      ],
+      ["the lower plan's first payment was set for after the free month", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low", "month", { billing_cycle_anchor: ANCHOR + 3600 }), void waitingPlan(fake, customerId, "high"))],
+      ["the lower plan was paid for the day it was bought", ({ fake, customerId }) => (fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" }), void waitingPlan(fake, customerId, "high"))],
+      ["the top plan was paid for the day it was bought", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void fake.stripe.addSubscription(customerId, { lookupKey: "founders_high_month" }))],
+      ["the top plan's first payment was never finished", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void waitingPlan(fake, customerId, "high", "month", { status: "incomplete", latest_invoice: { status: "open", created: seconds(FAKE_START) } }))],
+      ["the top plan's card has failed", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void waitingPlan(fake, customerId, "high", "month", { status: "past_due", latest_invoice: { status: "open", created: seconds(FAKE_START) } }))],
+      ["two top plans", ({ fake, customerId }) => (waitingPlan(fake, customerId, "high"), void waitingPlan(fake, customerId, "high", "year"))],
+      ["two lower plans", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), void waitingPlan(fake, customerId, "low", "year"))],
+      ["three plans", ({ fake, customerId }) => (waitingPlan(fake, customerId, "low"), waitingPlan(fake, customerId, "low", "year"), void waitingPlan(fake, customerId, "high"))],
+      ["the lower plan alone", ({ fake, customerId }) => void waitingPlan(fake, customerId, "low")],
+      ["the top plan alone", ({ fake, customerId }) => void waitingPlan(fake, customerId, "high")],
+    ];
+
+    it.each(SHAPES)("%s", async (_name, arrange) => {
+      const account = earlyAccount();
+      arrange(account);
+      const before = account.fake.stripe.subscriptions.map((plan) => plan.status);
+      await syncFromStripe(account.fake.deps, account.customerId);
+      expect(cancels(account.fake)).toBe(0);
+      expect(account.fake.stripe.subscriptions.map((plan) => plan.status)).toEqual(before);
+      expect(account.fake.calls.filter((call) => call === "stripe.listSubscriptions")).toHaveLength(1);
+    });
+
+    it("an account that is not an early user's: the same two plans, and neither is ended", async () => {
+      const { fake, customerId } = earlyAccount(null);
+      waitingPlan(fake, customerId, "low");
+      waitingPlan(fake, customerId, "high");
+      await syncFromStripe(fake.deps, customerId);
+      expect(cancels(fake)).toBe(0);
+    });
+
+    it("the first payment's moment has come: neither is ended, a second before it the lower one still is", async () => {
+      const late = earlyAccount();
+      waitingPlan(late.fake, late.customerId, "low");
+      waitingPlan(late.fake, late.customerId, "high");
+      late.fake.clock.set(ENDS);
+      await syncFromStripe(late.fake.deps, late.customerId);
+      expect(cancels(late.fake)).toBe(0);
+      expect(late.row().paidPlanCount).toBe(2);
+
+      const justBefore = earlyAccount();
+      const lower = waitingPlan(justBefore.fake, justBefore.customerId, "low");
+      waitingPlan(justBefore.fake, justBefore.customerId, "high");
+      justBefore.fake.clock.set(new Date(ENDS.getTime() - 1000));
+      await syncFromStripe(justBefore.fake.deps, justBefore.customerId);
+      expect(lower.status).toBe("canceled");
+    });
+  });
+
+  it("the read's file ends a plan in one place, and never voids a bill or refunds anything", () => {
+    const code = readFileSync(resolve(process.cwd(), "lib/billing/sync.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+    expect(code.match(/cancelSubscriptionNow\(/g)).toHaveLength(1);
+    expect(code).not.toMatch(/voidInvoice|refund|chargeOf|planOf\(/i);
+  });
+});

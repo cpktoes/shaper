@@ -31,6 +31,16 @@
  *   are marked, and the plans the old tag gave end at the new one, all in the same batch. On production it can only
  *   move later, and by more than 48 hours only with `--launch-slipped`, because a later moment starts every early
  *   user's free month again. Off production it may move either way, so the founder's test sitting can play a later day.
+ * - `--free-month-ends-in <minutes>` is for the development copy, and is refused with `--production` before anything is
+ *   read. It is there so a free month's end, and with it a first payment, falls a few hours ahead: far enough that there
+ *   is time to buy before the last two hours, when a plan is charged at once. The minutes are a whole number, 125 or
+ *   more. It works out the launch moment whose free month ends that many minutes from now, and then does exactly what
+ *   `--move-launch-to` does with it: every row that holds a launch moment gets the new one, the accounts made after it
+ *   included. The new moment is about a month ago, so the line that counts marked accounts made at or after their
+ *   launch moment is expected here: those are the sitting's own test accounts. It marks nobody new who was made after
+ *   the new moment. It comes second, after `--move-launch-to now` has marked the new test accounts. On the 29th to the
+ *   31st after a shorter month no launch moment has that end: then it stops, writes nothing, and says the first time of
+ *   day (UTC) at which it will work.
  * - An account made at the launch moment or after it is never marked, however often this runs (D-14).
  * - Before any run (a check included) it proves it read every account, that each account's creation time is a
  *   plausible time, and that the Clerk key and the database belong together. Nothing is written until all three pass.
@@ -39,8 +49,9 @@
  * - Every run that writes ends with the same summary as `--check`, from a fresh read, and exits 1 when it fails.
  *
  * Options: `--check`, `--launch-at <moment>`, `--move-launch-to <moment>`, `--launch-slipped`, `--production` (needed
- * with the production Clerk instance's key, and refused with a development key), `--verbose`. A moment is the word
- * `now` or a time written with its own offset, such as 2027-01-05T09:00:00-08:00. Anything else is refused by name.
+ * with the production Clerk instance's key, and refused with a development key), `--verbose`, and, on development
+ * only, `--free-month-ends-in <minutes>`. A moment is the word `now` or a time written with its own offset, such as
+ * 2027-01-05T09:00:00-08:00. Anything else is refused by name.
  *
  * Commands (no npm script; `--no-install` means npx can only ever run the tsx and the Vercel command already on this
  * machine):
@@ -49,6 +60,12 @@
  *     npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --check --launch-at now
  *     npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --launch-at now
  *     npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --check
+ *
+ *   on development, for a sitting that watches a first payment the same afternoon: mark the new test accounts, then
+ *   bring the free month's end to 200 minutes from now (look first with --check, as for any move):
+ *     npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --move-launch-to now
+ *     npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --check --free-month-ends-in 200
+ *     npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --free-month-ends-in 200
  *
  *   Production is the founder's alone, on launch day, from a file he writes by hand holding the production branch's
  *   DATABASE_URL and the production Clerk instance's CLERK_SECRET_KEY, named by EARLY_ENV_FILE:
@@ -74,6 +91,7 @@ import {
   earlyAccountFrom,
   earlyCheckFails,
   earlyCheckLines,
+  freeMonthMinutesTyped,
   heldMoments,
   launchVerdict,
   momentTyped,
@@ -207,12 +225,15 @@ async function main(): Promise<void> {
   }
 
   // 6. The one launch moment: the record's own, the first one typed, or a move. A wrong value stops here, before any write.
+  // --free-month-ends-in is a move too: its moment is worked out from the clock, and the verdict is told the minutes so
+  // it can hold the moment to them and stop on a day no launch moment has that end.
   const verdict = launchVerdict({
     typed: { launchAt: momentTyped(options.launchAt, clock), moveLaunchTo: momentTyped(options.moveLaunchTo, clock) },
     held: heldMoments(rows),
     now: clock,
     production: options.production,
     slipped: options.launchSlipped,
+    freeMonthEndsIn: freeMonthMinutesTyped(options.moveLaunchTo),
   });
   if (verdict.status === "refused") {
     console.error(verdict.reason);

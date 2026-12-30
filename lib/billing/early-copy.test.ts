@@ -30,6 +30,7 @@ import {
   earlyMoveUpText,
   earlyMoveUpVersion,
   earlyMoveUpWords,
+  replacesLowerPlanOf,
   type EarlyAgreementInput,
   type EarlyMoveUpInput,
 } from "./early-copy";
@@ -599,6 +600,64 @@ describe("when the first payment is, by plan: a plan bought in the free month (p
       expect(text).not.toMatch(/founder/i);
       expect(text).not.toMatch(/\u2014|\u2013/);
       for (const name of Object.values(TIER_NAMES)) expect(text).not.toMatch(new RegExp(`\\b${name}\\b(?! [Pp]lan\\b)`));
+    }
+  });
+});
+
+describe("the top plan takes the lower plan's place, when the lower one was bought in the free month and not yet charged (plan 30-12, D-24)", () => {
+  const { low: LOWER, high: TOP } = TIER_NAMES;
+  const FIRST_DAY = "Feb 5, 2027";
+  const LOWER_PLANS = OFFERED_PLANS.filter((plan) => plan.tier === "low");
+  const TOP_PLANS = OFFERED_PLANS.filter((plan) => plan.tier === "high");
+  /** The sentence as the founder's page writes it. */
+  const W6 = `This takes the place of your ${LOWER} plan. Nothing was charged for it.`;
+  const waiting = (plan: OfferedPlan, over: Partial<EarlyAgreementInput> = {}) => input(plan, false, { firstPaymentDay: FIRST_DAY, ...over });
+
+  it("the sentence is built from the lower plan's name, from the tier table", () => {
+    expect(EARLY_COPY.takesPlaceOf(LOWER)).toBe(W6);
+  });
+
+  it.each(TOP_PLANS.map((plan) => [plan.lookupKey, plan] as const))("W6, %s: it goes straight after the line that says the plan opens now, and nothing else moves", (_key, plan) => {
+    const without = earlyAgreementWords(waiting(plan))!;
+    const words = earlyAgreementWords(waiting(plan, { replacesLowerPlan: true }))!;
+    expect(words.lines[1]).toBe(EARLY_COPY.payNothingOpensNow(TOP, FIRST_DAY));
+    expect(words.lines[2]).toBe(W6);
+    expect([...words.lines.slice(0, 2), ...words.lines.slice(3)]).toEqual(without.lines);
+    expect({ ...words, lines: [] }).toEqual({ ...without, lines: [] });
+    // The stored text carries it, and the version is its own.
+    expect(earlyAgreementText(waiting(plan, { replacesLowerPlan: true }))!.split("\n")).toContain(W6);
+    expect(earlyAgreementVersion(waiting(plan, { replacesLowerPlan: true }))).not.toBe(earlyAgreementVersion(waiting(plan)));
+  });
+
+  it.each(LOWER_PLANS.map((plan) => [plan.lookupKey, plan] as const))("%s can't be said to take the lower plan's place: no words are built", (_key, plan) => {
+    expect(earlyAgreementWords(waiting(plan, { replacesLowerPlan: true }))).toBeNull();
+    expect(earlyAgreementText(waiting(plan, { replacesLowerPlan: true }))).toBeNull();
+    expect(earlyAgreementVersion(waiting(plan, { replacesLowerPlan: true }))).toBeNull();
+  });
+
+  it.each(TOP_PLANS.map((plan) => [plan.lookupKey, plan] as const))("%s with no day for a first payment: it is charged today, so nothing was held back to say this of, and no words are built", (_key, plan) => {
+    for (const freeMonth of [true, false]) {
+      expect(earlyAgreementWords(input(plan, freeMonth, { replacesLowerPlan: true }))).toBeNull();
+      expect(earlyAgreementWords(input(plan, freeMonth, { replacesLowerPlan: true, firstPaymentDay: null }))).toBeNull();
+    }
+  });
+
+  it("who is told so: a press for the top plan, with a first payment that waits, by a shaper whose own first payment is for the lower plan", () => {
+    // The server asks this of its own record and the window of what the page was handed: one rule for both.
+    expect(replacesLowerPlanOf("high", true, "low")).toBe(true);
+    // The lower plan again, a first payment that can no longer wait, or a shaper whose waiting plan is not the lower one.
+    expect(replacesLowerPlanOf("low", true, "low")).toBe(false);
+    expect(replacesLowerPlanOf("high", false, "low")).toBe(false);
+    for (const held of ["high", null, undefined, "", "free", true, 1]) expect(replacesLowerPlanOf("high", true, held), String(held)).toBe(false);
+  });
+
+  it("only exactly true says it: left out, false or anything else, the words are the ones without it", () => {
+    for (const plan of OFFERED_PLANS) {
+      const without = earlyAgreementWords(waiting(plan));
+      expect(earlyAgreementWords(waiting(plan, { replacesLowerPlan: false }))).toEqual(without);
+      expect(earlyAgreementWords(waiting(plan, { replacesLowerPlan: undefined }))).toEqual(without);
+      expect(earlyAgreementWords(waiting(plan, { replacesLowerPlan: "yes" as unknown as boolean }))).toEqual(without);
+      expect(without!.lines).not.toContain(W6);
     }
   });
 });

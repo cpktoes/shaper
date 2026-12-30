@@ -19,6 +19,13 @@
  * last two hours there is no such day to hand in, and the window says what it said before this ruling, for either
  * plan: they pay today, and the free month ends today. Without the free month, none of it is said.
  *
+ * **The top plan in place of the lower one (plan 30-12).** A shaper who bought the lower plan in the free month and
+ * has not been charged for it may buy the top plan before that first payment. Their window says one sentence more,
+ * straight after the line that the top plan opens now: that it takes the lower plan's place, and that nothing was
+ * charged for that plan (`replacesLowerPlan`). It can be said only of the top plan and only with a first payment's
+ * day; asked of anything else, no words are built and nothing is sold. The sentence is in the stored text and in the
+ * version, so the server knows from a yes whether it was shown.
+ *
  * **Built from the normal window's parts, by name (D-23).** The early price is said with the normal window's own price
  * sentence (`priceWords`, `moveUpRenewalWords`), handed the early user's figure. The normal line it stands in for is
  * checked to be the very line that names the usual price before anything is built, so no sentence is ever looked
@@ -69,6 +76,7 @@ import {
   tickWords,
   wordsMark,
   type AgreementWords,
+  type OfferedPlan,
   type PlanInterval,
 } from "./billing-copy";
 
@@ -90,6 +98,11 @@ export interface EarlyAgreementInput {
    * and not a day that can be written, nothing can be said.
    */
   firstPaymentDay?: string | null;
+  /**
+   * True when this plan takes the place of the lower plan, bought in the free month and not yet charged (plan 30-12).
+   * Only exactly true says so, and only of the top plan with a first payment's day: anything else builds no words.
+   */
+  replacesLowerPlan?: boolean;
 }
 
 /** The last whole day half price could be started. `day` is already written out in the shaper's own time zone. */
@@ -119,6 +132,11 @@ export const EARLY_COPY = Object.freeze({
    */
   payNothingOpensNow: (name: string, day: string): string => `You pay nothing today. The ${name} plan opens now. Your first payment is ${day}, when your free month ends.`,
   /**
+   * Straight after that line, for a shaper whose lower plan was bought in the free month and not yet charged (plan
+   * 30-12): the plan being bought takes its place. `lower` is the lower plan's name, from the tier table.
+   */
+  takesPlaceOf: (lower: string): string => `This takes the place of your ${lower} plan. Nothing was charged for it.`,
+  /**
    * Beside the box, for the plan the free month already gives: the normal window's own sentence, asking for the plan
    * to start on that day. The plan above it is asked to start now, in the normal window's own words.
    */
@@ -133,6 +151,17 @@ export const EARLY_COPY = Object.freeze({
    */
   priceChanged: (day: string): string => `${halfPriceEnded(day)} Read the new price, then tick the box to go on.`,
 });
+
+/**
+ * True when a plan bought now takes the place of a lower plan that was bought in the free month and not yet charged
+ * (plan 30-12): the press is for the plan above the one the free month gives, its own first payment waits for the free
+ * month's end, and the first payment this shaper already has ahead is for the lower plan. The server asks it of its own
+ * record and the window of what the page was handed, so the two can only differ where the page is out of date, and
+ * then the server's words come back unticked.
+ */
+export function replacesLowerPlanOf(tier: OfferedPlan["tier"], firstPaymentWaits: boolean, heldFirstPaymentTier: unknown): boolean {
+  return firstPaymentWaits === true && tier !== FREE_MONTH_TIER && heldFirstPaymentTier === FREE_MONTH_TIER;
+}
 
 /** A price in cents that can be written: a whole number of cents above nothing. */
 function isPrice(cents: unknown): cents is number {
@@ -167,6 +196,9 @@ export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords 
   if (usualPrice !== priceWords(plan.cents, plan.interval) || rest.length === 0) return null;
   // The plan the free month already gives starts when its first payment is taken. The plan above it opens now.
   const startsLater = later !== null && plan.tier === FREE_MONTH_TIER;
+  // Taking the lower plan's place is said only of the plan above it, and only where a first payment waits.
+  const replaces = input.replacesLowerPlan === true;
+  if (replaces && (later === null || startsLater)) return null;
   // The words beside the box are replaced only when they are the normal window's own sentence that the plan starts now.
   if (startsLater && normal.tick !== tickWords(START_NOW)) return null;
   const whenPaid =
@@ -174,7 +206,10 @@ export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords 
       ? input.freeMonth === true
         ? [EARLY_COPY.chargedToday]
         : []
-      : [startsLater ? EARLY_COPY.payNothingToday(later) : EARLY_COPY.payNothingOpensNow(planNameOf(plan.tier), later)];
+      : [
+          startsLater ? EARLY_COPY.payNothingToday(later) : EARLY_COPY.payNothingOpensNow(planNameOf(plan.tier), later),
+          ...(replaces ? [EARLY_COPY.takesPlaceOf(planNameOf(FREE_MONTH_TIER))] : []),
+        ];
   return {
     title: normal.title,
     lines: [`${priceWords(input.earlyCents, plan.interval)} ${EARLY_COPY.halfTheUsual(priceText(input.usualCents))}`, ...whenPaid, ...rest],

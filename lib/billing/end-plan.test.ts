@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FAKE_PRODUCT, fakeBilling } from "./__fixtures__/fake-billing";
 import { endPlanForOwner, endPlanOfCharge } from "./end-plan";
 import { LIVE_STATUSES } from "./plan-state";
+import { lookupKeyFor } from "./stripe-catalog";
 import { planEndingStripeOn } from "./stripe-client";
 import { syncFromStripe, type CheckoutParams } from "./sync";
 
@@ -192,6 +193,22 @@ describe("endPlanForOwner: an account that is going away ends everything it has 
     // The plan that had already ended is not cancelled again.
     expect(fake.calls.filter((call) => call === "stripe.cancelSubscriptionNow")).toHaveLength(2);
     expect(ended.status).toBe("canceled");
+  });
+
+  // Plan 30-12 (D-24): proved, not changed. A plan bought in the free month has no bill until its first payment, and
+  // the one request that ends a plan asks for no last bill and no part bill ("a plan is cancelled at once", below).
+  it.each(["low", "high"] as const)("the %s plan bought in the free month and not yet charged is ended now like any other, with no bill made and nothing charged", async (tier) => {
+    const { fake, customerId } = account();
+    const firstPayment = Math.floor(fake.clock.peek().getTime() / 1000) + 20 * 24 * 60 * 60;
+    const waiting = fake.stripe.addSubscription(customerId, { lookupKey: lookupKeyFor("founders", tier, "month"), billing_cycle_anchor: firstPayment, latest_invoice: null });
+    fake.calls.length = 0;
+
+    expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "done", plansEnded: 1, checkoutsExpired: 0 });
+    expect(waiting.status).toBe("canceled");
+    expect(waiting.ended_at).not.toBeNull();
+    expect(waiting.latest_invoice).toBeNull();
+    expect(fake.stripe.charges).toEqual([]);
+    expect(endingCalls(fake.calls)).toEqual(["stripe.cancelSubscriptionNow"]);
   });
 
   it("checkouts are closed before plans are listed, so a plan paid for a moment earlier is still found and ended", async () => {

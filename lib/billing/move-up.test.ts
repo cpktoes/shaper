@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type Stripe from "stripe";
 import { describe, expect, it, vi } from "vitest";
-import { lastWholeDayText } from "@/lib/entitlements/founding";
-import { earlyStanding, type EarlyStanding } from "@/lib/entitlements/reader";
+import { foundingDates, lastWholeDayText } from "@/lib/entitlements/founding";
+import { earlyStanding, type AccountRecord, type EarlyStanding } from "@/lib/entitlements/reader";
 import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { LEGAL_DOCUMENTS, termsEffectiveDay } from "@/lib/legal/documents";
 import { priceText } from "@/lib/pricing/price-text";
@@ -28,6 +28,7 @@ import {
   type MoveUpPlanLike,
   type MoveUpSessionParams,
 } from "./move-up";
+import type { FirstChargeContext } from "./plan-state";
 import { planDayText } from "./plan-view";
 import { PORTAL_MARK_KEY, type ObservedPortalSetup } from "./portal-configs";
 import { STRIPE_CURRENCY, STRIPE_KEY_ENV } from "./stripe-catalog";
@@ -129,8 +130,10 @@ function plan(overrides: Partial<Omit<MoveUpPlanLike, "items">> & { tier?: "low"
 }
 
 describe("who may move up", () => {
-  it("there are five standings, and only one of them moves up", () => {
-    expect([...MOVE_UP_STANDINGS]).toEqual(["can", "not-good", "ending", "card-failed", "other-price"]);
+  // Plan 30-12 added `not-charged` on purpose: a plan bought in the free month whose first payment is still ahead.
+  // The list was five. Still only one of them moves up.
+  it("there are six standings, and only one of them moves up", () => {
+    expect([...MOVE_UP_STANDINGS]).toEqual(["can", "not-good", "not-charged", "ending", "card-failed", "other-price"]);
   });
 
   it.each(["month", "year"])("the lower paid plan by the %s, live, on today's price, not cancelled and not past due: can", (interval) => {
@@ -557,13 +560,16 @@ function bench(): Bench {
             status: subscription.status,
             cancel_at: subscription.cancel_at,
             cancel_at_period_end: subscription.cancel_at_period_end,
+            // The moment its billing is counted from, and its price's own figure: what the one rule for a plan not
+            // yet charged reads (plan 30-12), as the server's own cut of a plan carries them.
+            billing_cycle_anchor: subscription.billing_cycle_anchor ?? null,
             items: {
               data: [
                 {
                   id: `si_${subscription.id}`,
                   current_period_end: item.current_period_end,
                   // The plan's own price, as Stripe holds it: a normal one or an early user's half price.
-                  price: { id: priceOverride.get(subscription.id) ?? item.price.id ?? "price_fake_unknown", product, recurring: item.price.recurring },
+                  price: { id: priceOverride.get(subscription.id) ?? item.price.id ?? "price_fake_unknown", product, recurring: item.price.recurring, unit_amount: item.price.unit_amount ?? null },
                 },
               ],
             },
@@ -1283,6 +1289,146 @@ describe("the higher plan unlocks only once Stripe says the bill is paid, and th
   });
 });
 
+describe("a plan bought in the free month and not yet charged never moves up through Stripe's page (plan 30-12, D-24)", () => {
+  /** Launch day: Jan 5, 2027 at 9:00 AM Pacific. The free month ends Feb 5, 2027 at the same hour. */
+  const LAUNCH = new Date("2027-01-05T17:00:00.000Z");
+  const ENDS = foundingDates(LAUNCH)!.freeUntil;
+  const ANCHOR = ENDS.getTime() / 1000;
+  /** Ten days into the free month: where the pretend clock starts. */
+  const NOW = new Date("2027-01-10T12:00:00.000Z");
+  const HOUR = 60 * 60 * 1000;
+  const CONTEXT: FirstChargeContext = { launchAt: LAUNCH, freeMonthEnds: ENDS, now: NOW };
+  /** Where the account's own record stands at a moment, holding the lower plan bought in the free month. */
+  const standingAt = (now: Date, over: Partial<AccountRecord> = {}): EarlyStanding =>
+    earlyStanding({ grantTier: null, grantEndsAt: null, foundingLaunchAt: LAUNCH, paidTier: "low", paidStatus: "active", paidPeriodEnd: ENDS, ...over }, now)!;
+  const EARLY = standingAt(NOW);
+  const NONE: ReadonlyMap<string, string> = new Map();
+
+  /** The lower plan at the early user's price, as Stripe is expected to hold it before its first payment. */
+  function waiting(interval: "month" | "year" = "month", over: Parameters<typeof plan>[0] = {}): MoveUpPlanLike {
+    const one = plan({ interval, price: priceId(`founders_low_${interval}`), billing_cycle_anchor: ANCHOR, ...over });
+    return { ...one, items: { data: one.items.data.map((item) => ({ ...item, current_period_end: ANCHOR, price: { ...item.price, unit_amount: foundersCents("low", interval) } })) } };
+  }
+
+  describe("its standing", () => {
+    it.each(["month", "year"] as const)("the lower plan by the %s, in force with its first payment ahead: not charged, whatever prices are known", (interval) => {
+      expect(moveUpStanding(waiting(interval), TODAY_WITH_HALF, EARLY, CONTEXT)).toBe("not-charged");
+      expect(moveUpStanding(waiting(interval), TODAY, EARLY, CONTEXT)).toBe("not-charged");
+      expect(moveUpStanding(waiting(interval), NONE, EARLY, CONTEXT)).toBe("not-charged");
+    });
+
+    it("cancelled for its first payment's day and still live: not charged, said before that it is ending", () => {
+      expect(moveUpStanding(waiting("month", { cancel_at: ANCHOR }), TODAY_WITH_HALF, EARLY, CONTEXT)).toBe("not-charged");
+      expect(moveUpStanding(waiting("month", { cancel_at_period_end: true }), TODAY_WITH_HALF, EARLY, CONTEXT)).toBe("not-charged");
+    });
+
+    it("the same plan once its first payment's moment has come is a plan like any other: it can move up", () => {
+      for (const now of [ENDS, new Date(ENDS.getTime() + HOUR)]) {
+        expect(moveUpStanding(waiting(), TODAY_WITH_HALF, EARLY_OPEN, { ...CONTEXT, now })).toBe("can");
+      }
+      // One second before it, it is still not charged.
+      expect(moveUpStanding(waiting(), TODAY_WITH_HALF, EARLY, { ...CONTEXT, now: new Date(ENDS.getTime() - 1000) })).toBe("not-charged");
+    });
+
+    it("with nothing said of the account's launch moment, or on an account that is not an early user's, it is judged as it always was", () => {
+      expect(moveUpStanding(waiting(), TODAY_WITH_HALF, EARLY)).toBe("can");
+      expect(moveUpStanding(waiting(), TODAY_WITH_HALF, EARLY, null)).toBe("can");
+      expect(moveUpStanding(waiting(), TODAY_WITH_HALF, null, { launchAt: null, freeMonthEnds: null, now: NOW })).toBe("other-price");
+    });
+
+    it("a plan that was paid for the day it was bought, a failed card and the top plan answer as they always did", () => {
+      // Its billing is counted from the day it was bought, which is behind.
+      expect(moveUpStanding(waiting("month", { billing_cycle_anchor: NOW.getTime() / 1000 - 3600 }), TODAY_WITH_HALF, EARLY, CONTEXT)).toBe("can");
+      expect(moveUpStanding(waiting("month", { status: "past_due" }), TODAY_WITH_HALF, EARLY, CONTEXT)).toBe("card-failed");
+      expect(moveUpStanding(waiting("month", { tier: "high", price: priceId("founders_high_month") }), TODAY_WITH_HALF, EARLY, CONTEXT)).toBe("not-good");
+      expect(moveUpStanding(plan(), TODAY_WITH_HALF, EARLY, CONTEXT)).toBe("can");
+    });
+  });
+
+  describe("what a press on the top plan's button is offered", () => {
+    it.each(["month", "year"] as const)("the lower plan by the %s, not yet charged: they buy the top plan, and no move up is offered", (interval) => {
+      expect(moveUpOfferOf([waiting(interval)], TODAY_WITH_HALF, TERMS_DAY, ZONE, EARLY, CONTEXT)).toEqual({ kind: "buy", beforeFirstCharge: true });
+      expect(moveUpOfferOf([waiting(interval)], NONE, TERMS_DAY, ZONE, EARLY, CONTEXT)).toEqual({ kind: "buy", beforeFirstCharge: true });
+      // With no day for the Terms the answer is the same: buying has its own check for that.
+      expect(moveUpOfferOf([waiting(interval)], NONE, null, ZONE, EARLY, CONTEXT)).toEqual({ kind: "buy", beforeFirstCharge: true });
+    });
+
+    it("cancelled and still live: they buy the top plan too", () => {
+      const early = standingAt(NOW, { paidCancelAt: ENDS });
+      expect(moveUpOfferOf([waiting("month", { cancel_at: ANCHOR })], NONE, TERMS_DAY, ZONE, early, CONTEXT)).toEqual({ kind: "buy", beforeFirstCharge: true });
+    });
+
+    it("two hours before the free month ends they still buy; a second later they are sent to Your plan", () => {
+      const atTwoHours = new Date(ENDS.getTime() - 2 * HOUR);
+      expect(moveUpOfferOf([waiting()], NONE, TERMS_DAY, ZONE, standingAt(atTwoHours), { ...CONTEXT, now: atTwoHours })).toEqual({ kind: "buy", beforeFirstCharge: true });
+      const inside = new Date(atTwoHours.getTime() + 1000);
+      expect(moveUpOfferOf([waiting()], NONE, TERMS_DAY, ZONE, standingAt(inside), { ...CONTEXT, now: inside })).toEqual({ kind: "your-plan", standing: "not-charged" });
+      const lastSecond = new Date(ENDS.getTime() - 1000);
+      expect(moveUpOfferOf([waiting()], NONE, TERMS_DAY, ZONE, standingAt(lastSecond), { ...CONTEXT, now: lastSecond })).toEqual({ kind: "your-plan", standing: "not-charged" });
+    });
+  });
+
+  describe("asked of the server", () => {
+    /** The bench's account as an early user, holding the lower plan bought in the free month at the pretend Stripe. */
+    function held(interval: "month" | "year" = "month", over: Partial<Omit<FakeSubscription, "items" | "customer">> = {}) {
+      const made = bench();
+      made.billing.store.rows.get(OWNER)!.foundingLaunchAt = LAUNCH;
+      const lower = made.billing.stripe.addSubscription(made.customerId, { lookupKey: `founders_low_${interval}`, billing_cycle_anchor: ANCHOR, latest_invoice: null, ...over });
+      lower.items.data[0].current_period_end = ANCHOR;
+      const onRecord = () => ({ early: earlyStanding(made.billing.store.recordOf(OWNER), made.billing.clock.peek()) });
+      return { ...made, lower, onRecord };
+    }
+
+    it.each(["month", "year"] as const)("the lower plan by the %s, not yet charged: the answer is to buy, and no price is asked for", async (interval) => {
+      const { billing, deps, onRecord } = held(interval);
+      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, ...onRecord() })).toEqual({ kind: "buy", beforeFirstCharge: true });
+      expect(billing.stripe.activePricesAsked).toEqual([]);
+      expect(billing.calls.filter((call) => /recordConsent|createMoveUpSession|writePaidFacts|portalSetups/.test(call))).toEqual([]);
+    });
+
+    it("the same when it is cancelled and still live, and when the record has read Stripe since", async () => {
+      const { billing, deps, customerId, onRecord } = held("month", { cancel_at: ANCHOR });
+      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, ...onRecord() })).toEqual({ kind: "buy", beforeFirstCharge: true });
+      await syncFromStripe(billing.deps, customerId);
+      expect(onRecord().early).toMatchObject({ firstPaymentTier: "low" });
+      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, ...onRecord() })).toEqual({ kind: "buy", beforeFirstCharge: true });
+    });
+
+    it("in the free month's last two hours it is sent to Your plan", async () => {
+      const { billing, deps, onRecord } = held();
+      billing.clock.set(new Date(ENDS.getTime() - HOUR));
+      expect(await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, ...onRecord() })).toEqual({ kind: "your-plan", standing: "not-charged" });
+    });
+
+    it("the launch moment that decides it is the account's own record's, read by the server: a record with none is judged as any plan is", async () => {
+      const { billing, deps, onRecord } = held();
+      const early = onRecord().early;
+      billing.store.rows.get(OWNER)!.foundingLaunchAt = null;
+      const offer = await moveUpOfferFor(deps, { clerkUserId: OWNER, timeZone: ZONE, termsDay: TERMS_DAY, early });
+      expect(offer.kind).toBe("move-up");
+    });
+
+    it("a press to move it up is refused: nothing is stored and no page of Stripe's is asked for", async () => {
+      for (const interval of ["month", "year"] as const) {
+        const { billing, deps, sessions, onRecord } = held(interval);
+        const outcome = await startMoveUpFor(deps, press({ wordsVersion: earlyMoveUpVersion(halfSaid(interval, planDayText(ENDS, ZONE)!)), ...onRecord() }));
+        expect(outcome).toEqual({ kind: "buy", beforeFirstCharge: true });
+        expect(sessions).toEqual([]);
+        expect(billing.store.consents).toEqual([]);
+        expect(billing.calls.filter((call) => /recordConsent|createMoveUpSession|portalSetups/.test(call))).toEqual([]);
+      }
+    });
+
+    it("in the last two hours a press to move it up is refused too, with Your plan", async () => {
+      const { billing, deps, sessions, onRecord } = held();
+      billing.clock.set(new Date(ENDS.getTime() - HOUR));
+      expect(await startMoveUpFor(deps, press({ wordsVersion: earlyMoveUpVersion(halfSaid("month", planDayText(ENDS, ZONE)!)), ...onRecord() }))).toEqual({ kind: "your-plan", standing: "not-charged" });
+      expect(sessions).toEqual([]);
+      expect(billing.store.consents).toEqual([]);
+    });
+  });
+});
+
 describe("the browser suite's stand-in is judged by the same rule", () => {
   const NOW = new Date("2027-01-10T12:00:00.000Z");
   /**
@@ -1293,8 +1439,10 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
     earlyStanding({ grantTier: null, grantEndsAt: null, ...billingStandInFacts(choice, NOW), foundingLaunchAt: billingStandInLaunch(choice, NOW) }, NOW);
   /** The offer as the action works it out: a choice with a launch moment pays the early user's half prices. */
   const offerFor = (choice: BillingStandInChoice) => {
-    const pretend = pretendMoveUpPlans(billingStandInFacts(choice, NOW), billingStandInLaunch(choice, NOW) === null ? "normal" : "founders");
-    return moveUpOfferOf(pretend.plans, pretend.prices, TERMS_DAY, ZONE, standingFor(choice));
+    const launch = billingStandInLaunch(choice, NOW);
+    const standing = standingFor(choice);
+    const pretend = pretendMoveUpPlans(billingStandInFacts(choice, NOW), launch === null ? "normal" : "founders", standing?.firstPaymentAt ?? null);
+    return moveUpOfferOf(pretend.plans, pretend.prices, TERMS_DAY, ZONE, standing, { launchAt: launch, freeMonthEnds: foundingDates(launch)?.freeUntil ?? null, now: NOW });
   };
 
   it("every choice is answered", () => {
@@ -1411,6 +1559,17 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
     }
   });
 
+  it("early-waiting-good: the pretend plan was bought in the free month and is not yet charged, so it never moves up through Stripe's page: they buy the top plan", () => {
+    const standing = standingFor("early-waiting-good")!;
+    expect(standing).toMatchObject({ firstPaymentTier: "low" });
+    const [pretend] = pretendMoveUpPlans(billingStandInFacts("early-waiting-good", NOW), "founders", standing.firstPaymentAt).plans;
+    expect(pretend.billing_cycle_anchor).toBe(standing.firstPaymentAt!.getTime() / 1000);
+    expect(pretend.items.data[0].price.unit_amount).toBe(foundersCents("low", "month"));
+    expect(offerFor("early-waiting-good")).toEqual({ kind: "buy", beforeFirstCharge: true });
+    // A pretend plan that was paid for carries no first payment ahead, and moves up as it always did.
+    expect(pretendMoveUpPlans(billingStandInFacts("early-good-month", NOW), "founders", null).plans[0].billing_cycle_anchor ?? null).toBeNull();
+  });
+
   it("every other choice answers as its standing says", () => {
     expect(offerFor("none")).toEqual({ kind: "buy" });
     expect(offerFor("no-key")).toEqual({ kind: "buy" });
@@ -1449,6 +1608,7 @@ describe("the three requests, as Stripe's library is asked them", () => {
       created: 1_800_000_000,
       cancel_at: null,
       cancel_at_period_end: false,
+      billing_cycle_anchor: 1_800_000_000,
       customer: "cus_test",
       default_payment_method: "pm_never_read",
       latest_invoice: "in_never_read",
@@ -1464,7 +1624,9 @@ describe("the three requests, as Stripe's library is asked them", () => {
       },
     }) as unknown as Stripe.Subscription;
 
-  it("a customer's plans: every status, each item with its own id, its price's id and product, and when its paid time ends", async () => {
+  // Plan 30-12 changed the next two on purpose: the cut now carries the moment the plan's billing is counted from and
+  // its price's own figure, which the one rule for a plan not yet charged reads. Nothing of the card or the bill.
+  it("a customer's plans: every status, the moment billing is counted from, each item with its own id, its price's id, product and figure, and when its paid time ends", async () => {
     const { calls, stripe } = sdk();
     calls.subscriptionsList.mockResolvedValue({ data: [sdkSubscription()] });
     expect(await stripe.plansOf("cus_test")).toEqual([
@@ -1473,15 +1635,29 @@ describe("the three requests, as Stripe's library is asked them", () => {
         status: "active",
         cancel_at: null,
         cancel_at_period_end: false,
-        items: { data: [{ id: "si_test", current_period_end: 1_802_592_000, price: { id: "price_test", product: "shaper_low", recurring: { interval: "month" } } }] },
+        billing_cycle_anchor: 1_800_000_000,
+        items: { data: [{ id: "si_test", current_period_end: 1_802_592_000, price: { id: "price_test", product: "shaper_low", recurring: { interval: "month" }, unit_amount: 600 } }] },
       },
     ]);
     expect(calls.subscriptionsList).toHaveBeenCalledWith({ customer: "cus_test", status: "all", limit: 100 });
   });
 
-  it("nothing about the card, the bill or an amount rides along", () => {
-    const cut = JSON.stringify(moveUpPlanLike(sdkSubscription()));
-    for (const never of ["pm_never_read", "in_never_read", "unit_amount", "600", "never read"]) expect(cut, never).not.toContain(never);
+  it("nothing about the card or the bill rides along, and of amounts only the price's own figure", () => {
+    const plan = moveUpPlanLike(sdkSubscription());
+    const cut = JSON.stringify(plan);
+    for (const never of ["pm_never_read", "in_never_read", "never read", "latest_invoice", "default_payment_method", "customer"]) expect(cut, never).not.toContain(never);
+    expect(Object.keys(plan).sort()).toEqual(["billing_cycle_anchor", "cancel_at", "cancel_at_period_end", "id", "items", "status"]);
+    expect(Object.keys(plan.items.data[0]).sort()).toEqual(["current_period_end", "id", "price"]);
+    expect(Object.keys(plan.items.data[0].price).sort()).toEqual(["id", "product", "recurring", "unit_amount"]);
+    expect(plan.items.data[0].price.unit_amount).toBe(600);
+  });
+
+  it("a plan with no such moment, or a price with no single figure, carries none", () => {
+    const bare = { ...sdkSubscription(), billing_cycle_anchor: undefined } as unknown as Stripe.Subscription;
+    bare.items.data[0].price.unit_amount = null;
+    const plan = moveUpPlanLike(bare);
+    expect(plan.billing_cycle_anchor).toBeNull();
+    expect(plan.items.data[0].price.unit_amount).toBeNull();
   });
 
   it("a customer Stripe no longer has is a customer with no plans, and any other failure is the caller's", async () => {

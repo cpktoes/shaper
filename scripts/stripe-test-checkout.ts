@@ -1,9 +1,9 @@
 /**
  * THE SANDBOX TEST TOOL for Phase 24, for the California run that is repeated on or after 2027-01-01, and for Phase 29's
- * sandbox sittings. It opens each of the four test checkouts (`lib/billing/test-checkout.ts`), reads a finished one back with
- * its tax and the bank's extra check, opens Stripe's Customer Portal with any of the seven setups (on its own page, straight
- * on a new card, straight on cancelling, or straight on confirming a move up), makes Stripe bill a plan today, and reads a
- * plan back with its last bill and that bill's charges.
+ * and Phase 30's sandbox sittings. It opens each of the four test checkouts (`lib/billing/test-checkout.ts`), reads a
+ * finished one back with its tax and the bank's extra check, opens Stripe's Customer Portal with any of the seven setups
+ * (on its own page, straight on a new card, straight on cancelling, or straight on confirming a move up), makes Stripe
+ * bill a plan today, and reads a plan back with its billing anchor, its period, its last bill and that bill's charges.
  *
  * It only ever works with a test key, in Stripe's sandbox. A live key is refused before Stripe's SDK is even loaded, and
  * there is no option that lets one through: `--live` is refused by name wherever it is typed. Anything Stripe hands back
@@ -20,8 +20,14 @@
  *     npx --no-install tsx scripts/stripe-test-checkout.ts cases
  *
  *   make a test checkout link for one case (ca, uk, eu or founders). `managed` (Stripe Managed Payments) is the default;
- *   `--path stand-in` uses Stripe Tax on an ordinary checkout instead, only for when the sandbox cannot run Managed Payments:
- *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts open <case> [--path managed|stand-in]
+ *   `--path stand-in` uses Stripe Tax on an ordinary checkout instead, only for when the sandbox cannot run Managed Payments.
+ *   The founders case is the early user's, bought as the app sells a plan in the free month (Phase 30, D-24): a card
+ *   today, nothing charged, and the first payment set for a moment ahead of this machine's clock, with no trial and
+ *   nothing charged for the time before it. `--first-payment-in <minutes>` says how far ahead: 200 unless told, never
+ *   under 125, because inside the last two hours the app charges a plan at once. Stripe's page should say $0.00 due
+ *   today, then the price starting on that date; the tool prints the date. The other three cases are charged at the
+ *   purchase and take no such option:
+ *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts open <case> [--path managed|stand-in] [--first-payment-in <minutes>]
  *     exit 0: a link was made. exit 1: refused or failed. exit 2: Stripe refused Managed Payments itself and no checkout
  *     was made, which is the signal to go on with --path stand-in.
  *
@@ -38,9 +44,11 @@
  *   A link is printed once and is good for five minutes if it is not opened:
  *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts portal <customer id> <setup> [--to <lookup key> | --flow card|cancel]
  *
- *   show a customer's plans: the price each is on, its status, when the paid period ends, whether and when it is set to end,
- *   any change that is waiting, the last bill with its status, total and amount paid, each charge tried for that bill with
- *   whether it was refunded or disputed, and, while the last bill is unpaid, the link to Stripe's page for paying it:
+ *   show a customer's plans: the price each is on, its status, its billing anchor and whether it is still ahead (for a
+ *   plan bought in the free month that is the first payment, not yet taken), when its period started and when the paid
+ *   period ends, whether and when it is set to end, any change that is waiting, the last bill (none, or its status,
+ *   total and amount paid), each charge tried for that bill with whether it was refunded or disputed, and, while the
+ *   last bill is unpaid, the link to Stripe's page for paying it. It reads only: it ends nothing and changes nothing:
  *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts subscription <customer id>
  *
  *   make Stripe bill the customer's one plan today, and charge its card. This is how a bill, or a bill on a card that
@@ -72,6 +80,8 @@
 import type Stripe from "stripe";
 // Pure and SDK-free, so the command and the key are judged before Stripe's SDK is loaded or any client is made.
 import { classifyStripeKey, isCatalogueLookupKey, redactStripeKeys } from "../lib/billing/stripe-catalog";
+// Pure as well: the app's own rounding of a first payment's moment to the whole seconds Stripe counts in.
+import { firstPaymentSeconds } from "../lib/billing/first-payment";
 import {
   type ObservedPortalSetup,
   type PortalSetupName,
@@ -98,6 +108,8 @@ import {
   cardInGroups,
   chooseRenew,
   classifyCheckoutRefusal,
+  firstPaymentLines,
+  firstPaymentMomentIn,
   money,
   onePlanOf,
   OPTIONAL_CHECKOUT_PARAMS,
@@ -265,7 +277,17 @@ function checkoutParamsForStripe(params: TestCheckoutParams): Stripe.Checkout.Se
   if (params.billing_address_collection !== undefined) out.billing_address_collection = params.billing_address_collection;
   if (params.client_reference_id !== undefined) out.client_reference_id = params.client_reference_id;
   if (params.metadata !== undefined) out.metadata = params.metadata;
-  if (params.subscription_data !== undefined) out.subscription_data = { metadata: params.subscription_data.metadata };
+  if (params.subscription_data !== undefined) {
+    const plan: Stripe.Checkout.SessionCreateParams.SubscriptionData = {};
+    if (params.subscription_data.metadata !== undefined) plan.metadata = params.subscription_data.metadata;
+    // The early-user case alone: its first payment's moment, and nothing charged for the time before it (D-24).
+    if (params.subscription_data.billing_cycle_anchor !== undefined) plan.billing_cycle_anchor = params.subscription_data.billing_cycle_anchor;
+    if (params.subscription_data.proration_behavior !== undefined) plan.proration_behavior = params.subscription_data.proration_behavior;
+    const builtPlan = Object.keys(params.subscription_data).sort().join(", ");
+    const sentPlan = Object.keys(plan).sort().join(", ");
+    if (builtPlan !== sentPlan) throw new Error(`The checkout's plan was built with (${builtPlan}) but would be sent with (${sentPlan}). Nothing was sent.`);
+    out.subscription_data = plan;
+  }
   if (params.customer !== undefined) out.customer = params.customer;
   if (params.customer_email !== undefined) out.customer_email = params.customer_email;
 
@@ -278,9 +300,13 @@ function checkoutParamsForStripe(params: TestCheckoutParams): Stripe.Checkout.Se
 /**
  * Makes one test checkout link. Answers the exit code: 0 a link was made, 2 Stripe refused Managed Payments itself.
  * Anything else is thrown to the closing handler, which exits 1.
+ *
+ * `firstPaymentInMinutes` is a number for the early-user case alone: its first payment is set that far ahead of this
+ * machine's clock, rounded up to the second the way the app rounds it, and the same moment is sent on every try.
  */
-async function openCheckout(stripe: Stripe, testCase: TestCase, path: CheckoutPath): Promise<number> {
+async function openCheckout(stripe: Stripe, testCase: TestCase, path: CheckoutPath, firstPaymentInMinutes: number | null): Promise<number> {
   const price = await priceFor(stripe, testCase.lookupKey);
+  const anchor = firstPaymentInMinutes === null ? null : firstPaymentSeconds(firstPaymentMomentIn(Date.now(), firstPaymentInMinutes));
 
   // The founders' case on the real path is made for a customer that already exists, so the test also learns whether a
   // Managed Payments checkout accepts a customer made beforehand. Every other case, and the whole stand-in, use the email.
@@ -298,7 +324,7 @@ async function openCheckout(stripe: Stripe, testCase: TestCase, path: CheckoutPa
   const dropped: string[] = [];
   // One try with everything, then at most one more for each optional parameter Stripe refuses: the tries always end.
   for (let attempt = 0; attempt <= OPTIONAL_CHECKOUT_PARAMS.length; attempt += 1) {
-    const params = buildTestCheckoutParams({ testCase, path, priceId: price.id, customerId, drop: dropped });
+    const params = buildTestCheckoutParams({ testCase, path, priceId: price.id, customerId, drop: dropped, firstPaymentSeconds: anchor });
     if (path === "managed" && refusedParamsIn(params).length > 0) {
       throw new Error(`The Managed Payments checkout carries ${refusedParamsIn(params).join(", ")}, which Managed Payments refuses. Nothing was sent.`);
     }
@@ -339,6 +365,7 @@ async function openCheckout(stripe: Stripe, testCase: TestCase, path: CheckoutPa
     if (customerId === null) console.log("customer made beforehand: no");
     else if (accepted.includes("customer")) console.log(`customer made beforehand: ${customerId}`);
     else console.log(`customer made beforehand: ${customerId} (made, but Stripe refused it on the checkout, so the checkout uses the email)`);
+    for (const line of firstPaymentLines(testCase, anchor, firstPaymentInMinutes, when)) console.log(line);
     console.log(`link good until: ${when(session.expires_at)}`);
     console.log("link:");
     console.log(session.url);
@@ -653,7 +680,10 @@ async function observeSubscription(
     managedPayments: managedPaymentsOf(subscription.managed_payments),
     scheduled,
     pendingUpdate: subscription.pending_update !== null && subscription.pending_update !== undefined,
+    // The moment the plan's billing dates are counted from. For a plan bought in the free month it is the first payment.
+    billingAnchor: typeof subscription.billing_cycle_anchor === "number" ? subscription.billing_cycle_anchor : null,
     // Stripe keeps the paid period on the plan's item, not on the plan.
+    periodStart: planItem?.current_period_start ?? null,
     periodEnd: planItem?.current_period_end ?? null,
     cancelAt: subscription.cancel_at,
     canceledAt: subscription.canceled_at,
@@ -684,7 +714,7 @@ async function showSubscriptions(stripe: Stripe, customerId: string): Promise<vo
     if (subscription.items.data.length !== 1) console.log(`  note: this plan has ${subscription.items.data.length} items; only the first is shown`);
     console.log(`  price list: ${summary.set ?? "none (the price is not in the catalogue)"}`);
     console.log(`  portal setups: ${ownSetupsInWords(summary.lookupKey)}`);
-    for (const line of subscriptionLines(summary, when)) console.log(`  ${line}`);
+    for (const line of subscriptionLines(summary, when, Math.floor(Date.now() / 1000))) console.log(`  ${line}`);
     if (chargesRefused !== null) console.log(`  Stripe's own words on the charges: ${chargesRefused}`);
     console.log(`  managed payments: ${managedPaymentsInWords(summary.managedPayments)}`);
     if (summary.scheduled.length === 0) console.log("  scheduled changes: none");
@@ -955,7 +985,7 @@ async function main(): Promise<void> {
 
   switch (command.command) {
     case "open":
-      process.exitCode = await openCheckout(stripe, command.testCase, command.path);
+      process.exitCode = await openCheckout(stripe, command.testCase, command.path, command.firstPaymentInMinutes);
       return;
     case "read":
       process.exitCode = await readCheckout(stripe, command.sessionId);

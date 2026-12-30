@@ -604,6 +604,36 @@ describe("the free month, and half price after it (Phase 30)", () => {
     expect(planViewOf(failing({ pastDueSince: at(-20) }), null, NOW, claimed)).toMatchObject({ kind: "stopped", freeUntil: null, halfPriceUntil: null });
   });
 
+  it("the lower plan, bought in the free month and not yet charged, can move up while a first payment can still wait, and not in the month's last two hours (plan 30-12)", () => {
+    const ends = DATES.freeUntil;
+    const TWO_HOURS = 2 * 60 * 60 * 1000;
+    const seen = (row: PlanFacts, now: Date) => planViewOf(row, null, now, early(now, row));
+    for (const paidInterval of ["month", "year"] as const) {
+      const waiting = renewing({ paidInterval, paidPeriodEnd: ends });
+      // Ten days in, and to the last moment a first payment can wait: the page offers the top plan.
+      for (const now of [NOW, new Date(ends.getTime() - TWO_HOURS)]) {
+        expect(seen(waiting, now), now.toISOString()).toMatchObject({ kind: "paid", interval: paidInterval, canMoveUp: true, firstPaymentAt: ends.toISOString() });
+      }
+      // Inside the last two hours a plan bought now would be charged at once, and this one can't move through Stripe's
+      // page before its first payment: nothing is offered until that payment is taken.
+      for (const before of [TWO_HOURS - 1, 60 * 60 * 1000, 1000]) {
+        const now = new Date(ends.getTime() - before);
+        expect(seen(waiting, now), `${before} ms before`).toMatchObject({ kind: "paid", canMoveUp: false, firstPaymentAt: ends.toISOString() });
+      }
+      // Cancelled, it is on its way out: no offer, as for any cancelled plan.
+      expect(seen(cancelled({ paidInterval, paidPeriodEnd: ends, paidCancelAt: ends }), NOW)).toMatchObject({ kind: "ending", canMoveUp: false });
+    }
+    // The top plan, waiting the same way, has nothing above it.
+    expect(seen(renewing({ paidTier: "high", paidPeriodEnd: ends }), NOW)).toMatchObject({ kind: "paid", canMoveUp: false, firstPaymentAt: ends.toISOString() });
+    // The first payment taken: the plan renews a month on, and moves up as any paid plan does, at any hour.
+    const charged = renewing({ paidPeriodEnd: at(31, ends) });
+    for (const now of [new Date(ends.getTime() - 1000), new Date(ends.getTime() + 1000)]) {
+      expect(seen(charged, now), now.toISOString()).toMatchObject({ kind: "paid", canMoveUp: true, firstPaymentAt: null });
+    }
+    // With no standing handed in, the view is what it always was.
+    expect(planViewOf(renewing({ paidPeriodEnd: ends }), null, new Date(ends.getTime() - 1000))).toMatchObject({ kind: "paid", canMoveUp: true, firstPaymentAt: null });
+  });
+
   it("a paid plan that ended inside the free month leaves the free month, as the reader does", () => {
     const ended = renewing({ paidStatus: "canceled", paidCancelAt: at(-1), paidPeriodEnd: at(-1) });
     expect(planViewOf(ended, null, NOW, early(NOW, ended))).toEqual<PlanView>(FREE_MONTH_VIEW);
@@ -710,9 +740,9 @@ describe("the file itself", () => {
   const source = readFileSync(join(fileURLToPath(new URL("../..", import.meta.url)), "lib/billing/plan-view.ts"), "utf8");
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
 
-  it("is pure: the reader's rule, the tier table, the price writer and the words' own types, and nothing else", () => {
+  it("is pure: the reader's rule, the tier table, the price writer, the words' own types and (plan 30-12) the rule for when a first payment can wait, and nothing else", () => {
     const imports = [...code.matchAll(/from "([^"]+)"/g)].map((found) => found[1]).sort();
-    expect(imports).toEqual(["./billing-copy", "@/lib/entitlements/reader", "@/lib/entitlements/tier-table", "@/lib/pricing/price-text"].sort());
+    expect(imports).toEqual(["./billing-copy", "./first-payment", "@/lib/entitlements/reader", "@/lib/entitlements/tier-table", "@/lib/pricing/price-text"].sort());
     expect(code).not.toMatch(/\bDate\.now\(|new Date\(\)/);
   });
 

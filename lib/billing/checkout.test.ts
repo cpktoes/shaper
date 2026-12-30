@@ -794,6 +794,8 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
           text: agreementText(plan.lookupKey, TERMS_DAY),
           version: NORMAL_VERSION,
           firstPaymentAt: null,
+          // Plan 30-12 added this on purpose: the normal offer never takes the place of a plan.
+          replacesLowerPlan: false,
         });
       }
     });
@@ -1406,6 +1408,52 @@ describe("a plan bought in the free month: when Stripe is told to take the first
       const fake = at(now, launch);
       expect((await startCheckoutFor(fake.deps, pressAt(planOf("low", "month"), now, launch))).kind).toBe("go");
       expect(Object.keys(sentPlan(fake))).toEqual(["metadata"]);
+    });
+  });
+
+  describe("the top plan in place of a lower plan not yet charged: what the server offers (plan 30-12)", () => {
+    const W6 = EARLY_COPY.takesPlaceOf(TIER_NAMES.low);
+    /** The record of an early user who bought a plan in the free month: in force, paid up to the month's end. */
+    const holding = (paidTier: string | null, over: Partial<AccountRecord> = {}): Partial<AccountRecord> => ({ paidTier, paidStatus: "active", paidPeriodEnd: ENDS, ...over });
+    const offerHolding = (plan: OfferedPlan, now: Date, record: Partial<AccountRecord>) => checkoutOfferFor(plan, standing(now, LAUNCH, record), TERMS_DAY, { now, timeZone: ZONE })!;
+
+    it.each(["month", "year"] as const)("the top plan by the %s, for a record that holds the lower plan with its first payment ahead: the offer says it takes that plan's place, straight after saying it opens now", (interval) => {
+      const offer = offerHolding(planOf("high", interval), TEN_DAYS_IN, holding("low"));
+      expect(offer.replacesLowerPlan).toBe(true);
+      expect(offer.words.lines.indexOf(W6)).toBe(offer.words.lines.indexOf(W2) + 1);
+      expect(offer.text.split("\n")).toContain(W6);
+      expect(offer.firstPaymentAt).toEqual(ENDS);
+      expect(offer.cents).toBe(foundersCents("high", interval));
+      // The same record with nothing held is offered the same plan without the sentence, under another version.
+      const plain = offerAt(planOf("high", interval), TEN_DAYS_IN);
+      expect(plain.replacesLowerPlan).toBe(false);
+      expect(plain.words.lines).not.toContain(W6);
+      expect(plain.version).not.toBe(offer.version);
+    });
+
+    it("a cancelled lower plan that is still live is taken the place of too", () => {
+      expect(offerHolding(planOf("high", "month"), TEN_DAYS_IN, holding("low", { paidCancelAt: ENDS })).replacesLowerPlan).toBe(true);
+    });
+
+    it.each([
+      ["the lower plan is the one pressed for", () => offerHolding(planOf("low", "month"), TEN_DAYS_IN, holding("low"))],
+      ["the lower plan by the year is the one pressed for", () => offerHolding(planOf("low", "year"), TEN_DAYS_IN, holding("low"))],
+      ["the record holds the top plan", () => offerHolding(planOf("high", "month"), TEN_DAYS_IN, holding("high"))],
+      ["the record holds a plan that was charged", () => offerHolding(planOf("high", "month"), TEN_DAYS_IN, holding("low", { paidPeriodEnd: new Date(ENDS.getTime() + 30 * DAY) }))],
+      ["the record's plan has a failed card", () => offerHolding(planOf("high", "month"), TEN_DAYS_IN, holding("low", { paidStatus: "past_due" }))],
+      ["the free month's last two hours", () => offerHolding(planOf("high", "month"), new Date(ENDS.getTime() - HOUR), holding("low"))],
+      ["the free month is over", () => offerHolding(planOf("high", "month"), new Date(ENDS.getTime() + DAY), holding("low", { paidPeriodEnd: new Date(ENDS.getTime() + 30 * DAY) }))],
+      ["no moment is handed in", () => checkoutOfferFor(planOf("high", "month"), standing(TEN_DAYS_IN, LAUNCH, holding("low")), TERMS_DAY)!],
+      ["the account is not an early user's", () => checkoutOfferFor(planOf("high", "month"), null, TERMS_DAY, { now: TEN_DAYS_IN, timeZone: ZONE })!],
+    ] as const)("never when %s", (_name, offer) => {
+      expect(offer().replacesLowerPlan).toBe(false);
+      expect(offer().words.lines).not.toContain(W6);
+    });
+
+    it("the checkout's file holds no request that ends a plan: it makes a payment page and ends nothing", async () => {
+      const { resolve } = await import("node:path");
+      const code = readFileSync(resolve(process.cwd(), "lib/billing/checkout.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+      expect(code).not.toMatch(/cancelSubscription|subscriptions\.cancel|voidInvoice|invoices?\.void|\bending\b/);
     });
   });
 });

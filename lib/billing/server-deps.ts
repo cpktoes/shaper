@@ -34,7 +34,11 @@ import type { SyncDeps } from "./sync";
 export interface BillingServerDeps extends SyncDeps {
   /** Which kind of key this server holds. A message from Stripe for the other kind is turned away. */
   mode: StripeKeyMode;
-  /** The four requests that end a plan (plan 29-04). Kept out of what a sync or a checkout is handed. */
+  /**
+   * The four requests that end a plan (plan 29-04). A read of Stripe uses one of them, for one thing only: ending the
+   * lower plan that gives way to the top one when neither has been charged (plan 30-12; `sync.ts` says exactly
+   * when). A checkout names none of them.
+   */
   ending: PlanEndingStripe;
   /**
    * True on a Preview deployment (29-REVIEW WR-01). There an account that has a customer at Stripe is never deleted:

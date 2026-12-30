@@ -8,6 +8,7 @@ import {
   foundingDates,
   foundingWindow,
   lastWholeDayText,
+  launchForFreeMonthEnd,
   monthsOnUtc,
   type EarlyUserView,
 } from "./founding";
@@ -144,6 +145,101 @@ describe("monthsOnUtc: a number of calendar months on, as Stripe counts a plan's
 
   it("a time that is not one gives no time", () => {
     expect(Number.isNaN(monthsOnUtc(Number.NaN, 1))).toBe(true);
+  });
+});
+
+describe("launchForFreeMonthEnd: the month rule backwards (plan 30-12, D-24)", () => {
+  const HOUR = 60 * 60 * SECOND;
+  const end = (text: string) => new Date(text);
+
+  it("answers the launch moment whose free month ends exactly then: the same day number and time of day, a month before", () => {
+    expect(launchForFreeMonthEnd(FREE_UNTIL)).toEqual(LAUNCH);
+    expect(launchForFreeMonthEnd(end("2027-02-05T17:00:00.000Z"))).toEqual(end("2027-01-05T17:00:00.000Z"));
+    expect(launchForFreeMonthEnd(end("2027-03-28T12:34:56.789Z"))).toEqual(end("2027-02-28T12:34:56.789Z"));
+  });
+
+  it("crosses a year's end", () => {
+    expect(launchForFreeMonthEnd(end("2027-01-15T03:20:00.000Z"))).toEqual(end("2026-12-15T03:20:00.000Z"));
+    expect(launchForFreeMonthEnd(end("2027-01-31T23:59:59.999Z"))).toEqual(end("2026-12-31T23:59:59.999Z"));
+  });
+
+  it.each([
+    ["Mar 29, 2027 (February has 28 days)", "2027-03-29T00:00:00.000Z"],
+    ["Mar 30, 2027", "2027-03-30T13:20:00.000Z"],
+    ["Mar 31, 2027", "2027-03-31T23:59:59.999Z"],
+    ["May 31, 2027 (April has 30)", "2027-05-31T09:00:00.000Z"],
+    ["Jul 31, 2027", "2027-07-31T09:00:00.000Z"],
+    ["Oct 31, 2027", "2027-10-31T09:00:00.000Z"],
+    ["Dec 31, 2026 (November has 30)", "2026-12-31T08:20:00.000Z"],
+    ["Mar 30, 2028 (a leap year's February has 29)", "2028-03-30T09:00:00.000Z"],
+    ["Mar 31, 2028", "2028-03-31T09:00:00.000Z"],
+  ])("answers nothing for %s: no launch has that end, because the month before has no such day", (_name, text) => {
+    expect(launchForFreeMonthEnd(end(text))).toBeNull();
+    // Proved the long way: no launch moment at that time of day, on any day of the two months before, ends then.
+    const wanted = end(text).getTime();
+    for (let days = 0; days < 70; days += 1) {
+      expect(foundingDates(new Date(wanted - days * DAY))?.freeUntil.getTime()).not.toBe(wanted);
+    }
+  });
+
+  it("the day a leap year's February does have is a launch day: Mar 29, 2028", () => {
+    expect(launchForFreeMonthEnd(end("2028-03-29T09:00:00.000Z"))).toEqual(end("2028-02-29T09:00:00.000Z"));
+  });
+
+  it("a short month's last day is the end of several launches, and the answer is the one with the same day number", () => {
+    const wanted = end("2027-02-28T17:00:00.000Z");
+    for (const launch of ["2027-01-28T17:00:00.000Z", "2027-01-29T17:00:00.000Z", "2027-01-30T17:00:00.000Z", "2027-01-31T17:00:00.000Z"]) {
+      expect(foundingDates(end(launch))?.freeUntil).toEqual(wanted);
+    }
+    expect(launchForFreeMonthEnd(wanted)).toEqual(end("2027-01-28T17:00:00.000Z"));
+  });
+
+  it("running the month rule on its answer gives the moment back, for every hour of 2027", () => {
+    const first = Date.UTC(2027, 0, 1);
+    const last = Date.UTC(2028, 0, 1);
+    const none: string[] = [];
+    let hours = 0;
+    for (let time = first; time < last; time += HOUR) {
+      hours += 1;
+      const launch = launchForFreeMonthEnd(new Date(time));
+      if (launch === null) {
+        none.push(new Date(time).toISOString().slice(0, 10));
+        continue;
+      }
+      expect(foundingDates(launch)?.freeUntil.getTime(), new Date(time).toISOString()).toBe(time);
+      expect(monthsOnUtc(launch.getTime(), FREE_MONTHS)).toBe(time);
+      expect(launch.getTime()).toBeLessThan(time);
+    }
+    expect(hours).toBe(365 * 24);
+    // The only hours with no launch are the seven days of 2027 that the month before does not have.
+    expect([...new Set(none)]).toEqual(["2027-03-29", "2027-03-30", "2027-03-31", "2027-05-31", "2027-07-31", "2027-10-31", "2027-12-31"]);
+    expect(none).toHaveLength(7 * 24);
+  });
+
+  it("and at a time of day with seconds and milliseconds in it", () => {
+    for (let day = 0; day < 365; day += 1) {
+      const time = Date.UTC(2027, 0, 1 + day, 21, 50, 20, 500);
+      const launch = launchForFreeMonthEnd(new Date(time));
+      if (launch !== null) expect(foundingDates(launch)?.freeUntil.getTime()).toBe(time);
+    }
+  });
+
+  it("an account launched at its answer is in its free month up to that moment, and not at it", () => {
+    const wanted = end("2027-02-10T21:50:20.500Z");
+    const launch = launchForFreeMonthEnd(wanted);
+    expect(foundingWindow(launch, from(wanted, -1)).freeMonthOpen).toBe(true);
+    expect(foundingWindow(launch, wanted).freeMonthOpen).toBe(false);
+    // Half price can still be started for weeks after it.
+    expect(foundingWindow(launch, wanted).halfPriceOpen).toBe(true);
+  });
+
+  it.each(NOT_A_MOMENT)("answers nothing for %s", (_name, value) => {
+    expect(launchForFreeMonthEnd(value as Date)).toBeNull();
+  });
+
+  it("answers nothing for a moment so far off that no launch moment could be a time, and never throws", () => {
+    expect(launchForFreeMonthEnd(new Date(-8.64e15))).toBeNull();
+    expect(() => launchForFreeMonthEnd(new Date(8.64e15))).not.toThrow();
   });
 });
 

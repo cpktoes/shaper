@@ -29,8 +29,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { BILLING_COPY, OFFERED_PLANS, START_NOW, agreementWords, moveUpWords, termsLineText, tickWords, type AgreementWords, type PlanInterval } from "@/lib/billing/billing-copy";
 import { EARLY_COPY, earlyAgreementWords, earlyMoveUpWords } from "@/lib/billing/early-copy";
-import { EARLY_USER_COPY, firstPaymentLine, freeMonthLines, noPlanLines, planStartsNote } from "@/lib/billing/early-user-copy";
+import { EARLY_USER_COPY, cancelledNotChargedLine, firstPaymentLine, freeMonthLines, moveUpHowLine, noPlanLines, planStartsNote } from "@/lib/billing/early-user-copy";
 import { foundersCents } from "@/lib/billing/founders-guard";
+import type { PlanChange } from "@/lib/billing/plan-change";
 import { planDayText } from "@/lib/billing/plan-view";
 import { SELLER_BY_EMAIL, SELLER_COPY } from "@/lib/billing/seller-line";
 import { PLAN_NOTICE_COPY, buildPlanNotice, type PlanNoticeWho } from "@/lib/contact/plan-notice";
@@ -133,8 +134,12 @@ const WHEN: readonly (readonly [string, WindowWhen])[] = [
   ["after the free month", "after"],
 ];
 
-/** An early user's window for one plan. Only a plan bought with two hours of the free month left is first paid for later. */
-const earlyWindow = (tier: PaidTierId, interval: PlanInterval, when: WindowWhen) => {
+/**
+ * An early user's window for one plan. Only a plan bought with two hours of the free month left is first paid for
+ * later. `replacesLowerPlan` is the window of a shaper whose lower plan was bought in the free month and not yet
+ * charged, pressing for the top plan (plan 30-12).
+ */
+const earlyWindow = (tier: PaidTierId, interval: PlanInterval, when: WindowWhen, replacesLowerPlan = false) => {
   const plan = OFFERED_PLANS.find((one) => one.tier === tier && one.interval === interval)!;
   return windowLines(
     earlyAgreementWords({
@@ -144,9 +149,13 @@ const earlyWindow = (tier: PaidTierId, interval: PlanInterval, when: WindowWhen)
       freeMonth: when !== "after",
       termsDay: TERMS_DAY,
       firstPaymentDay: when === "free" ? FIRST_PAYMENT_DAY : null,
+      replacesLowerPlan,
     }),
   );
 };
+
+/** How the row of a window that takes the lower plan's place is named. */
+const IN_PLACE_OF = `in the free month, in place of a ${TIER_NAMES.low} plan bought in it and not yet charged`;
 
 /** An early user's window for moving up, inside the 60 days or after them. */
 const earlyMove = (interval: PlanInterval, inside: boolean) =>
@@ -205,6 +214,7 @@ export function phase30Words(): WordsEntry[] {
   for (const [said, when] of WHEN) {
     for (const tier of TIERS) for (const interval of INTERVALS) add(SCREENS.firstEarly, `${nameOf(tier)} plan ${BY[interval]}, ${said}`, ...earlyWindow(tier, interval, when));
   }
+  for (const interval of INTERVALS) add(SCREENS.firstEarly, `${EPIC} plan ${BY[interval]}, ${IN_PLACE_OF}`, ...earlyWindow("high", interval, "free", true));
   add(SCREENS.firstEarly, "Under the button, by the month, on the few days of the year when Stripe would refuse that first payment's date", BILLING_COPY.refusals.notYet);
 
   // 3.
@@ -249,6 +259,18 @@ export function phase30Words(): WordsEntry[] {
     EARLY_USER_COPY.yourPlan.halfPrice,
     firstPaymentLine({ kind: "paid", firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
   );
+  add(
+    SCREENS.yourPlan,
+    "Under that plan, above its button for the plan above, in place of the sentence about paying the difference",
+    moveUpHowLine({ kind: "paid", canMoveUp: true, firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
+  );
+  add(
+    SCREENS.yourPlan,
+    "The same plan, cancelled before its first payment",
+    mine.planName(GOOD),
+    cancelledNotChargedLine({ kind: "ending", day: DATES.freeUntil.toISOString(), firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
+    mine.keepIt,
+  );
   add(SCREENS.yourPlan, "After a plan that ended inside the 60 days", mine.planName(FAIR), ...noPlanLines(mine.ended(GOOD), { ended: true, halfPriceUntil: view.halfPriceUntil }, ZONE));
 
   // 8.
@@ -264,6 +286,28 @@ export function phase30Words(): WordsEntry[] {
   ] as const) {
     add(SCREENS.notes, `A new plan, a move up or a cancellation, ${who}: one new line`, noteLine(cents));
   }
+  // A plan bought in the free month (plan 30-12, D-24): what three notes say more, and the one new kind.
+  const waiting = { tier: "low", interval: "month", amountCents: early("low", "month") } as const;
+  const lineOf = (change: PlanChange, lead: string): string => {
+    const found = buildPlanNotice(change, JANE, LAUNCH.getTime())
+      .text.split("\n")
+      .filter((line) => line.startsWith(lead));
+    if (found.length !== 1) throw new Error(`the note has ${found.length} lines that start "${lead}"`);
+    return found[0];
+  };
+  add(
+    SCREENS.notes,
+    "A new plan or a move up, bought in the free month and not yet charged: one more line, under the price",
+    lineOf({ kind: "new-plan", ...waiting, firstPaymentAt: DATES.freeUntil }, PLAN_NOTICE_COPY.firstPaymentLead),
+  );
+  add(
+    SCREENS.notes,
+    "A cancellation before the first payment: one more line, under the day the plan ends",
+    lineOf({ kind: "cancelled", ...waiting, endsAt: DATES.freeUntil, beforeFirstPayment: true }, PLAN_NOTICE_COPY.cancelledBeforeFirstPayment),
+  );
+  const failed = buildPlanNotice({ kind: "first-payment-failed", ...waiting }, JANE, LAUNCH.getTime());
+  add(SCREENS.notes, "A first payment that doesn't go through: the subject", failed.subject);
+  add(SCREENS.notes, "A first payment that doesn't go through: the note's first line", failed.text.split("\n")[0]);
   const unearned = buildPlanNotice({ kind: "unearned-price", tier: "low", interval: "month", amountCents: early("low", "month") }, JANE, LAUNCH.getTime());
   add(SCREENS.notes, "A plan at the early user's price that nobody should have: the subject", unearned.subject);
   add(SCREENS.notes, "The same note: its first line", unearned.text.split("\n")[0]);
@@ -469,11 +513,14 @@ describe("the list leaves nothing out", () => {
     "EARLY_COPY.priceChanged": [HALF_DAY],
     "EARLY_COPY.payNothingToday": [FIRST_PAYMENT_DAY],
     "EARLY_COPY.payNothingOpensNow": [EPIC, FIRST_PAYMENT_DAY],
+    "EARLY_COPY.takesPlaceOf": [GOOD],
     "EARLY_COPY.startOnDay": [FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.yourPlan.freeThrough": [FREE_DAY],
     "EARLY_USER_COPY.yourPlan.startBy": [HALF_DAY],
     "EARLY_USER_COPY.yourPlan.freeMonthEnded": [planDayText(DATES.freeUntil, ZONE)],
     "EARLY_USER_COPY.yourPlan.firstPayment": [FIRST_PAYMENT_DAY],
+    "EARLY_USER_COPY.yourPlan.moveUpOpensNow": [EPIC, FIRST_PAYMENT_DAY],
+    "EARLY_USER_COPY.yourPlan.cancelledNotCharged": [FREE_DAY],
     "EARLY_USER_COPY.note.startsOn": [GOOD, FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.note.openNow": [EPIC, FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.strip.sentence": [FREE_DAY, early("low", "month")],
@@ -505,14 +552,19 @@ describe("the list leaves nothing out", () => {
   it("each window is there for both plans, by the month and by the year, and each says when it is paid for only where that is so", () => {
     // A window is a row of many lines; the one line said under its button is a row of its own.
     const first = WORDS.filter((entry) => entry.screen === SCREENS.firstEarly && entry.lines.length > 1);
-    expect(first).toHaveLength(12);
+    // Twelve, and (plan 30-12) the top plan's two windows for a shaper whose lower plan was bought and not yet charged.
+    expect(first).toHaveLength(12 + 2);
     // Bought in the free month: nothing is paid today, and the day is named (D-24). The lower plan is the one the free
     // month already gives, so it starts that day and is asked to; the top plan opens now, is asked to start now, and
     // names the day of its first payment. In the month's last two hours: paid today, as before. After it: none of these.
     const startsNow = tickWords(START_NOW);
     for (const entry of first) {
-      const inFreeMonth = entry.place.endsWith("in the free month");
+      const replaces = entry.place.endsWith(IN_PLACE_OF);
+      const inFreeMonth = entry.place.endsWith("in the free month") || replaces;
       const top = entry.place.startsWith(`${EPIC} plan`);
+      // That it takes the lower plan's place is said only in those two windows, straight after the line that it opens now.
+      expect(entry.lines.includes(EARLY_COPY.takesPlaceOf(GOOD)), entry.place).toBe(replaces);
+      if (replaces) expect(entry.lines.indexOf(EARLY_COPY.takesPlaceOf(GOOD)), entry.place).toBe(entry.lines.indexOf(EARLY_COPY.payNothingOpensNow(EPIC, FIRST_PAYMENT_DAY)) + 1);
       expect(top || entry.place.startsWith(`${GOOD} plan`), entry.place).toBe(true);
       expect(entry.lines.includes(EARLY_COPY.payNothingToday(FIRST_PAYMENT_DAY)), entry.place).toBe(inFreeMonth && !top);
       expect(entry.lines.includes(EARLY_COPY.startOnDay(FIRST_PAYMENT_DAY)), entry.place).toBe(inFreeMonth && !top);
@@ -525,7 +577,7 @@ describe("the list leaves nothing out", () => {
     const moves = WORDS.filter((entry) => entry.screen === SCREENS.moveUp && entry.lines.length > 1);
     expect(moves).toHaveLength(6);
     expect(moves.filter((entry) => entry.lines.includes(EARLY_COPY.halfPriceEnded(HALF_DAY)))).toHaveLength(2);
-    expect(WORDS.filter((entry) => entry.lines.some((line) => line.includes(TERMS_DAY)))).toHaveLength(12 + 4 + 1 + 6);
+    expect(WORDS.filter((entry) => entry.lines.some((line) => line.includes(TERMS_DAY)))).toHaveLength(12 + 2 + 4 + 1 + 6);
   });
 });
 

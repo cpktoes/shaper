@@ -8,13 +8,22 @@
  * up only when the money is paid. The renewal day does not move. So this file works out no amount at all: it names the
  * one price and Stripe does the sum and shows it before anything is charged.
  *
- * **Who may move up.** `moveUpStanding` answers one of five words for a plan Stripe holds. Only `can` moves up: the
+ * **Who may move up.** `moveUpStanding` answers one of six words for a plan Stripe holds. Only `can` moves up: the
  * lower paid plan, paid up and renewing, on today's own price for its period, or, for an early user alone, on the
  * early user's half price for it (Phase 30). A plan that is ending, a card that has failed, the higher plan, a half
  * price on an account that is not an early user's and anything else the app never sold are each their own word, and
  * each is sent to Your plan, where the page says how things stand. An account held on the top plan for good (the site
  * owner's own, or a plan given with no end date) is sold nothing here either: it is answered with Your plan before
  * anything is read (Phase 30, D-21).
+ *
+ * **A plan not yet charged never moves up here (plan 30-12, D-24).** A lower plan an early user bought in their free
+ * month has had nothing charged, and Stripe's page for a move charges the difference that day. So such a plan is
+ * `not-charged`, by the one rule for it (`opensBeforeFirstCharge`, handed the account's own launch moment and the
+ * server's clock), whether or not it has been cancelled, and before any price is asked for. A press on the top plan's
+ * button is then answered `buy`, marked so the window knows why: the top plan is bought as a plan of its own, first
+ * paid for the day the free month ends, and the lower plan gives way once it is bought (`checkout.ts`, `sync.ts`). In
+ * the free month's last two hours no first payment can wait, so the answer is Your plan. A press to move such a plan
+ * up is refused the same way: nothing is stored and no page of Stripe's is asked for.
  *
  * **The one move, at the price the account is owed (Phase 30, D-10).** `moveUpTarget` answers the higher plan for the
  * same period, and nothing else: there is no move down and no change of month for year. Which of the higher plan's
@@ -52,15 +61,16 @@
  * Pure apart from what it is handed: no Stripe library, no database connection, no setting, no clock of its own.
  */
 
-import { lastWholeDayText } from "@/lib/entitlements/founding";
+import { foundingDates, lastWholeDayText } from "@/lib/entitlements/founding";
 import type { EarlyStanding } from "@/lib/entitlements/reader";
 import { isTermsDay } from "@/lib/legal/documents";
 import { moveUpText, moveUpWords, moveUpWordsVersion, offeredPlanOf, type AgreementWords, type OfferedPlan, type PlanInterval } from "./billing-copy";
 import type { BillingStandInFacts } from "./billing-stand-in";
 import { MAX_CONSENTS_AN_HOUR, priceForPlan } from "./checkout";
 import { earlyMoveUpText, earlyMoveUpVersion, earlyMoveUpWords, type EarlyMoveUpInput } from "./early-copy";
+import { firstPaymentLaterAt } from "./first-payment";
 import { foundersCents, foundersOfferAt, offeredLookupKey } from "./founders-guard";
-import { isLiveStatus, tierOfProduct } from "./plan-state";
+import { isLiveStatus, opensBeforeFirstCharge, tierOfProduct, type FirstChargeContext } from "./plan-state";
 import { planDayText } from "./plan-view";
 import { findPortalSetupId, moveUpSetupForMove, type ObservedPortalSetup } from "./portal-configs";
 import { PLAN_MARK_CHANGED, PLAN_MARK_WELCOME, withPlanMark, type ReturnPath } from "./return-path";
@@ -68,7 +78,7 @@ import { PRICES, PRODUCTS, STRIPE_CURRENCY, isFoundersLookupKey, lookupKeyFor, t
 import type { SyncDeps } from "./sync";
 
 /** What a plan's standing is, for moving up. Only `can` moves up. */
-export const MOVE_UP_STANDINGS = ["can", "not-good", "ending", "card-failed", "other-price"] as const;
+export const MOVE_UP_STANDINGS = ["can", "not-good", "not-charged", "ending", "card-failed", "other-price"] as const;
 export type MoveUpStanding = (typeof MOVE_UP_STANDINGS)[number];
 
 /** The kind a move up's agreement is stored under, beside a first purchase's `new`. */
@@ -81,13 +91,22 @@ export interface MoveUpPlanLike {
   status: string;
   cancel_at: number | null;
   cancel_at_period_end: boolean;
+  /**
+   * The moment the plan's billing is counted from, in seconds: for a plan bought in the free month, the moment of its
+   * first payment (plan 30-12). Read by the one rule for a plan not yet charged, and by nothing else here.
+   */
+  billing_cycle_anchor?: number | null;
   items: {
     data: {
       /** The item's own id: the thing whose price is changed. */
       id: string;
       /** When the paid time ends, in seconds: the day the plan renews. */
       current_period_end: number;
-      price: { id: string; product: string; recurring: { interval: string } | null };
+      /**
+       * `unit_amount` is the price's own figure at Stripe, in cents. It is handed to the same one rule as it stands
+       * and is never worked on here: this file still works out no amount.
+       */
+      price: { id: string; product: string; recurring: { interval: string } | null; unit_amount?: number | null };
     }[];
   };
 }
@@ -144,11 +163,16 @@ function onEarlyPrice(priceId: string, interval: PlanInterval, early: EarlyStand
  * A plan's standing for moving up. `priceIdByLookupKey` holds the id Stripe has today for each lookup key that was
  * asked for; a plan on any other price is on another price. `early` is where the account's own record stands as an
  * early user, or null: only an early user's plan moves up from the early user's half price.
+ *
+ * `firstCharge` is what the rule for a plan bought in the free month needs: the account's own launch moment, its free
+ * month's end and the time of the question, all the server's. With it, a lower plan whose first payment is still
+ * ahead is `not-charged`, cancelled or not, and whatever prices are known. Left out, no plan is ever taken for one.
  */
 export function moveUpStanding(
   subscription: MoveUpPlanLike | null,
   priceIdByLookupKey: ReadonlyMap<string, string>,
   early: EarlyStanding | null = null,
+  firstCharge: FirstChargeContext | null = null,
 ): MoveUpStanding {
   if (subscription === null) return "not-good";
   const item = subscription.items.data[0];
@@ -156,6 +180,8 @@ export function moveUpStanding(
 
   // A card to fix comes before everything else about the plan: it is the thing to do first.
   if (subscription.status === "past_due" || subscription.status === "unpaid" || subscription.status === "incomplete") return "card-failed";
+  // Nothing has been charged for it yet, so Stripe's page for a move, which charges that day, is never opened on it.
+  if (opensBeforeFirstCharge(subscription, firstCharge)) return "not-charged";
   if (subscription.cancel_at !== null || subscription.cancel_at_period_end) return "ending";
 
   // What is left is the lower paid plan, renewing. Only the plan the app sells today moves up from here.
@@ -239,8 +265,12 @@ function usualHighCents(interval: PlanInterval): number | null {
 
 /** What a shaper who presses the higher plan's button is offered. */
 export type MoveUpOffer =
-  /** No live plan: they buy, as anyone does. */
-  | { kind: "buy" }
+  /**
+   * No live plan: they buy, as anyone does. `beforeFirstCharge` is set, and only then, when there IS a live plan: the
+   * lower one, bought in the free month and not yet charged, which the top plan may be bought in the place of (plan
+   * 30-12).
+   */
+  | { kind: "buy"; beforeFirstCharge?: true }
   /** A live plan that cannot move up. Your plan says how it stands. */
   | { kind: "your-plan"; standing: Exclude<MoveUpStanding, "can"> }
   /**
@@ -271,7 +301,9 @@ export type MoveUpOffer =
  * server's own read of their page, or null: the words of a move are built with it, so a plan that could move is
  * answered `no-terms-day` without one. `timeZone` is where the shaper is, for the calendar day their plan renews and
  * the day half price could last be started; with none, or one nobody knows, the server's own. `early` is where the
- * account's own record stands as an early user, or null.
+ * account's own record stands as an early user, or null. `firstCharge` is what the rule for a plan not yet charged
+ * needs (see `moveUpStanding`): such a plan is answered `buy` while a first payment can still wait for the free
+ * month's end, and Your plan in the month's last two hours.
  */
 export function moveUpOfferOf(
   plans: readonly MoveUpPlanLike[],
@@ -279,6 +311,7 @@ export function moveUpOfferOf(
   termsDay: string | null,
   timeZone?: string,
   early: EarlyStanding | null = null,
+  firstCharge: FirstChargeContext | null = null,
 ): MoveUpOffer {
   const live = plans.filter((plan) => isLiveStatus(plan.status));
   if (live.length === 0) return { kind: "buy" };
@@ -286,7 +319,11 @@ export function moveUpOfferOf(
   if (live.length > 1) return { kind: "your-plan", standing: "other-price" };
 
   const [plan] = live;
-  const standing = moveUpStanding(plan, priceIdByLookupKey, early);
+  const standing = moveUpStanding(plan, priceIdByLookupKey, early, firstCharge);
+  if (standing === "not-charged" && firstCharge !== null && firstPaymentLaterAt(early?.freeMonthEnds, firstCharge.now.getTime()) !== null) {
+    // The top plan is bought as a plan of its own, first paid for when the free month ends.
+    return { kind: "buy", beforeFirstCharge: true };
+  }
   if (standing !== "can") return { kind: "your-plan", standing };
 
   const item = plan.items.data[0];
@@ -412,7 +449,8 @@ interface ReadOffer {
 async function readOffer(deps: MoveUpDeps, input: { clerkUserId: string; timeZone?: string } & MoveUpOnRecord): Promise<ReadOffer> {
   const early = input.early ?? null;
 
-  const customerId = (await deps.billing.store.rowOfOwner(input.clerkUserId))?.stripeCustomerId ?? null;
+  const row = await deps.billing.store.rowOfOwner(input.clerkUserId);
+  const customerId = row?.stripeCustomerId ?? null;
   const answer = (outcome: MoveUpOfferOutcome, targetPriceId: string | null = null): ReadOffer => ({ outcome, customerId, targetPriceId });
   if (customerId === null) return answer({ kind: "buy" });
 
@@ -423,8 +461,14 @@ async function readOffer(deps: MoveUpDeps, input: { clerkUserId: string; timeZon
   if (live.length !== 1) return answer(moveUpOfferOf(live, NO_PRICES, input.termsDay, input.timeZone, early));
   const [plan] = live;
 
+  // What the rule for a plan bought in the free month needs: the launch moment on the account's own record, its free
+  // month's end, and the server's clock.
+  const dates = foundingDates(row?.foundingLaunchAt ?? null);
+  const firstCharge: FirstChargeContext = { launchAt: dates?.launchAt ?? null, freeMonthEnds: dates?.freeUntil ?? null, now: deps.billing.now() };
+
   // Everything that needs no price is answered before a price is asked for.
-  const needsNoPrice = moveUpStanding(plan, NO_PRICES, early);
+  const needsNoPrice = moveUpStanding(plan, NO_PRICES, early, firstCharge);
+  if (needsNoPrice === "not-charged") return answer(moveUpOfferOf([plan], NO_PRICES, input.termsDay, input.timeZone, early, firstCharge));
   if (needsNoPrice === "not-good" || needsNoPrice === "ending" || needsNoPrice === "card-failed") {
     return answer({ kind: "your-plan", standing: needsNoPrice });
   }
@@ -455,7 +499,7 @@ async function readOffer(deps: MoveUpDeps, input: { clerkUserId: string; timeZon
   if (target === null) return answer({ kind: "your-plan", standing: "other-price" });
   if (!(await held(target))) return answer({ kind: "price-mismatch" });
 
-  return answer(moveUpOfferOf([plan], prices, input.termsDay, input.timeZone, early), prices.get(target) ?? null);
+  return answer(moveUpOfferOf([plan], prices, input.termsDay, input.timeZone, early, firstCharge), prices.get(target) ?? null);
 }
 
 /** The offer for an account, read from Stripe. Nothing is written and no page is opened by asking. */
@@ -489,8 +533,8 @@ export type MoveUpOutcome =
    * `halfPriceEndedAt` is then the moment they ended, as text.
    */
   | { kind: "words-changed"; words: AgreementWords; wordsVersion: string; why: "price" | "words"; halfPriceEndedAt: string | null }
-  /** No live plan to move. */
-  | { kind: "buy" }
+  /** No live plan to move, or (`beforeFirstCharge`) a lower plan not yet charged, which is never moved: the top plan is bought. */
+  | { kind: "buy"; beforeFirstCharge?: true }
   | { kind: "your-plan"; standing: Exclude<MoveUpStanding, "can"> }
   /** The Terms' day could not be read, so there are no words to agree to. Nothing was stored and no page was opened. */
   | { kind: "no-terms-day" }
@@ -572,8 +616,16 @@ export async function startMoveUpFor(deps: MoveUpDeps, input: MoveUpInput): Prom
  * early user who pays. The prices held are the ones a move from that plan can land on: the normal four always, and
  * the four half prices beside them for a plan on a half price. Left out, everything is exactly as it was before there
  * were early users.
+ *
+ * `firstPaymentAt` is the moment the pretend plan is first paid for, for one bought in the free month and not yet
+ * charged (plan 30-12): the plan then carries that moment as Stripe's own plan would. Every pretend plan carries its
+ * price's own figure from the price list, as Stripe's does.
  */
-export function pretendMoveUpPlans(facts: BillingStandInFacts, priceSet: CatalogueSet = "normal"): { plans: MoveUpPlanLike[]; prices: Map<string, string> } {
+export function pretendMoveUpPlans(
+  facts: BillingStandInFacts,
+  priceSet: CatalogueSet = "normal",
+  firstPaymentAt: Date | null = null,
+): { plans: MoveUpPlanLike[]; prices: Map<string, string> } {
   const prices = new Map<string, string>();
   const sets: readonly CatalogueSet[] = priceSet === "founders" ? ["normal", "founders"] : ["normal"];
   for (const set of sets) {
@@ -593,12 +645,18 @@ export function pretendMoveUpPlans(facts: BillingStandInFacts, priceSet: Catalog
     status: facts.paidStatus,
     cancel_at: facts.paidCancelAt === null ? null : facts.paidCancelAt.getTime() / 1000,
     cancel_at_period_end: false,
+    billing_cycle_anchor: firstPaymentAt === null ? null : firstPaymentAt.getTime() / 1000,
     items: {
       data: [
         {
           id: "stand-in-item",
           current_period_end: facts.paidPeriodEnd.getTime() / 1000,
-          price: { id: prices.get(lookupKey) ?? "", product, recurring: { interval: facts.paidInterval } },
+          price: {
+            id: prices.get(lookupKey) ?? "",
+            product,
+            recurring: { interval: facts.paidInterval },
+            unit_amount: PRICES.find((one) => one.lookupKey === lookupKey)?.cents ?? null,
+          },
         },
       ],
     },

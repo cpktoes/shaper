@@ -161,7 +161,18 @@ function door(who: Who): Door {
             status: subscription.status,
             cancel_at: subscription.cancel_at,
             cancel_at_period_end: subscription.cancel_at_period_end,
-            items: { data: [{ id: `si_${subscription.id}`, current_period_end: item.current_period_end, price: { id: item.price.id ?? "price_fake_unknown", product, recurring: item.price.recurring } }] },
+            // As the server's own cut of a plan carries them (plan 30-12): the moment its billing is counted from, and
+            // its price's own figure.
+            billing_cycle_anchor: subscription.billing_cycle_anchor ?? null,
+            items: {
+              data: [
+                {
+                  id: `si_${subscription.id}`,
+                  current_period_end: item.current_period_end,
+                  price: { id: item.price.id ?? "price_fake_unknown", product, recurring: item.price.recurring, unit_amount: item.price.unit_amount ?? null },
+                },
+              ],
+            },
           };
         });
     },
@@ -464,9 +475,134 @@ describe("start paying now, in the free month (D-06, D-24)", () => {
     }
   });
 
-  // Plan 30-12's rows go here: an early user who bought the lower plan in the free month and has not been charged
-  // for it yet presses the top plan's button (D-24's move up before the first payment). This plan builds nothing for
-  // that door; until 30-12 it treats such a plan like any paid lower plan.
+});
+
+describe("a plan bought in the free month and not yet charged, at all three doors (plan 30-12, D-24)", () => {
+  const planOf = (tier: "low" | "high", interval: (typeof INTERVALS)[number]) => OFFERED_PLANS.find((plan) => plan.tier === tier && plan.interval === interval)!;
+  const LOWER_PLANS = INTERVALS.map((interval) => planOf("low", interval));
+  const TOP_PLANS = INTERVALS.map((interval) => planOf("high", interval));
+  /** The sentence that the top plan takes the lower one's place, with the lower plan's name from the tier table. */
+  const TAKES_ITS_PLACE = EARLY_COPY.takesPlaceOf(TIER_NAMES.low);
+  const HOUR = 60 * 60 * 1000;
+
+  interface Held {
+    at: Door;
+    plan: FakeSubscription;
+  }
+
+  /** An early user in the free month buys a plan on Stripe's page, is charged nothing, and the app reads Stripe. */
+  async function boughtInTheFreeMonth(tier: "low" | "high", interval: (typeof INTERVALS)[number] = "month"): Promise<Held> {
+    const at = door(FREE_MONTH);
+    const first = await buys(at, planOf(tier, interval));
+    if (first.answer.kind !== "go") throw new Error(`the first purchase was answered ${first.answer.kind}`);
+    const plan = at.billing.stripe.pay(at.billing.stripe.sessions[0].id);
+    await syncFromStripe(at.billing.deps, at.customerId);
+    return { at, plan };
+  }
+  /** The same, then cancelled in Stripe's pages: it stops at its first payment's moment, and is still live until then. */
+  async function thenCancelled(held: Promise<Held>): Promise<Held> {
+    const { at, plan } = await held;
+    plan.cancel_at = plan.billing_cycle_anchor ?? null;
+    await syncFromStripe(at.billing.deps, at.customerId);
+    return { at, plan };
+  }
+  /** The same, with the clock moved into the free month's last two hours. */
+  async function thenLastTwoHours(held: Promise<Held>): Promise<Held> {
+    const { at, plan } = await held;
+    at.billing.clock.set(new Date(at.onRecord().early!.freeMonthEnds!.getTime() - HOUR));
+    return { at, plan };
+  }
+
+  /** What was sold by the one purchase that set the account up: the row every refusal is held against. */
+  const ONLY_THE_FIRST = { yeses: 1, checkouts: 1, pages: 0 };
+  const cancels = (at: Door) => at.billing.calls.filter((call) => call === "stripe.cancelSubscriptionNow").length;
+
+  const LOWER_WAITING: [string, () => Promise<Held>][] = [
+    ["the lower plan by the month, bought and not yet charged", () => boughtInTheFreeMonth("low", "month")],
+    ["the lower plan by the year, bought and not yet charged", () => boughtInTheFreeMonth("low", "year")],
+    ["the lower plan, bought, not yet charged, then cancelled and still live", () => thenCancelled(boughtInTheFreeMonth("low", "month"))],
+  ];
+
+  describe.each(LOWER_WAITING)("%s", (_says, account) => {
+    it("the record knows it: a first payment ahead, for the lower plan, and the 60 days open", async () => {
+      const { at, plan } = await account();
+      expect(at.onRecord()).toMatchObject({ heldForGood: false, early: { freeUntil: null, firstPaymentTier: "low", firstPaymentAt: new Date(plan.billing_cycle_anchor! * 1000) } });
+      expect(at.onRecord().early!.halfPriceUntil).not.toBeNull();
+    });
+
+    it.each(TOP_PLANS.map((plan) => [planSays(plan), plan] as const))("the first door, %s: a payment page at the early user's price, in words that say it takes the lower plan's place, and the lower plan is not touched", async (_plan, plan) => {
+      const { at, plan: lower } = await account();
+      const bought = await buys(at, plan);
+      expect(bought.answer).toMatchObject({ kind: "go" });
+      expect(bought).toMatchObject({ price: halfKey(plan), cents: halfCents(plan), yeses: 2, checkouts: 2, pages: 0 });
+      expect(bought.words!.split("\n")).toContain(TAKES_ITS_PLACE);
+      expect(bought.words).toBe(offered(at, plan)!.text);
+      const sent = at.billing.stripe.sessions[1].params.subscription_data;
+      expect(sent.billing_cycle_anchor).toBe(lower.billing_cycle_anchor);
+      expect(sent.proration_behavior).toBe("none");
+      expect(lower.status).toBe("active");
+      expect(cancels(at)).toBe(0);
+    });
+
+    it.each(TOP_PLANS.map((plan) => [planSays(plan), plan] as const))("the first door, %s, in words without that sentence: the server's own words back, and nothing is sold", async (_plan, plan) => {
+      const { at } = await account();
+      const plain = checkoutOfferFor(plan, { ...at.onRecord().early!, firstPaymentAt: null, firstPaymentTier: null }, TERMS_DAY, { now: at.billing.clock.peek(), timeZone: ZONE })!;
+      const again = await buys(at, plan, { wordsVersion: plain.version });
+      expect(again.answer).toMatchObject({ kind: "words-changed", version: offered(at, plan)!.version });
+      expect(again).toMatchObject(ONLY_THE_FIRST);
+    });
+
+    it.each(LOWER_PLANS.map((plan) => [planSays(plan), plan] as const))("the first door, %s: they have a plan already, and nothing is sold", async (_plan, plan) => {
+      const { at, plan: lower } = await account();
+      expect(await buys(at, plan)).toMatchObject({ answer: { kind: "have-plan", unlocked: true }, ...ONLY_THE_FIRST });
+      expect(lower.status).toBe("active");
+    });
+
+    it("the second and third doors: a press on the top plan's button is told to buy, and a move up is refused with no page of Stripe's asked for", async () => {
+      const { at, plan: lower } = await account();
+      expect(await movesUp(at)).toEqual({ offer: { kind: "buy", beforeFirstCharge: true }, answer: { kind: "buy", beforeFirstCharge: true }, ...sold(at) });
+      expect(sold(at)).toMatchObject(ONLY_THE_FIRST);
+      expect(lower.status).toBe("active");
+      expect(cancels(at)).toBe(0);
+    });
+  });
+
+  describe.each(INTERVALS.map((interval) => [interval] as const))("the top plan by the %s, bought and not yet charged", (interval) => {
+    it.each(OFFERED_PLANS.map((plan) => [planSays(plan), plan] as const))("the first door, %s: they have a plan already, in words that never say a plan gives way", async (_plan, plan) => {
+      const { at, plan: top } = await boughtInTheFreeMonth("high", interval);
+      expect(at.onRecord().early).toMatchObject({ firstPaymentTier: "high" });
+      expect(offered(at, plan)!.text.split("\n")).not.toContain(TAKES_ITS_PLACE);
+      expect(await buys(at, plan)).toMatchObject({ answer: { kind: "have-plan", unlocked: true }, ...ONLY_THE_FIRST });
+      expect(top.status).toBe("active");
+      expect(cancels(at)).toBe(0);
+    });
+
+    it("the second and third doors: sent to Your plan, and nothing is sold", async () => {
+      const { at } = await boughtInTheFreeMonth("high", interval);
+      expect(await movesUp(at)).toEqual({ offer: { kind: "your-plan", standing: "not-good" }, answer: { kind: "your-plan", standing: "not-good" }, ...sold(at) });
+      expect(sold(at)).toMatchObject(ONLY_THE_FIRST);
+    });
+  });
+
+  describe("the lower plan, bought and not yet charged, in the free month's last two hours", () => {
+    const account = () => thenLastTwoHours(boughtInTheFreeMonth("low", "month"));
+
+    it.each(OFFERED_PLANS.map((plan) => [planSays(plan), plan] as const))("the first door, %s: they have a plan already, the words never say a plan gives way, and nothing is sold", async (_plan, plan) => {
+      const { at, plan: lower } = await account();
+      const offer = offered(at, plan)!;
+      expect(offer.firstPaymentAt).toBeNull();
+      expect(offer.text.split("\n")).not.toContain(TAKES_ITS_PLACE);
+      expect(await buys(at, plan)).toMatchObject({ answer: { kind: "have-plan", unlocked: true }, ...ONLY_THE_FIRST });
+      expect(lower.status).toBe("active");
+      expect(cancels(at)).toBe(0);
+    });
+
+    it("the second and third doors: sent to Your plan, and no page of Stripe's is asked for", async () => {
+      const { at } = await account();
+      expect(await movesUp(at)).toEqual({ offer: { kind: "your-plan", standing: "not-charged" }, answer: { kind: "your-plan", standing: "not-charged" }, ...sold(at) });
+      expect(sold(at)).toMatchObject(ONLY_THE_FIRST);
+    });
+  });
 });
 
 describe("a move up from the lower plan (D-10)", () => {

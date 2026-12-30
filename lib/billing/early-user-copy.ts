@@ -8,6 +8,11 @@
  * the day it stopped (`planDayText`), which is the day after. Both are written by the page, in the shaper's own time
  * zone, and are handed in here already written out.
  *
+ * **Before the first payment (plan 30-12, D-24).** A lower plan bought in the free month and not yet charged can
+ * change to the top plan: above the button Your plan says the top plan opens now and the first payment stays the day
+ * it was. And a plan cancelled before its first payment is told it won't be charged, with the last whole day it is
+ * theirs, but only when it stops no later than that payment's moment.
+ *
  * **A plan bought in the free month (plan 30-11, D-24).** Its first payment is taken the day the free month ends. That
  * day is the day the month stops (`planDayText`), the same day the agreement window named. Your plan says it where it
  * would have said when the plan renews. The note on the way back from Stripe's page says, for the plan the free month
@@ -25,7 +30,7 @@ import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import { BILLING_COPY, KEPT_BOARDS_WORDS } from "./billing-copy";
 import { planDayText, type PlanView } from "./plan-view";
 
-const { low: LOWER, high: HIGHER } = TIER_NAMES;
+const { free: FREE, low: LOWER, high: HIGHER } = TIER_NAMES;
 
 export const EARLY_USER_COPY = {
   /** Your plan's sentences. */
@@ -45,6 +50,18 @@ export const EARLY_USER_COPY = {
      * `day` is the day the free month ends.
      */
     firstPayment: (day: string): string => `First payment on ${day}, when your free month ends.`,
+    /**
+     * Above the button that moves up, for the lower plan bought in the free month and not yet charged, in place of the
+     * sentence about paying the difference: nothing has been paid, so there is no difference (plan 30-12, D-24).
+     * `name` is the higher plan's, from the tier table; `day` is the day the free month ends.
+     */
+    moveUpOpensNow: (name: string, day: string): string => `Move up to the ${name} plan and it opens now. Your first payment stays ${day}.`,
+    /**
+     * For a plan bought in the free month and cancelled before its first payment, in place of the sentence every
+     * cancelled plan reads: the same sentence, with the promise that nothing will be charged (plan 30-12, D-24).
+     * `day` is the last whole day the plan is theirs. The app's own words that every board is kept end it.
+     */
+    cancelledNotCharged: (day: string): string => `Your plan is cancelled, and you won't be charged. Its last day is ${day}, then you're on the ${FREE} plan. ${KEPT_BOARDS_WORDS}`,
   },
   /** The note on the way back from Stripe's page, for a plan bought in the free month (D-24). */
   note: {
@@ -123,6 +140,40 @@ export function firstPaymentLine(view: Pick<PlanView, "kind" | "firstPaymentAt">
   if (view.kind !== "paid") return null;
   const day = planDayText(view.firstPaymentAt, timeZone);
   return day === null ? null : EARLY_USER_COPY.yourPlan.firstPayment(day);
+}
+
+/** An instant as a number, or null for nothing and for a text that is not a time. */
+function instantOf(text: string | null): number | null {
+  if (text === null) return null;
+  const time = new Date(text).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+/**
+ * Your plan's sentence for a plan bought in the free month and cancelled before its first payment, with the last
+ * whole day the plan is theirs, in a time zone (the browser's own when none is given). It is said only when the plan
+ * stops no later than the moment of its first payment: then nothing is ever charged for it. A plan that stops later
+ * than that, and every other view, gets null, and the page says the sentence every cancelled plan reads, which
+ * promises nothing about a charge.
+ */
+export function cancelledNotChargedLine(view: Pick<PlanView, "kind" | "day" | "firstPaymentAt">, timeZone?: string): string | null {
+  if (view.kind !== "ending") return null;
+  const stops = instantOf(view.day);
+  const firstPayment = instantOf(view.firstPaymentAt);
+  if (stops === null || firstPayment === null || stops > firstPayment) return null;
+  const day = lastWholeDayText(view.day, timeZone);
+  return day === null ? null : EARLY_USER_COPY.yourPlan.cancelledNotCharged(day);
+}
+
+/**
+ * Your plan's sentence above the button that moves up, for a plan bought in the free month and not yet charged: the
+ * higher plan opens now and the first payment stays the day it was, in a time zone (the browser's own when none is
+ * given). Null for every other view, and then the page says what it always did above that button.
+ */
+export function moveUpHowLine(view: Pick<PlanView, "kind" | "canMoveUp" | "firstPaymentAt">, timeZone?: string): string | null {
+  if (view.kind !== "paid" || !view.canMoveUp) return null;
+  const day = planDayText(view.firstPaymentAt, timeZone);
+  return day === null ? null : EARLY_USER_COPY.yourPlan.moveUpOpensNow(HIGHER, day);
 }
 
 /**

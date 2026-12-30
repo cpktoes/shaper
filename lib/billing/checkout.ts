@@ -51,6 +51,20 @@
  * the plan could be made at: from the press, through the time the server takes to make the page
  * (`CHECKOUT_MAKING_MS`), to the page's own closing (`CHECKOUT_OPEN_MINUTES`). By the year the date always fits.
  *
+ * **The top plan in place of a lower plan not yet charged (plan 30-12, D-24).** An early user who bought the lower
+ * plan in the free month and was charged nothing may buy the top plan before that first payment. The server's offer
+ * for such an account says so (`replacesLowerPlan`): its own record holds the lower plan, that plan's first payment is
+ * ahead, and a first payment can still wait. The words then carry one sentence more, so a press without it on a
+ * record that knows the plan is waiting is turned away by the version check, before Stripe is asked. At the list of
+ * the customer's plans, a press whose words carried it goes on to the payment page only when Stripe's fresh list
+ * holds exactly one live plan, on the lower plan, bought in the free month with its first payment still ahead (the
+ * one rule, `opensBeforeFirstCharge`, with this account's own launch moment) and with nothing paid on its latest
+ * bill. Every other list with a live plan ends as it always did: there is already a plan. A press whose words
+ * carried it when Stripe holds no live plan was shown words that are no longer true: the record is read again and
+ * the words without the sentence come back, unticked. **This file makes a payment page and ends nothing.** The
+ * lower plan stands until the top plan is bought, so backing out of Stripe's page loses nothing; the read that
+ * follows the purchase ends it (`sync.ts`).
+ *
  * **An account held for good is never sold a plan (D-21).** The site owner's own account and the accounts marked by
  * hand hold the top tier by a grant with no end date, and are never to be charged. The action hands that fact in from
  * the server's own read of the record (`heldForGood`), and such a press is answered as already having the plan before
@@ -73,7 +87,8 @@
  * 3. **One customer per account.** Find the account's Stripe customer or make it, and store it.
  * 4. **Never two plans.** Ask Stripe what plans the customer has. If one is live, write what Stripe says first
  *    (`syncFromStripe`) and only then answer that they have a plan. So a shaper who paid and whose news never arrived
- *    is unlocked by this very press, and nobody is ever charged twice.
+ *    is unlocked by this very press, and nobody is ever charged twice. The one exception is the top plan bought in
+ *    place of a lower plan not yet charged (see above).
  *
  *    **An unfinished first payment never locks Choose** (29-REVIEW WR-02). A card declined on Stripe's page, or a
  *    bank's check left half done, leaves a plan Stripe calls `incomplete` for up to 23 hours. Nothing was charged for
@@ -96,14 +111,14 @@
  */
 
 import { CONSENT_KIND_NEW } from "@/lib/db/billing-writes";
-import { HALF_PRICE_DAYS, foundingDates } from "@/lib/entitlements/founding";
+import { FREE_MONTH_TIER, HALF_PRICE_DAYS, foundingDates } from "@/lib/entitlements/founding";
 import type { EarlyStanding } from "@/lib/entitlements/reader";
 import { isTermsDay } from "@/lib/legal/documents";
 import { OFFERED_PLANS, agreementText, agreementWords, agreementWordsVersion, offeredPlanOf, type AgreementWords, type OfferedPlan } from "./billing-copy";
-import { earlyAgreementText, earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "./early-copy";
+import { earlyAgreementText, earlyAgreementVersion, earlyAgreementWords, replacesLowerPlanOf, type EarlyAgreementInput } from "./early-copy";
 import { anchorFitsFirstPeriod, firstPaymentLaterAt, firstPaymentSeconds } from "./first-payment";
 import { foundersCents, foundersOfferAt, offeredLookupKey } from "./founders-guard";
-import { hasLivePlan, isLiveStatus, tierOfProduct, type StripeSubscriptionLike } from "./plan-state";
+import { hasNoPaidBill, isLiveStatus, opensBeforeFirstCharge, tierOfProduct, tierOfSubscription, type StripeSubscriptionLike } from "./plan-state";
 import { planDayText } from "./plan-view";
 import { PLAN_MARK_WELCOME, withPlanMark, type ReturnPath } from "./return-path";
 import { STRIPE_CURRENCY, isFoundersLookupKey } from "./stripe-catalog";
@@ -281,6 +296,11 @@ export interface CheckoutOffer {
    * charged at the purchase. The words say which, so the version does too.
    */
   firstPaymentAt: Date | null;
+  /**
+   * True when the offer is the top plan in place of the lower plan this account's own record holds, bought in the
+   * free month and not yet charged (plan 30-12). The words say so, and so the version does too.
+   */
+  replacesLowerPlan: boolean;
 }
 
 /** The moment an offer is made at, and where the shaper is. Both are the server's to supply: its clock, and the zone the action cleaned. */
@@ -305,6 +325,10 @@ export interface OfferMoment {
  * the purchase: the words carry the charged-today line while the free month is what the account is on, and nothing
  * about a day.
  *
+ * The offer is the top plan in place of the lower one (plan 30-12) only when all of these hold, each from the server's
+ * own answer for the account's record: the plan pressed for is above the one the free month gives, the stored plan is
+ * that lower plan with its first payment ahead, and this offer's own first payment waits too.
+ *
  * Null when the price list could not stand behind an offer (no key, no figure, or words that can't be said, which
  * includes a Terms' day that is not a day): nothing is then sold at any price.
  */
@@ -320,7 +344,7 @@ export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null 
     const text = agreementText(plan.lookupKey, termsDay);
     const version = agreementWordsVersion(termsDay);
     if (words === null || text === null || version === null) return null;
-    return { lookupKey: plan.lookupKey, cents: plan.cents, words, text, version, firstPaymentAt: null };
+    return { lookupKey: plan.lookupKey, cents: plan.cents, words, text, version, firstPaymentAt: null, replacesLowerPlan: false };
   }
 
   const cents = foundersCents(plan.tier, plan.interval);
@@ -330,6 +354,8 @@ export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null 
   const firstPaymentAt = at === null || at === undefined ? null : firstPaymentLaterAt(standing?.freeMonthEnds, at.now.getTime());
   const firstPaymentDay = firstPaymentAt === null ? null : planDayText(firstPaymentAt, at?.timeZone);
   if (firstPaymentAt !== null && firstPaymentDay === null) return null;
+  // The top plan in place of the lower plan the record holds, bought in the free month and not yet charged.
+  const replacesLowerPlan = replacesLowerPlanOf(plan.tier, firstPaymentAt !== null, standing !== null && standing.firstPaymentAt instanceof Date ? standing.firstPaymentTier : null);
   const said: EarlyAgreementInput = {
     lookupKey: plan.lookupKey,
     earlyCents: cents,
@@ -337,12 +363,13 @@ export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null 
     freeMonth: standing !== null && standing.freeUntil !== null,
     termsDay,
     firstPaymentDay,
+    replacesLowerPlan,
   };
   const words = earlyAgreementWords(said);
   const text = earlyAgreementText(said);
   const version = earlyAgreementVersion(said);
   if (words === null || text === null || version === null) return null;
-  return { lookupKey: offered.lookupKey, cents, words, text, version, firstPaymentAt };
+  return { lookupKey: offered.lookupKey, cents, words, text, version, firstPaymentAt, replacesLowerPlan };
 }
 
 /** The length of the 60 days, as a time. */
@@ -448,6 +475,20 @@ export function onlyUnfinishedPlans(subscriptions: readonly StripeSubscriptionLi
   return live.length > 0 && live.every((subscription) => subscription.status === UNFINISHED_STATUS);
 }
 
+/**
+ * Is the one live plan the lower plan, bought in the free month and not yet charged, that the top plan may take the
+ * place of (plan 30-12)? True only for exactly one live plan, on the plan the free month gives, with nothing paid on
+ * its latest bill, for which the one rule for such a plan holds with this account's own launch moment, read from its
+ * record here and never from the press.
+ */
+async function waitingLowerPlanAlone(deps: SyncDeps, clerkUserId: string, live: readonly StripeSubscriptionLike[]): Promise<boolean> {
+  if (live.length !== 1) return false;
+  const [held] = live;
+  if (tierOfSubscription(held) !== FREE_MONTH_TIER || !hasNoPaidBill(held)) return false;
+  const dates = foundingDates((await deps.store.rowOfOwner(clerkUserId))?.foundingLaunchAt ?? null);
+  return opensBeforeFirstCharge(held, { launchAt: dates?.launchAt ?? null, freeMonthEnds: dates?.freeUntil ?? null, now: deps.now() });
+}
+
 /** Starts a checkout for the signed-in caller. See the header for the order. Throws what Stripe or the database throws. */
 export async function startCheckoutFor(deps: SyncDeps, input: CheckoutInput): Promise<CheckoutOutcome> {
   const plan = offeredPlanOf(input.lookupKey);
@@ -489,9 +530,20 @@ export async function startCheckoutFor(deps: SyncDeps, input: CheckoutInput): Pr
     }
   }
 
-  if (hasLivePlan(plans)) {
-    const synced = await syncFromStripe(deps, customerId);
-    return { kind: "have-plan", unlocked: synced.kind === "synced" && synced.standing !== null };
+  const live = plans.filter((each) => isLiveStatus(each.status));
+  if (live.length > 0) {
+    // The top plan may be bought in place of the lower plan, bought in the free month and not yet charged, and only
+    // by a press whose words said so. Anything else with a live plan: they have a plan, after a read of Stripe.
+    if (!(offer.replacesLowerPlan && (await waitingLowerPlanAlone(deps, input.clerkUserId, live)))) {
+      const synced = await syncFromStripe(deps, customerId);
+      return { kind: "have-plan", unlocked: synced.kind === "synced" && synced.standing !== null };
+    }
+  } else if (offer.replacesLowerPlan) {
+    // The words said this takes the place of a plan, and Stripe holds no live plan: the record is behind. It is read
+    // again, nothing is made, and the words for an account with no plan waiting come back, unticked.
+    await syncFromStripe(deps, customerId);
+    const plain = checkoutOfferFor(plan, input.early ? { ...input.early, firstPaymentAt: null, firstPaymentTier: null } : null, termsDay, { now: pressedAt, timeZone: input.timeZone });
+    return plain === null ? { kind: "price-mismatch" } : wordsChangedFor(plan, plain, input.early, input.wordsVersion, termsDay, input.timeZone);
   }
 
   const now = deps.now();

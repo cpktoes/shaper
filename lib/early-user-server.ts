@@ -168,6 +168,9 @@ export function earlyUserViewOf(standing: EarlyStanding | null): EarlyUserView |
     // whether a first payment really waits is decided on the server at the press, from the account's own record.
     freeMonthEnds: instantOf(standing.freeMonthEnds),
     firstPaymentAt: instantOf(standing.firstPaymentAt),
+    // Which plan that first payment is for (plan 30-12), named only where there is one. Words only: the server builds
+    // its own offer from the account's record at the press.
+    ...(standing.firstPaymentTier === null || standing.firstPaymentTier === undefined ? {} : { firstPaymentTier: standing.firstPaymentTier }),
   };
 }
 
