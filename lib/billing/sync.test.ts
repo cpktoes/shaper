@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { foundingDates } from "@/lib/entitlements/founding";
+import { entitlementsFor } from "@/lib/entitlements/reader";
 import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
-import { FAKE_START, fakeBilling } from "./__fixtures__/fake-billing";
-import { PRICES } from "./stripe-catalog";
+import { FAKE_START, fakeBilling, paidInvoice, type FakeBilling, type FakeSubscription } from "./__fixtures__/fake-billing";
+import { PRICES, lookupKeyFor } from "./stripe-catalog";
 import { syncForOwner, syncFromStripe, type SyncDeps } from "./sync";
 
 /**
@@ -940,5 +942,176 @@ describe("an early user's half-price plan on the roads that need no new code (Ph
     await syncFromStripe(fake.deps, customerId);
     expect(row()).toMatchObject({ paidTier: null, paidAmountCents: null });
     expect(row().foundingLaunchAt).toBe(LAUNCH);
+  });
+});
+
+describe("a plan bought in the free month is stored before its first payment, by the account's own launch moment (plan 30-11, D-24)", () => {
+  /** Launch day: Jan 5, 2027 at 9:00 AM Pacific. The pretend clock starts five days later, at noon UTC on Jan 10. */
+  const LAUNCH = new Date("2027-01-05T17:00:00.000Z");
+  const ENDS = foundingDates(LAUNCH)!.freeUntil;
+  const ANCHOR = seconds(ENDS);
+  const PLANS = [
+    ["low", "month", 300],
+    ["low", "year", 2400],
+    ["high", "month", 750],
+    ["high", "year", 6000],
+  ] as const;
+
+  /** An account with a Stripe customer and a launch moment on its record (or none). */
+  function earlyAccount(launch: Date | null = LAUNCH) {
+    const fake = fakeBilling();
+    const customerId = fake.stripe.addCustomer(USER);
+    fake.store.addRow(USER, { stripeCustomerId: customerId, foundingLaunchAt: launch });
+    return { fake, customerId, row: () => fake.store.rows.get(USER)! };
+  }
+  /** A plan at Stripe as one bought in the free month is expected to stand: in force, no bill, the first payment ahead. */
+  function waitingPlan(fake: FakeBilling, customerId: string, tier: "low" | "high" = "low", interval: "month" | "year" = "month", set: "founders" | "normal" = "founders"): FakeSubscription {
+    const plan = fake.stripe.addSubscription(customerId, { lookupKey: lookupKeyFor(set, tier, interval), billing_cycle_anchor: ANCHOR, latest_invoice: null });
+    plan.items.data[0].current_period_end = ANCHOR;
+    return plan;
+  }
+  /** What the account may open at a moment, by the reader, from its stored record. */
+  const opens = (fake: FakeBilling, now: Date) => entitlementsFor({ record: fake.store.recordOf(USER), mode: "on", signedIn: true, view: null, now }).tier;
+
+  it.each(PLANS)("the %s plan by the %s: stored at %i cents and paid up to the free month's end, and the account opens it", async (tier, interval, cents) => {
+    const { fake, customerId, row } = earlyAccount();
+    const plan = waitingPlan(fake, customerId, tier, interval);
+    const outcome = await syncFromStripe(fake.deps, customerId);
+    expect(outcome).toMatchObject({ kind: "synced", written: true, liveCount: 1 });
+    expect(outcome.kind === "synced" && outcome.standing?.tier).toBe(tier);
+    expect(row()).toMatchObject({ stripeSubscriptionId: plan.id, paidTier: tier, paidInterval: interval, paidStatus: "active", paidAmountCents: cents, paidCancelAt: null, pastDueSince: null });
+    expect(row().paidPeriodEnd).toEqual(ENDS);
+    expect(opens(fake, fake.clock.peek())).toBe(tier);
+  });
+
+  it("the launch moment used is the one on the account's own row, read with the plan's facts, and it is never written", async () => {
+    const { fake, customerId, row } = earlyAccount();
+    waitingPlan(fake, customerId, "high", "month");
+    await syncFromStripe(fake.deps, customerId);
+    expect(row().foundingLaunchAt).toEqual(LAUNCH);
+    expect(fake.calls.filter((call) => call.startsWith("store."))).toEqual(["store.rowOfCustomer", "store.writePaidFacts"]);
+  });
+
+  it.each([
+    ["an account with no launch moment", null],
+    ["an early user whose free month ended before this first payment's moment", new Date("2026-12-01T17:00:00.000Z")],
+    ["an account whose launch moment is after this first payment's moment", new Date("2027-03-01T17:00:00.000Z")],
+  ])("%s: the same plan at Stripe stores no plan and opens nothing it did not have", async (_name, launch) => {
+    const { fake, customerId, row } = earlyAccount(launch);
+    waitingPlan(fake, customerId, "high", "month");
+    const outcome = await syncFromStripe(fake.deps, customerId);
+    expect(outcome.kind === "synced" && outcome.standing).toBeNull();
+    expect(row()).toMatchObject({ paidTier: null, paidAmountCents: null, paidStatus: "active" });
+    expect(opens(fake, fake.clock.peek())).not.toBe("high");
+  });
+
+  it("a plan at the usual price with a first payment ahead stores no plan: only the early user's price opens before it is paid", async () => {
+    const { fake, customerId, row } = earlyAccount();
+    waitingPlan(fake, customerId, "high", "month", "normal");
+    await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ paidTier: null, paidAmountCents: null });
+    // Paid for, it is stored as any plan is.
+    fake.stripe.subscriptions[0].latest_invoice = paidInvoice(seconds(FAKE_START));
+    await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ paidTier: "high", paidAmountCents: TIER_PRICE_CENTS.high.month });
+  });
+
+  it("one second before the first payment's moment the read still stores it; at that moment a plan never stored is not", async () => {
+    const first = earlyAccount();
+    first.fake.clock.set(new Date(ENDS.getTime() - 1000));
+    waitingPlan(first.fake, first.customerId, "high", "month");
+    await syncFromStripe(first.fake.deps, first.customerId);
+    expect(first.row().paidTier).toBe("high");
+
+    const second = earlyAccount();
+    second.fake.clock.set(ENDS);
+    waitingPlan(second.fake, second.customerId, "high", "month");
+    await syncFromStripe(second.fake.deps, second.customerId);
+    expect(second.row().paidTier).toBeNull();
+  });
+
+  describe("after the first payment's moment", () => {
+    /** The plan stored before its first payment, then the clock moved a minute past that moment. */
+    async function storedThenDue(tier: "low" | "high" = "high") {
+      const account = earlyAccount();
+      const plan = waitingPlan(account.fake, account.customerId, tier, "month");
+      await syncFromStripe(account.fake.deps, account.customerId);
+      account.fake.clock.set(new Date(ENDS.getTime() + 60_000));
+      account.fake.notes.length = 0;
+      return { ...account, plan };
+    }
+
+    it("a plan already stored keeps its plan while the first bill is open and unpaid", async () => {
+      const { fake, customerId, row, plan } = await storedThenDue();
+      plan.latest_invoice = { status: "open", created: ANCHOR };
+      plan.items.data[0].current_period_start = ANCHOR;
+      plan.items.data[0].current_period_end = ANCHOR + 30 * 24 * 60 * 60;
+      await syncFromStripe(fake.deps, customerId);
+      expect(row()).toMatchObject({ paidTier: "high", paidStatus: "active", paidAmountCents: 750 });
+      expect(row().paidPeriodEnd).toEqual(new Date(ENDS.getTime() + 30 * DAY));
+      expect(opens(fake, fake.clock.peek())).toBe("high");
+      expect(fake.notes).toEqual([]);
+    });
+
+    it("with nothing new read from Stripe the stored plan is still held just after that moment, by the reader's own days of slack", async () => {
+      const { fake } = await storedThenDue();
+      expect(opens(fake, fake.clock.peek())).toBe("high");
+      expect(opens(fake, new Date(ENDS.getTime() + 3 * DAY - 1000))).toBe("high");
+      expect(opens(fake, new Date(ENDS.getTime() + 3 * DAY))).not.toBe("high");
+    });
+
+    it("a plan never stored gets nothing until the bill is paid, and a paid bill stores it as ever", async () => {
+      const { fake, customerId, row } = earlyAccount();
+      fake.clock.set(new Date(ENDS.getTime() + 60_000));
+      const plan = waitingPlan(fake, customerId, "high", "month");
+      plan.latest_invoice = { status: "open", created: ANCHOR };
+      await syncFromStripe(fake.deps, customerId);
+      expect(row()).toMatchObject({ paidTier: null, paidAmountCents: null });
+      expect(opens(fake, fake.clock.peek())).not.toBe("high");
+
+      plan.latest_invoice = paidInvoice(ANCHOR);
+      await syncFromStripe(fake.deps, customerId);
+      expect(row()).toMatchObject({ paidTier: "high", paidAmountCents: 750, paidStatus: "active" });
+      expect(opens(fake, fake.clock.peek())).toBe("high");
+    });
+
+    it("a first bill that fails: past due from the bill's own time, held for 14 days from it and no longer, and paying restores it", async () => {
+      const { fake, customerId, row, plan } = await storedThenDue();
+      fake.stripe.billFirstPayment(plan.id, { paid: false });
+      await syncFromStripe(fake.deps, customerId);
+      expect(row()).toMatchObject({ paidTier: "high", paidStatus: "past_due", paidAmountCents: 750 });
+      expect(row().pastDueSince).toEqual(ENDS);
+      expect(opens(fake, new Date(ENDS.getTime() + 14 * DAY - 1000))).toBe("high");
+      expect(opens(fake, new Date(ENDS.getTime() + 14 * DAY))).not.toBe("high");
+
+      // A later read never moves the first failure's time.
+      fake.clock.set(new Date(ENDS.getTime() + 5 * DAY));
+      plan.latest_invoice = { status: "open", created: ANCHOR + 4 * 24 * 60 * 60 };
+      await syncFromStripe(fake.deps, customerId);
+      expect(row().pastDueSince).toEqual(ENDS);
+
+      plan.status = "active";
+      plan.latest_invoice = paidInvoice(ANCHOR + 5 * 24 * 60 * 60);
+      fake.clock.set(new Date(ENDS.getTime() + 5 * DAY + 60_000));
+      await syncFromStripe(fake.deps, customerId);
+      expect(row()).toMatchObject({ paidTier: "high", paidStatus: "active", pastDueSince: null });
+    });
+  });
+
+  it("cancelled before the first payment: the stored end is that moment, and the account holds the plan until it exactly and not a second more", async () => {
+    const { fake, customerId, row } = earlyAccount();
+    const plan = waitingPlan(fake, customerId, "high", "month");
+    await syncFromStripe(fake.deps, customerId);
+    plan.cancel_at_period_end = true;
+    // Whatever period Stripe reports for it before the first payment.
+    plan.items.data[0].current_period_end = ANCHOR + 30 * 24 * 60 * 60;
+    fake.clock.advance(60_000);
+    await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ paidTier: "high", paidStatus: "active" });
+    expect(row().paidCancelAt).toEqual(ENDS);
+    expect(row().paidPeriodEnd).toEqual(ENDS);
+    expect(opens(fake, new Date(ENDS.getTime() - 1000))).toBe("high");
+    expect(opens(fake, ENDS)).not.toBe("high");
+    expect(opens(fake, new Date(ENDS.getTime() + 1000))).not.toBe("high");
   });
 });

@@ -458,6 +458,13 @@ describe("the notes and the refusals", () => {
     expect(BILLING_COPY.refusals.signedOut).toBe("You've been signed out. Sign in and choose your plan again.");
   });
 
+  it("a first payment's date Stripe would refuse says when to try again, and that by the year can be chosen (Phase 30, plan 30-11; D-24)", () => {
+    expect(BILLING_COPY.refusals.notYet).toBe("By the month can't be started right now. Try again in a few hours, or choose by the year.");
+    // Nothing was charged and nothing was agreed to, so it says neither; and it names no plan and no price.
+    expect(BILLING_COPY.refusals.notYet).not.toMatch(/charged|agree|\$|\d/);
+    for (const name of Object.values(TIER_NAMES)) expect(BILLING_COPY.refusals.notYet).not.toContain(name);
+  });
+
   it("every refusal is its own sentence", () => {
     const refusals = Object.values(BILLING_COPY.refusals);
     expect(new Set(refusals).size).toBe(refusals.length);

@@ -407,10 +407,66 @@ describe("start paying now, in the free month (D-06, D-24)", () => {
       checkouts: 1,
       pages: 0,
     });
-    // Ten days in, the free month's end is far enough ahead for the first payment to wait for it (D-24).
-    expect(bought.words).toContain(EARLY_COPY.payNothingToday(day));
+    // Ten days in, the free month's end is far enough ahead for the first payment to wait for it (D-24). The lower plan
+    // is the one the free month already gives, so it starts that day; the top plan opens now and is first paid that day.
+    expect(bought.words).toContain(plan.tier === TOP_TIER ? EARLY_COPY.payNothingOpensNow(TIER_NAMES[plan.tier], day) : EARLY_COPY.payNothingToday(day));
     expect(bought.words).not.toContain(EARLY_COPY.chargedToday);
   });
+
+  /** What Stripe was told about when to charge, on the last checkout made at this door. */
+  const charging = (at: Door) => at.billing.stripe.sessions[at.billing.stripe.sessions.length - 1].params.subscription_data;
+  /** The moment an account's free month ends, read from its own record the way the server reads it. */
+  const freeMonthEnds = (at: Door) => at.onRecord().early!.freeMonthEnds!;
+
+  it.each(withEachPlan([FREE_MONTH, GIFT_ENDED_FREE_MONTH]))(
+    "%s: Stripe is asked for the early user's price, told to take the first payment at the moment the free month ends and nothing before it, and the yes is stored at that price",
+    async (_says, who, plan) => {
+      const at = door(who);
+      const ends = freeMonthEnds(at);
+      const bought = await buys(at, plan);
+      expect(bought).toMatchObject({ answer: { kind: "go" }, price: halfKey(plan), cents: halfCents(plan), yeses: 1, checkouts: 1, pages: 0 });
+      expect(charging(at).billing_cycle_anchor).toBe(Math.ceil(ends.getTime() / 1000));
+      expect(charging(at).proration_behavior).toBe("none");
+      // Never a trial: Stripe refuses one this short, and a trial would say "free trial" on its page.
+      expect(Object.keys(charging(at)).sort()).toEqual(["billing_cycle_anchor", "metadata", "proration_behavior"]);
+      // The figure stored with the yes is the price list's own for that plan, and half the usual.
+      expect(bought.cents! * 2).toBe(usualCents(plan));
+      expect(at.billing.stripe.activePricesAsked).toEqual([halfKey(plan)]);
+    },
+  );
+
+  it("the four early prices are the four figures a yes is stored at: no two plans share one", () => {
+    expect(OFFERED_PLANS.map(halfCents).sort((a, b) => a - b)).toEqual([300, 750, 2400, 6000]);
+  });
+
+  it.each(withEachPlan([FREE_MONTH]))("%s in the last two hours of the free month: charged today at the early user's price, with no first payment's moment sent", async (_says, who, plan) => {
+    const at = door(who);
+    at.billing.clock.set(new Date(freeMonthEnds(at).getTime() - 60 * 60 * 1000));
+    const bought = await buys(at, plan);
+    expect(bought).toMatchObject({ answer: { kind: "go" }, price: halfKey(plan), cents: halfCents(plan), yeses: 1, checkouts: 1 });
+    expect(bought.words).toBe(earlyAgreementText({ lookupKey: plan.lookupKey, earlyCents: halfCents(plan), usualCents: usualCents(plan), freeMonth: true, termsDay: TERMS_DAY }));
+    expect(bought.words).toContain(EARLY_COPY.chargedToday);
+    expect(Object.keys(charging(at))).toEqual(["metadata"]);
+  });
+
+  it("the words agreed to and what Stripe is told always go together: a first payment's moment is sent exactly when the stored words say nothing is paid today", async () => {
+    for (const hoursLeft of [24 * 20, 3, 2.01, 1.99, 1, 0.02]) {
+      for (const plan of OFFERED_PLANS) {
+        const at = door(FREE_MONTH);
+        at.billing.clock.set(new Date(freeMonthEnds(at).getTime() - hoursLeft * 60 * 60 * 1000));
+        const bought = await buys(at, plan);
+        expect(bought.answer, `${hoursLeft} hours left`).toMatchObject({ kind: "go" });
+        const waits = "billing_cycle_anchor" in charging(at);
+        expect(waits, `${hoursLeft} hours left`).toBe(hoursLeft > 2);
+        expect(bought.words!.includes("You pay nothing today."), `${hoursLeft} hours left`).toBe(waits);
+        expect(bought.words!.includes(EARLY_COPY.chargedToday), `${hoursLeft} hours left`).toBe(!waits);
+      }
+    }
+  });
+
+  // Plan 30-12's rows go here: an early user who bought the lower plan in the free month and has not been charged
+  // for it yet presses the top plan's button (D-24's move up before the first payment). This plan builds nothing for
+  // that door; until 30-12 it treats such a plan like any paid lower plan.
 });
 
 describe("a move up from the lower plan (D-10)", () => {

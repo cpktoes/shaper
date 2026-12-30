@@ -27,7 +27,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { BILLING_COPY, OFFERED_PLANS, agreementWords, moveUpWords, termsLineText, type AgreementWords, type PlanInterval } from "@/lib/billing/billing-copy";
+import { BILLING_COPY, OFFERED_PLANS, START_NOW, agreementWords, moveUpWords, termsLineText, tickWords, type AgreementWords, type PlanInterval } from "@/lib/billing/billing-copy";
 import { EARLY_COPY, earlyAgreementWords, earlyMoveUpWords } from "@/lib/billing/early-copy";
 import { EARLY_USER_COPY, firstPaymentLine, freeMonthLines, noPlanLines, planStartsNote } from "@/lib/billing/early-user-copy";
 import { foundersCents } from "@/lib/billing/founders-guard";
@@ -205,6 +205,7 @@ export function phase30Words(): WordsEntry[] {
   for (const [said, when] of WHEN) {
     for (const tier of TIERS) for (const interval of INTERVALS) add(SCREENS.firstEarly, `${nameOf(tier)} plan ${BY[interval]}, ${said}`, ...earlyWindow(tier, interval, when));
   }
+  add(SCREENS.firstEarly, "Under the button, by the month, on the few days of the year when Stripe would refuse that first payment's date", BILLING_COPY.refusals.notYet);
 
   // 3.
   for (const plan of OFFERED_PLANS) add(SCREENS.firstEveryone, `${nameOf(plan.tier)} plan ${BY[plan.interval]}`, ...windowLines(agreementWords(plan.lookupKey, TERMS_DAY)));
@@ -270,7 +271,8 @@ export function phase30Words(): WordsEntry[] {
   scriptWords((place, lines) => add(SCREENS.scripts, place, ...lines));
 
   // 11.
-  add(SCREENS.wayBack, `An early user who bought the ${GOOD} plan in the free month`, planStartsNote(GOOD, DATES.freeUntil.toISOString(), ZONE)!);
+  add(SCREENS.wayBack, `An early user who bought the ${GOOD} plan in the free month`, planStartsNote("low", DATES.freeUntil.toISOString(), ZONE)!);
+  add(SCREENS.wayBack, `An early user who bought the ${EPIC} plan in the free month`, planStartsNote("high", DATES.freeUntil.toISOString(), ZONE)!);
   add(SCREENS.wayBack, "Every buyer, while Stripe has not yet answered (changed in this phase)", BILLING_COPY.stillChecking);
   add(SCREENS.wayBack, "The same note before this phase", "We're still checking your payment. Your plan will show as soon as it's through.");
   return list;
@@ -466,12 +468,14 @@ describe("the list leaves nothing out", () => {
     "EARLY_COPY.halfPriceEnded": [HALF_DAY],
     "EARLY_COPY.priceChanged": [HALF_DAY],
     "EARLY_COPY.payNothingToday": [FIRST_PAYMENT_DAY],
+    "EARLY_COPY.payNothingOpensNow": [EPIC, FIRST_PAYMENT_DAY],
     "EARLY_COPY.startOnDay": [FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.yourPlan.freeThrough": [FREE_DAY],
     "EARLY_USER_COPY.yourPlan.startBy": [HALF_DAY],
     "EARLY_USER_COPY.yourPlan.freeMonthEnded": [planDayText(DATES.freeUntil, ZONE)],
     "EARLY_USER_COPY.yourPlan.firstPayment": [FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.note.startsOn": [GOOD, FIRST_PAYMENT_DAY],
+    "EARLY_USER_COPY.note.openNow": [EPIC, FIRST_PAYMENT_DAY],
     "EARLY_USER_COPY.strip.sentence": [FREE_DAY, early("low", "month")],
     "SELLER_COPY.soldBy": [SELLER_NAME, SELLER_ADDRESS],
     "SELLER_COPY.byEmail": [/Email (\S+)/.exec(SELLER_BY_EMAIL)?.[1]],
@@ -499,15 +503,25 @@ describe("the list leaves nothing out", () => {
   });
 
   it("each window is there for both plans, by the month and by the year, and each says when it is paid for only where that is so", () => {
-    const first = WORDS.filter((entry) => entry.screen === SCREENS.firstEarly);
+    // A window is a row of many lines; the one line said under its button is a row of its own.
+    const first = WORDS.filter((entry) => entry.screen === SCREENS.firstEarly && entry.lines.length > 1);
     expect(first).toHaveLength(12);
-    // Bought in the free month: nothing is paid today, and the day is named (D-24). In its last two hours: paid today,
-    // as before. After it: neither line.
+    // Bought in the free month: nothing is paid today, and the day is named (D-24). The lower plan is the one the free
+    // month already gives, so it starts that day and is asked to; the top plan opens now, is asked to start now, and
+    // names the day of its first payment. In the month's last two hours: paid today, as before. After it: none of these.
+    const startsNow = tickWords(START_NOW);
     for (const entry of first) {
-      expect(entry.lines.includes(EARLY_COPY.payNothingToday(FIRST_PAYMENT_DAY)), entry.place).toBe(entry.place.endsWith("in the free month"));
-      expect(entry.lines.includes(EARLY_COPY.startOnDay(FIRST_PAYMENT_DAY)), entry.place).toBe(entry.place.endsWith("in the free month"));
+      const inFreeMonth = entry.place.endsWith("in the free month");
+      const top = entry.place.startsWith(`${EPIC} plan`);
+      expect(top || entry.place.startsWith(`${GOOD} plan`), entry.place).toBe(true);
+      expect(entry.lines.includes(EARLY_COPY.payNothingToday(FIRST_PAYMENT_DAY)), entry.place).toBe(inFreeMonth && !top);
+      expect(entry.lines.includes(EARLY_COPY.startOnDay(FIRST_PAYMENT_DAY)), entry.place).toBe(inFreeMonth && !top);
+      expect(entry.lines.includes(EARLY_COPY.payNothingOpensNow(EPIC, FIRST_PAYMENT_DAY)), entry.place).toBe(inFreeMonth && top);
+      expect(entry.lines.includes(startsNow), entry.place).toBe(!(inFreeMonth && !top));
       expect(entry.lines.includes(EARLY_COPY.chargedToday), entry.place).toBe(entry.place.endsWith("last two hours"));
     }
+    // The line for a date Stripe would refuse is on the page, once, beside the windows it can be said in.
+    expect(WORDS.filter((entry) => entry.lines.includes(BILLING_COPY.refusals.notYet)).map((entry) => entry.screen)).toEqual([SCREENS.firstEarly]);
     const moves = WORDS.filter((entry) => entry.screen === SCREENS.moveUp && entry.lines.length > 1);
     expect(moves).toHaveLength(6);
     expect(moves.filter((entry) => entry.lines.includes(EARLY_COPY.halfPriceEnded(HALF_DAY)))).toHaveLength(2);

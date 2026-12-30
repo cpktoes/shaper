@@ -6,7 +6,7 @@ import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import { BILLING_COPY, KEPT_BOARDS_WORDS } from "./billing-copy";
-import { EARLY_USER_COPY, freeMonthEndedAt, freeMonthLines, noPlanLines } from "./early-user-copy";
+import { EARLY_USER_COPY, firstPaymentLine, freeMonthEndedAt, freeMonthLines, noPlanLines, planStartsNote } from "./early-user-copy";
 import { planDayText, planViewOf } from "./plan-view";
 
 /**
@@ -66,6 +66,62 @@ describe("the words, each from what it is handed", () => {
       "@/lib/pricing/price-text",
       "@/lib/pricing/pricing-copy",
     ]);
+  });
+});
+
+describe("a plan bought in the free month and not yet charged (plan 30-11, D-24)", () => {
+  const ZONE = "America/Los_Angeles";
+  /** The moment the free month ends for a launch on Jan 5, 2027 at 9:00 AM Pacific, as a page is handed it. */
+  const FIRST_PAYMENT = foundingDates(new Date("2027-01-05T17:00:00Z"))!.freeUntil.toISOString();
+  const { note } = EARLY_USER_COPY;
+
+  it("W11, on Your plan: when the first payment is, in place of the renewal's day", () => {
+    expect(yourPlan.firstPayment("Feb 5, 2027")).toBe("First payment on Feb 5, 2027, when your free month ends.");
+    expect(yourPlan.firstPayment("Feb 5, 2027")).not.toBe(BILLING_COPY.yourPlan.renews("Feb 5, 2027"));
+  });
+
+  it("W8, the note for the plan the free month gives: the day it starts, and that nothing is paid until then", () => {
+    expect(note.startsOn(GOOD, "Feb 5, 2027")).toBe(`Your ${GOOD} plan starts Feb 5, 2027. You pay nothing until then.`);
+  });
+
+  it("W9, the note for the plan above it: it is open, and the day of the first payment", () => {
+    expect(note.openNow(EPIC, "Feb 5, 2027")).toBe(`Your ${EPIC} plan is open. Your first payment is Feb 5, 2027.`);
+  });
+
+  it("the three are functions of what they are handed: they type no day and no plan's name", () => {
+    for (const line of [yourPlan.firstPayment(""), note.startsOn("", ""), note.openNow("", "")]) {
+      expect(line).not.toMatch(/\b20\d\d\b|\$[1-9]/);
+      for (const name of Object.values(TIER_NAMES)) expect(line).not.toContain(name);
+    }
+    for (const line of [yourPlan.firstPayment(DAY), note.startsOn(GOOD, DAY), note.openNow(EPIC, DAY)]) {
+      expect(line).not.toMatch(/guarantee|locked[ -]in|for life|never go(?:es)? up|same price|price lock|forever|never change/i);
+      expect(line).not.toMatch(/founder/i);
+      expect(line).not.toMatch(/\u2014|\u2013/);
+    }
+  });
+
+  it("the note is picked by the plan: the lower one starts on the day, the top one is open now, each in the shaper's own time zone", () => {
+    expect(planStartsNote("low", FIRST_PAYMENT, ZONE)).toBe(note.startsOn(GOOD, "Feb 5, 2027"));
+    expect(planStartsNote("high", FIRST_PAYMENT, ZONE)).toBe(note.openNow(EPIC, "Feb 5, 2027"));
+    // The same moment is the next day in Sydney.
+    expect(planStartsNote("low", FIRST_PAYMENT, "Australia/Sydney")).toBe(note.startsOn(GOOD, "Feb 6, 2027"));
+    expect(planStartsNote("high", FIRST_PAYMENT, "Australia/Sydney")).toBe(note.openNow(EPIC, "Feb 6, 2027"));
+  });
+
+  it("with no first payment ahead there is no such note, and the page says what every buyer reads", () => {
+    for (const tier of ["low", "high"] as const) {
+      for (const moment of [null, undefined, "", "soon"]) expect(planStartsNote(tier, moment, ZONE), `${tier} ${String(moment)}`).toBeNull();
+    }
+  });
+
+  it("Your plan's line is said only for a paid plan with a first payment ahead", () => {
+    expect(firstPaymentLine({ kind: "paid", firstPaymentAt: FIRST_PAYMENT }, ZONE)).toBe(yourPlan.firstPayment("Feb 5, 2027"));
+    expect(firstPaymentLine({ kind: "paid", firstPaymentAt: FIRST_PAYMENT }, "Australia/Sydney")).toBe(yourPlan.firstPayment("Feb 6, 2027"));
+    expect(firstPaymentLine({ kind: "paid", firstPaymentAt: null }, ZONE)).toBeNull();
+    expect(firstPaymentLine({ kind: "paid", firstPaymentAt: "soon" }, ZONE)).toBeNull();
+    for (const kind of ["ending", "card-failed", "stopped", "granted", "none", "free-month", "unreadable", "not-open"] as const) {
+      expect(firstPaymentLine({ kind, firstPaymentAt: FIRST_PAYMENT }, ZONE), kind).toBeNull();
+    }
   });
 });
 
