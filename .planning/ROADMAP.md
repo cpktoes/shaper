@@ -655,7 +655,20 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
   3. After the full browser suite and a code review of the whole branch, the switch is turned on: the pricing page, the locks and the limits are live for every shaper, and the founders are fixed at the go-live moment.
   4. The founder buys a plan on the live site with his own card, sees the tier unlock, and refunds it.
 
-**Plans**: TBD
+**Plans**: 0/11 plans executed
+Plans:
+
+- [ ] 32-10-PLAN.md — EPIC is paid for the day it is bought, in the free month too (his ruling of 2026-12-30)
+- [ ] 32-01-PLAN.md — Safeguards on the live Stripe setup: the right account, no price replaced, the key in a file that goes away
+- [ ] 32-04-PLAN.md — Migration 0025: where a plan choice and an email answer are kept
+- [ ] 32-05-PLAN.md — The test-money sittings can run on the built app
+- [ ] 32-03-PLAN.md — The standing notice of the new terms, the privacy words, and the words of the choose-a-plan window
+- [ ] 32-02-PLAN.md — A payment nobody here knows tells the founder, and a wrong key can't empty a shaper's plan
+- [ ] 32-06-PLAN.md — The choose-a-plan window
+- [ ] 32-07-PLAN.md — The email switch in App Default Settings, and what is kept on Your data
+- [ ] 32-08-PLAN.md — One sheet for Thursday's two sittings, walked (takes the place of 30-09 and 30-15)
+- [ ] 32-09-PLAN.md — His one go-live checklist, every line checked against the code
+- [ ] 32-11-PLAN.md — The last checks, the two pushes and launch day
 **UI hint**: no
 
 ## Progress
@@ -696,4 +709,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 29. Paying — Checkout, Managing a Plan and the Emails | 11/11 | Complete | 2026-12-29 |
 | 30. The Founders' Reward | 13/15 | In Progress| — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 7/7 | In Progress| — |
-| 32. Test Money Run-Through and Go-Live | 0/0 | Not started | — |
+| 32. Test Money Run-Through and Go-Live | 0/11 | In Progress | — |
