@@ -584,7 +584,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 30-11-PLAN.md — A plan bought in the free month: the card taken, nothing charged, first paid the day the free month ends, and the EPIC plan open right away by one rule (D-24)
+- [x] 30-11-PLAN.md — A plan bought in the free month: the card taken, nothing charged, first paid the day the free month ends, and the EPIC plan open right away by one rule (D-24)
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
