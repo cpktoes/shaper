@@ -9,9 +9,10 @@ files:
   - lib/entitlements/early-users-plan.ts
   - lib/entitlements/move-plan.ts
   - lib/entitlements/hand-mark.ts
+  - lib/seller-server.ts
   - .planning/todos/pending/2026-12-28-what-the-paying-phase-leaves-for-go-live.md
   - .planning/phases/25-one-tier-table-behind-every-check/25-GO-LIVE-CHECKLIST.md
-source: Phase 30, plan 30-05 (that phase's D-01, D-09, D-14, D-21, D-22).
+source: Phase 30, plan 30-05 (that phase's D-01, D-09, D-14, D-21, D-22); step 3a from plan 30-06 (D-19).
 ---
 
 # What the early users phase leaves for go-live
@@ -110,6 +111,60 @@ From step 3 on, this script gives no plan for a Pro tag, whatever Clerk says. St
 The launch moment is the instant of that real run. The old tag's plans end at that same instant, so no shaper is ever
 left with neither the old plan nor the free month. If the real run fails, nothing was written: the moment and the
 endings go into the record together or not at all. Run it again.
+
+### 3a. Before the deploy that turns the switch on: your name and address, in two settings
+
+Both payment windows now show every buyer who is selling, above the box they tick: your legal name and your full street
+address, with a line on how to get it by email (your ruling of 2026-12-29, D-19). They come from two settings on Vercel
+that only you fill in. They are in no file of this repository, and no agent ever sees them or asks for them.
+
+- [ ] In Vercel, open the project's Environment Variables and add these two. For each, tick **Production** only (leave
+      Preview and Development unticked) and choose the type **Secret**:
+      - `SHAPER_SELLER_NAME`: your legal name, as it should read after the words "Sold by".
+      - `SHAPER_SELLER_ADDRESS`: the full street address on one line (street, town, state and ZIP), as it should read
+        after your name.
+- [ ] Deploy after saving. Save both first, and then make the deploy that turns the switch on (step 4). If the switch is
+      already on when you save them, redeploy.
+- [ ] On the live site, the first payment window you open (the separate new account's, step 7) must show your name and
+      address above the box, with the line about email under them. Read both for a typing mistake before you pay: the
+      window is the only place they can be read back.
+- If the window says "That didn't go through. Try again in a moment." where the box should be, and has no button to pay,
+  the settings did not reach the site. Nothing was sold and nobody was charged. Save them and redeploy.
+- [ ] **From then on, answer within five days.** Under your name and address the window says "Email
+      support@shaperassistant.com for a copy of this and our refund policy." The five days are not on the screen any
+      more (your ruling of 2026-12-29, to keep the windows short), but the rule still gives five: when a shaper writes
+      to support@ and asks, send them your legal name, the address the window shows and the refund policy within five
+      days of being asked. Nothing in the app sends it for you.
+
+What Vercel's own pages say, read on 2026-12-29, and what the two choices above rest on:
+
+- **A changed setting reaches only deployments made after it was saved.** "After changing a variable, redeploy your
+  project in the affected environment. Existing deployments keep their original values, even when a function reads the
+  variable at runtime." (vercel.com/docs/environment-variables, and the same on
+  vercel.com/docs/environment-variables/managing-environment-variables.) That is why the deploy comes after the save.
+- **Secret is Vercel's name today for what it used to call Sensitive.** A Secret's value is write-only once saved: nobody
+  can read it back in the dashboard, and `vercel env pull` cannot return it, so a pull never writes your address to a
+  file on a machine. It writes a placeholder instead, as it now does for the database's address.
+  (vercel.com/docs/environment-variables/sensitive-environment-variables and vercel.com/docs/cli/env.)
+- **Secrets are now allowed in Development too**, where the old Sensitive kind was for Production and Preview alone.
+  So ticking Production only is your choice here and not Vercel's rule. Keep to it: with Development left out, the
+  address is never handed to a dev server on any machine.
+
+With Preview and Development left without them, each copy of the site does something different, by design:
+
+- **A development copy** (your own machine's dev server, the test sitting) draws one line where your name and address
+  would be: "The seller's name and address are not set on this copy of the site." It goes on working, so the stand-in
+  for Stripe can still be walked.
+- **A Preview copy** is a built site like the live one, so it never draws that line. Payment is not open there at all:
+  the go-live switch reads as off on a Preview copy whatever it is set to. If a payment window were ever reached there
+  it would say try again and sell nothing. So a Preview copy is no place to look for your address, or for the not-set
+  line.
+- **A production build on your own machine** (`npm run build` with `next start`, and `npm run test:e2e:prod`) is a built
+  site too. Its payment windows say try again and sell nothing. That is the same safe answer, not a fault.
+
+**When the private mailbox comes:** change the one setting `SHAPER_SELLER_ADDRESS` to the mailbox's street address,
+redeploy, open a payment window and read the line again. No code changes, the version of the words a shaper agrees to
+does not change, and nobody is asked to agree again.
 
 ### 4. Then the switch, as Phase 32's list has it
 

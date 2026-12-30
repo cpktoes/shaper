@@ -29,6 +29,18 @@
  * gained a parameter. If the day cannot be read there are no words to agree to, so nothing is sold: the press is
  * answered "try again" before any yes is stored and before Stripe is asked for a page.
  *
+ * **Who is selling (Phase 30, D-19).** Both payment windows show every buyer the seller's legal name and full street
+ * address before they pay. The two are the founder's own, kept in two server settings and read in one file
+ * (`lib/seller-server.ts`); the address is his home, so it is sent to a browser only by `sellerLine`, as the answer to
+ * a payment window a signed-in shaper has opened where payment is open, and is never part of a page. `sellerLine` takes
+ * nothing, decides who may be answered by the same checks `startCheckout` makes before it sells (who is asking, that
+ * payment is open, that there is a key, that the site is the app's own), reads the caller's own record once, asks
+ * nothing of Stripe, writes nothing and is counted against no limit: the reads of a plan that a shaper coming back from
+ * paying needs are theirs alone. A copy of the site whose settings are not there says so in development and goes on
+ * working; a production build without them sells nothing: `startCheckout` and `startMoveUp` answer "try again" before
+ * any yes is stored. The seller is no part of the stored words or their version, so a changed address asks nobody to
+ * agree again.
+ *
  * **Payment is open only where the new rules are on.** Each action asks the one reader (`requireEntitlements`) and
  * goes on only when its answer is live, so with the go-live switch off or at interim these actions do nothing at all.
  * They also need a Stripe key that may be used here (`lib/billing/stripe-client.ts`); without one, payment is not open.
@@ -122,6 +134,7 @@ import { paidStanding, type EarlyStanding } from "@/lib/entitlements/reader";
 import type { PaidTierId, TierId } from "@/lib/entitlements/tier-table";
 import { readTermsDay } from "@/lib/legal/read-document";
 import { peekVisitorWindow, recordVisitorHit, type VisitorWindowStore } from "@/lib/rate-limit/visitor-window";
+import { sellerAnswer, type SellerAnswer } from "@/lib/seller-server";
 
 /** What starting a checkout answers. Only `go` sends the browser anywhere. */
 export type StartCheckoutResult =
@@ -209,6 +222,12 @@ export type StartMoveUpResult =
   | { kind: "sign-in" }
   | { kind: "not-open" }
   | { kind: "try-again" };
+
+/**
+ * What a payment window is told about who is selling. Only `seller` carries a name or an address; `not-set` is a
+ * development copy with no settings, and `missing` is a built site with none, which sells nothing.
+ */
+export type SellerLineResult = SellerAnswer | { kind: "sign-in" } | { kind: "not-open" };
 
 /** True when the caller's plan could be read and the new rules are on. False for off and interim; a throw for unreadable. */
 async function paymentIsOpen(): Promise<boolean> {
@@ -529,6 +548,28 @@ async function standInMoveUp(agreed: unknown, wordsVersion: unknown, returnTo: u
   return { kind: "go", url: billingStandInAddress(origin, safeReturnPath(returnTo)) };
 }
 
+/**
+ * `sellerLine` for a caller with no session: "sign in", unless the browser suite's stand-in is in play. In play, the
+ * pretend shaper is answered as a signed-in one is: not open where payment is not open, and otherwise what this
+ * server's own two settings hold, through the same reader. The suite's server is given made-up values of its own
+ * (`playwright.config.ts`), so nothing a run draws or saves can be a real name or address. See the header.
+ */
+async function standInSellerLine(): Promise<SellerLineResult> {
+  const choice = await billingStandInForRequest();
+  if (choice === null) return { kind: "sign-in" };
+
+  let open: boolean;
+  try {
+    open = await paymentIsOpen();
+  } catch {
+    // The pretend shaper's plan can't be read: a window that can't show the seller sells nothing.
+    return { kind: "missing" };
+  }
+  if (!open || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
+
+  return sellerAnswer();
+}
+
 export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown): Promise<StartCheckoutResult> {
   const { userId } = await auth();
   if (!userId) return standInCheckout(lookupKey, agreed, wordsVersion, returnTo);
@@ -547,6 +588,13 @@ export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVe
 
   const origin = allowedOrigin((await headers()).get("origin"));
   if (origin === null) return { kind: "not-open" };
+
+  // A built site that has no seller to show sells nothing (D-19): its window says try again where the box would be,
+  // and a press that reaches here anyway is refused before any yes is stored and before Stripe is asked for a page.
+  if (sellerAnswer().kind === "missing") {
+    console.error("billing: the seller's name and address are not set on this site, so nothing was sold");
+    return { kind: "try-again" };
+  }
 
   try {
     const outcome = await startCheckoutFor(deps, {
@@ -794,6 +842,13 @@ export async function startMoveUp(agreed: unknown, wordsVersion: unknown, return
   const origin = allowedOrigin((await headers()).get("origin"));
   if (origin === null) return { kind: "not-open" };
 
+  // A built site that has no seller to show sells nothing (D-19), as at a first purchase: refused before any yes is
+  // stored, before Stripe is asked for a page, and before the press is counted.
+  if (sellerAnswer().kind === "missing") {
+    console.error("billing: the seller's name and address are not set on this site, so no move up was started");
+    return { kind: "try-again" };
+  }
+
   // One account, so many asks of Stripe in a while.
   if (!countedFor(moveUpAsks, userId, MOVE_UP_ASK_LIMIT)) return { kind: "too-many" };
 
@@ -842,5 +897,34 @@ export async function startMoveUp(agreed: unknown, wordsVersion: unknown, return
   } catch (error) {
     console.error("billing: a move up could not be started:", describeStripeError(error));
     return { kind: "try-again" };
+  }
+}
+
+/**
+ * Who is selling, for a payment window the caller has open: the seller's legal name and full street address as this
+ * server's two settings hold them (D-19). Answered only to a signed-in caller where payment is open, by the same checks
+ * `startCheckout` makes before it sells; everyone else is told to sign in or that payment is not open, and is handed
+ * no name and no address. It takes nothing from the browser, reads the caller's own record once, asks nothing of
+ * Stripe, writes nothing and is counted against no limit. Anything that goes wrong is answered as missing, so the
+ * window sells nothing. See the header.
+ */
+export async function sellerLine(): Promise<SellerLineResult> {
+  const { userId } = await auth();
+  if (!userId) return standInSellerLine();
+
+  try {
+    if (!(await paymentIsOpen())) return { kind: "not-open" };
+
+    const deps = billingDepsForServer();
+    if (deps === null) return { kind: "not-open" };
+
+    const origin = allowedOrigin((await headers()).get("origin"));
+    if (origin === null) return { kind: "not-open" };
+
+    return sellerAnswer();
+  } catch {
+    // One fixed sentence: never the error, which could carry the account's id, and never a setting's value.
+    console.error("billing: the seller's line could not be answered, so the window was told to try again");
+    return { kind: "missing" };
   }
 }
