@@ -416,14 +416,18 @@ test.describe("FINS and the bottom: the contours under the fins, and the fins ca
     expect(await sliderValue(deepest), "Deepest At is where it was").toBe(deepestWas);
     // wait for the copy this browser keeps to hold the Start just set, and to stop changing
     await expect.poll(async () => (await keptBottom(page))?.tail.name).toBe("Spiral Vee");
+    // (read a second apart: the copy is written a moment after a change, so two quick reads can agree on the step before)
     let settled = Number.NaN;
     await expect
-      .poll(async () => {
-        const kept = (await keptBottom(page))!.tail.start;
-        const same = kept === settled;
-        settled = kept;
-        return same;
-      })
+      .poll(
+        async () => {
+          const kept = (await keptBottom(page))!.tail.start;
+          const same = kept === settled;
+          settled = kept;
+          return same;
+        },
+        { intervals: [1_000], timeout: 15_000 },
+      )
       .toBe(true);
     const keptBefore = await keptBottom(page);
     const offsetBefore = await keptFinOffset(page);
