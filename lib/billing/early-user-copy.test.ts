@@ -84,28 +84,30 @@ describe("a plan bought in the free month and not yet charged (plan 30-11, D-24)
     expect(note.startsOn(GOOD, "Feb 5, 2027")).toBe(`Your ${GOOD} plan starts Feb 5, 2027. You pay nothing until then.`);
   });
 
-  it("W9, the note for the plan above it: it is open, and the day of the first payment", () => {
-    expect(note.openNow(EPIC, "Feb 5, 2027")).toBe(`Your ${EPIC} plan is open. Your first payment is Feb 5, 2027.`);
+  it("W9 is gone: the plan above it is paid for when it is bought, so no note says it is open with a payment still to come (plan 32-10, 32-CONTEXT D-14)", () => {
+    expect(Object.keys(note)).toEqual(["startsOn"]);
+    expect(JSON.stringify(Object.values(note).map((say) => say(EPIC, DAY)))).not.toMatch(/is open|first payment is/i);
   });
 
-  it("the three are functions of what they are handed: they type no day and no plan's name", () => {
-    for (const line of [yourPlan.firstPayment(""), note.startsOn("", ""), note.openNow("", "")]) {
+  it("the two are functions of what they are handed: they type no day and no plan's name", () => {
+    for (const line of [yourPlan.firstPayment(""), note.startsOn("", "")]) {
       expect(line).not.toMatch(/\b20\d\d\b|\$[1-9]/);
       for (const name of Object.values(TIER_NAMES)) expect(line).not.toContain(name);
     }
-    for (const line of [yourPlan.firstPayment(DAY), note.startsOn(GOOD, DAY), note.openNow(EPIC, DAY)]) {
+    for (const line of [yourPlan.firstPayment(DAY), note.startsOn(GOOD, DAY)]) {
       expect(line).not.toMatch(/guarantee|locked[ -]in|for life|never go(?:es)? up|same price|price lock|forever|never change/i);
       expect(line).not.toMatch(/founder/i);
       expect(line).not.toMatch(/\u2014|\u2013/);
     }
   });
 
-  it("the note is picked by the plan: the lower one starts on the day, the top one is open now, each in the shaper's own time zone", () => {
+  it("the note is for the lower plan alone: it starts on the day, in the shaper's own time zone, and the top plan never has one", () => {
     expect(planStartsNote("low", FIRST_PAYMENT, ZONE)).toBe(note.startsOn(GOOD, "Feb 5, 2027"));
-    expect(planStartsNote("high", FIRST_PAYMENT, ZONE)).toBe(note.openNow(EPIC, "Feb 5, 2027"));
     // The same moment is the next day in Sydney.
     expect(planStartsNote("low", FIRST_PAYMENT, "Australia/Sydney")).toBe(note.startsOn(GOOD, "Feb 6, 2027"));
-    expect(planStartsNote("high", FIRST_PAYMENT, "Australia/Sydney")).toBe(note.openNow(EPIC, "Feb 6, 2027"));
+    // The top plan is paid for when it is bought: handed a moment or not, it reads the note every buyer reads.
+    expect(planStartsNote("high", FIRST_PAYMENT, ZONE)).toBeNull();
+    expect(planStartsNote("high", FIRST_PAYMENT, "Australia/Sydney")).toBeNull();
   });
 
   it("with no first payment ahead there is no such note, and the page says what every buyer reads", () => {
@@ -125,31 +127,34 @@ describe("a plan bought in the free month and not yet charged (plan 30-11, D-24)
   });
 });
 
-describe("moving up from a plan bought in the free month and not yet charged (plan 30-12, D-24)", () => {
+describe("moving up from a plan bought in the free month and not yet charged (plan 30-12, D-24; plan 32-10, 32-CONTEXT D-14)", () => {
   const ZONE = "America/Los_Angeles";
   const FIRST_PAYMENT = foundingDates(new Date("2027-01-05T17:00:00Z"))!.freeUntil.toISOString();
   const HIGHER = TIER_NAMES.high;
 
-  it("W12: the top plan opens now, and the first payment stays the day it was", () => {
-    expect(yourPlan.moveUpOpensNow(HIGHER, "Feb 5, 2027")).toBe(`Move up to the ${HIGHER} plan and it opens now. Your first payment stays Feb 5, 2027.`);
+  it("W12: they pay today, and the top plan opens right away", () => {
+    expect(yourPlan.moveUpPaysToday(HIGHER)).toBe(`Move up to the ${HIGHER} plan and you pay today. It opens right away.`);
     // It is not the sentence a plan that has been charged reads, which speaks of paying the difference.
-    expect(yourPlan.moveUpOpensNow(HIGHER, "Feb 5, 2027")).not.toBe(BILLING_COPY.moveUp.how(HIGHER));
+    expect(yourPlan.moveUpPaysToday(HIGHER)).not.toBe(BILLING_COPY.moveUp.how(HIGHER));
+    // The old sentence, that it opens now with the first payment still to come, is gone.
+    expect(Object.keys(yourPlan)).not.toContain("moveUpOpensNow");
+    expect(yourPlan.moveUpPaysToday(HIGHER)).not.toMatch(/opens now|first payment/i);
   });
 
   it("it types no day and no plan's name, and promises nothing nobody may promise", () => {
-    const bare = yourPlan.moveUpOpensNow("", "");
+    const bare = yourPlan.moveUpPaysToday("");
     expect(bare).not.toMatch(/\b20\d\d\b|\$[1-9]/);
     for (const name of Object.values(TIER_NAMES)) expect(bare).not.toContain(name);
-    const line = yourPlan.moveUpOpensNow(HIGHER, DAY);
+    const line = yourPlan.moveUpPaysToday(HIGHER);
     expect(line).not.toMatch(/guarantee|locked[ -]in|for life|never go(?:es)? up|same price|price lock|forever|never change/i);
     expect(line).not.toMatch(/founder/i);
     expect(line).not.toMatch(/\u2014|\u2013/);
   });
 
-  it("Your plan says it above the button only for a plan that can move up with its first payment still ahead, in the shaper's own time zone", () => {
+  it("Your plan says it above the button only for a plan that can move up with its first payment still ahead, and names no day", () => {
     const waiting = { kind: "paid", canMoveUp: true, firstPaymentAt: FIRST_PAYMENT } as const;
-    expect(moveUpHowLine(waiting, ZONE)).toBe(yourPlan.moveUpOpensNow(HIGHER, "Feb 5, 2027"));
-    expect(moveUpHowLine(waiting, "Australia/Sydney")).toBe(yourPlan.moveUpOpensNow(HIGHER, "Feb 6, 2027"));
+    expect(moveUpHowLine(waiting, ZONE)).toBe(yourPlan.moveUpPaysToday(HIGHER));
+    expect(moveUpHowLine(waiting, "Australia/Sydney")).toBe(yourPlan.moveUpPaysToday(HIGHER));
     // A plan that has been charged reads the sentence it always did, and so the page is handed nothing here.
     expect(moveUpHowLine({ ...waiting, firstPaymentAt: null }, ZONE)).toBeNull();
     expect(moveUpHowLine({ ...waiting, firstPaymentAt: "soon" }, ZONE)).toBeNull();

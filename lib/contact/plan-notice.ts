@@ -36,8 +36,9 @@
  * note is there in case a price is ever changed somewhere the app does not see. It says nothing was changed and sends
  * the founder to look at the plan in Stripe.
  *
- * **A plan bought in the free month (plan 30-12, D-24)** is charged nothing until the free month ends, so three notes
- * say so. A new plan and a move up whose first payment is still ahead gain one line under the price: "First payment:"
+ * **The lower plan bought in the free month (plan 30-12, D-24)** is charged nothing until the free month ends, so three
+ * notes say so. (The top plan is paid for the day it is bought, plan 32-10, so its notes never carry such a moment.)
+ * A new plan and a move up whose first payment is still ahead gain one line under the price: "First payment:"
  * with the moment, written as every time in a note is, and that nothing is charged until then. A cancellation that
  * came before that payment gains one line under the day it ends: that nothing was charged. And there is an eighth
  * kind, for a first payment that does not go through: the shaper keeps the plan while Stripe tries again, for as many
@@ -46,8 +47,9 @@
  *
  * **Two plans because the lower plan could not be ended (30-REVIEW CR-01).** An early user who buys the top plan in
  * the free month has the lower plan ended by the read of Stripe. When it could not be ended, the two-plans change
- * carries the moment both plans will be charged, and the note's subject and first line say so in place of the usual
- * ones: that the lower plan could not be ended, the day both will be charged, and to end it in Stripe before then.
+ * carries the moment the lower plan will be charged, and the note's subject and first line say so in place of the
+ * usual ones: that the top plan was paid for, that the lower plan could not be ended, the day it will be charged, and
+ * to end it in Stripe before then.
  * Every line under the first is the two-plans note's own, so it carries nothing more about the customer.
  *
  * A plan's name is read from the tier table, never typed here (`lib/entitlements/names-source.test.ts`), and so is the
@@ -91,12 +93,13 @@ export const PLAN_NOTICE_COPY = {
   /**
    * Two plans, in the one case where the lower plan could not be ended for the top plan bought in the free month
    * (30-REVIEW CR-01). The subject's words follow the two-plans subject; the first line is these four sentences, with
-   * the two plans' names from the tier table and the moment both will be charged.
+   * the two plans' names from the tier table and the moment the lower plan will be charged. The top plan was paid for
+   * the day it was bought (plan 32-10, 32-CONTEXT D-14), so only the lower one has a payment still to come.
    */
   lowerPlanNotEnded: {
     subject: (lower: string) => `two plans on one account, the ${lower} plan could not be ended`,
     intro: (lower: string, top: string, when: string) =>
-      `A shaper bought the ${top} plan in their free month. Their ${lower} plan could not be ended. Both plans will be charged on ${when}. End the ${lower} plan in Stripe before then.`,
+      `A shaper bought the ${top} plan in their free month and paid for it. Their ${lower} plan could not be ended. It will be charged on ${when}. End the ${lower} plan in Stripe before then.`,
   },
   whoUnknown: "(not known)",
   refundedBefore: "Refunded before: YES. This account has been refunded before.",

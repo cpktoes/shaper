@@ -77,8 +77,8 @@ async function askForPlan(isStale: () => boolean, onPlan: () => void): Promise<s
     if (isStale()) return null;
     if (answer.kind === "plan") {
       onPlan();
-      // Bought in the free month and not yet charged: the lower plan's note says the day it starts, the top plan's
-      // that it is open and when its first payment is. Every other plan: that they are on it.
+      // The lower plan bought in the free month and not yet charged: the note says the day it starts. Every other plan,
+      // the top plan bought in the free month among them (it was paid for on Stripe's page): that they are on it.
       return planStartsNote(answer.tier, answer.firstPaymentAt) ?? BILLING_COPY.onPlan(TIER_NAMES[answer.tier]);
     }
     // Signed out, or payment is not open here: the mark was typed, or the session ended. Nothing to say.

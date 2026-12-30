@@ -91,7 +91,7 @@ export function faqEntries({ names, cents, limits, refundDays, cardGraceDays, ha
     {
       question: "Can I change plans?",
       answer: [
-        `You can move up from the ${names.low} plan to the ${names.high} plan any time and pay only the difference for the rest of the time you've paid for. In your free month, there's nothing to pay until it ends, unless you move up in its last two hours. To move down, or to switch between monthly and yearly, cancel first, then choose again when your plan ends. If you're on half price, you can start again at half price in the first ${halfPriceDays} days after plans start. After that, letting your plan end gives up the half price.`,
+        `You can move up from the ${names.low} plan to the ${names.high} plan any time and pay only the difference for the rest of the time you've paid for. In your free month, you pay for the ${names.high} plan the day you move up, and nothing is charged for the ${names.low} plan. To move down, or to switch between monthly and yearly, cancel first, then choose again when your plan ends. If you're on half price, you can start again at half price in the first ${halfPriceDays} days after plans start. After that, letting your plan end gives up the half price.`,
       ],
     },
     {
@@ -103,7 +103,7 @@ export function faqEntries({ names, cents, limits, refundDays, cardGraceDays, ha
     {
       question: "What do early users get?",
       answer: [
-        `${EARLY_USER_SENTENCE} You get the ${names.low} plan free for a month from the day plans start, with no card. Start a paid plan in the first ${halfPriceDays} days and you pay half the normal price, for as long as your plan never lapses. Buy during your free month and nothing is charged before it ends, unless you buy in its last two hours. If it's the ${names.high} plan, it opens right away. Cancel before your first payment and you're never charged. Moving up to the ${names.high} plan at half price has to happen in the same ${halfPriceDays} days. Your own days are on the pricing page.`,
+        `${EARLY_USER_SENTENCE} You get the ${names.low} plan free for a month from the day plans start, with no card. Start a paid plan in the first ${halfPriceDays} days and you pay half the normal price, for as long as your plan never lapses. Buy the ${names.low} plan during your free month and nothing is charged before your free month ends, unless you buy in its last two hours. Cancel before that first payment and you're never charged. Buy the ${names.high} plan and you pay that day, and it opens right away. Moving up to the ${names.high} plan at half price has to happen in the same ${halfPriceDays} days. Your own days are on the pricing page.`,
       ],
     },
     {

@@ -109,11 +109,11 @@ describe("buildPlanNotice", () => {
   describe("two plans, because the lower plan could not be ended", () => {
     const NOT_ENDED: PlanChange = { kind: "two-plans", tier: "high", interval: "month", lowerPlanChargesAt: ENDS };
 
-    it("says the lower plan could not be ended, the day both will be charged, and to end it in Stripe", () => {
+    it("says the top plan was paid for, the lower plan could not be ended, the day it will be charged, and to end it in Stripe (plan 32-10, 32-CONTEXT D-14)", () => {
       const body = buildPlanNotice(NOT_ENDED, JANE, NOW_WINTER);
       expect(body.subject).toBe(`Shaper Assistant plan: two plans on one account, the ${TIER_NAMES.low} plan could not be ended (${TIER_NAMES.high} plan, monthly)`);
       expect(body.text.split("\n")[0]).toBe(
-        `A shaper bought the ${TIER_NAMES.high} plan in their free month. Their ${TIER_NAMES.low} plan could not be ended. Both plans will be charged on ${ENDS_TEXT}. End the ${TIER_NAMES.low} plan in Stripe before then.`,
+        `A shaper bought the ${TIER_NAMES.high} plan in their free month and paid for it. Their ${TIER_NAMES.low} plan could not be ended. It will be charged on ${ENDS_TEXT}. End the ${TIER_NAMES.low} plan in Stripe before then.`,
       );
     });
 

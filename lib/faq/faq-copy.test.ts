@@ -124,11 +124,16 @@ describe("the answers a shaper leans on", () => {
     expect(answer(8)).not.toContain("$");
   });
 
-  it("answers 6 and 8 say nothing is charged before the free month ends, but for the last two hours the checkout charges at once in (D-08)", () => {
+  it("answer 8 says nothing is charged for the lower plan before the free month ends, but for the last two hours the checkout charges at once in (D-08)", () => {
     expect(FIRST_PAYMENT_LEAD_MS).toBe(2 * 60 * 60 * 1000);
-    expect(answer(6)).toContain("there's nothing to pay until it ends, unless you move up in its last two hours.");
-    expect(answer(8)).toContain("nothing is charged before it ends, unless you buy in its last two hours.");
-    expect(answer(8)).toContain("Cancel before your first payment and you're never charged.");
+    expect(answer(8)).toContain(`Buy the ${TIER_NAMES.low} plan during your free month and nothing is charged before your free month ends, unless you buy in its last two hours.`);
+    expect(answer(8)).toContain("Cancel before that first payment and you're never charged.");
+  });
+
+  it("answers 6 and 8 say the top plan is paid for the day it is bought or moved up to, and never that it opens with nothing paid (32-CONTEXT D-14)", () => {
+    expect(answer(6)).toContain(`In your free month, you pay for the ${TIER_NAMES.high} plan the day you move up, and nothing is charged for the ${TIER_NAMES.low} plan.`);
+    expect(answer(8)).toContain(`Buy the ${TIER_NAMES.high} plan and you pay that day, and it opens right away.`);
+    for (const number of [6, 8]) expect(answer(number), String(number)).not.toMatch(/nothing to pay until|Buy during your free month|If it's the/);
   });
 });
 
