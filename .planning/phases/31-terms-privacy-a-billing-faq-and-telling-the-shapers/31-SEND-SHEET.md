@@ -34,7 +34,7 @@ An agent may do this step for you. It reads no key.
 
   You should see the subject, the preview line, who it's from, and four days. Check the four days against the site. The last line reminds you which day the pricing page must show.
 
-  If it says `Refused`, the line under it says why. Nothing was written.
+  If it says `Refused`, the line under it says why. Nothing was written. If the folder still holds an email from an earlier run, it says that too: don't send that one.
 
 It leaves two files in `Downloads/launch-email`:
 

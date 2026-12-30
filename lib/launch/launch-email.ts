@@ -182,6 +182,12 @@ export interface LaunchEmailTiming {
  */
 export const LAST_LAUNCH_DAY_OF_MONTH = 27;
 
+/** Why the email may not go on a day, as one plain sentence, or null when it may. `today` is the day in California. */
+export function sendDayRefusal(sendDay: string, today: string): string | null {
+  // Days are written so that they compare as texts. A send day that is not a day is refused by `launchEmailRefusal`.
+  return parseCalendarDay(sendDay) !== null && sendDay < today ? `The send day (${shortDayText(sendDay)}) has already passed in California, so it has to be today, ${shortDayText(today)}, or later.` : null;
+}
+
 const inDays = (count: number): string => `${count} ${count === 1 ? "day" : "days"}`;
 
 /**

@@ -22,7 +22,7 @@ import { buildLaunchEmailCommand, insideCheckout } from "@/scripts/build-launch-
 import { SLOTS, WORDS_PAGE_NAME, forbiddenPhrasesIn, planNameRuleBreaks, wordsOf } from "./__fixtures__/words-page";
 import { addDays, shortDayText } from "./calendar-day";
 import { launchDatesOf } from "./launch-day";
-import { LAST_LAUNCH_DAY_OF_MONTH, LAUNCH_EMAIL_ADDRESS_LINE, LAUNCH_EMAIL_UNSUBSCRIBE, launchEmail, launchEmailRefusal, type LaunchEmailDays } from "./launch-email";
+import { LAST_LAUNCH_DAY_OF_MONTH, LAUNCH_EMAIL_ADDRESS_LINE, LAUNCH_EMAIL_UNSUBSCRIBE, launchEmail, launchEmailRefusal, sendDayRefusal, type LaunchEmailDays } from "./launch-email";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -256,7 +256,7 @@ const argsFor = (out: string, launchDay = LAUNCH_DAY, sendDay = SEND_DAY) => ["-
 describe("the command that writes the email", () => {
   it("writes both files, and prints the subject, the preview line, the sender, the four days and the reminder", () => {
     const out = join(newFolder(), "email");
-    const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms(NEW_TERMS_LINE));
+    const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms(NEW_TERMS_LINE), SEND_DAY);
     expect(exitCode).toBe(0);
     expect(readdirSync(out).sort()).toEqual(["launch-email.html", "launch-email.txt"]);
     expect(readFileSync(join(out, "launch-email.txt"), "utf8")).toBe(`${SAMPLE.text}\n`);
@@ -268,7 +268,7 @@ describe("the command that writes the email", () => {
 
   it("with the terms not filled in yet it refuses and writes nothing", () => {
     const out = join(newFolder(), "email");
-    const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms("Effective date: October 6, 2026"));
+    const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms("Effective date: October 6, 2026"), SEND_DAY);
     expect(exitCode).toBe(1);
     expect(lines).toEqual(["Refused. Nothing was written.", "The terms page has no new-terms day yet: the new terms are not live, so the email can't be made."]);
     expect(existsSync(out)).toBe(false);
@@ -278,16 +278,38 @@ describe("the command that writes the email", () => {
     const out = join(newFolder(), "email");
     const root = siteWithTerms(NEW_TERMS_LINE);
     for (const args of [argsFor(out, "2027-1-12"), argsFor(out, LAUNCH_DAY, addDays(SEND_DAY, 1)), argsFor(out, LAUNCH_DAY, NOTICE_DAY)]) {
-      expect(buildLaunchEmailCommand(args, root).exitCode).toBe(1);
+      expect(buildLaunchEmailCommand(args, root, SEND_DAY).exitCode).toBe(1);
     }
     expect(existsSync(out)).toBe(false);
+  });
+
+  it("refuses a send day that has already passed in California, and takes today and a later one", () => {
+    expect(sendDayRefusal(SEND_DAY, SEND_DAY)).toBeNull();
+    expect(sendDayRefusal(addDays(SEND_DAY, 1), SEND_DAY)).toBeNull();
+    const out = join(newFolder(), "email");
+    const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms(NEW_TERMS_LINE), addDays(SEND_DAY, 1));
+    expect(exitCode).toBe(1);
+    expect(lines).toEqual(["Refused. Nothing was written.", sendDayRefusal(SEND_DAY, addDays(SEND_DAY, 1))]);
+    expect(lines[1]).toContain("already passed in California");
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("after a refusal it says when the folder still holds an earlier run's email, and leaves that as it was", () => {
+    const out = join(newFolder(), "email");
+    const root = siteWithTerms(NEW_TERMS_LINE);
+    expect(buildLaunchEmailCommand(argsFor(out), root, SEND_DAY).exitCode).toBe(0);
+    const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out, "2027-01-28"), root, SEND_DAY);
+    expect(exitCode).toBe(1);
+    expect(lines).toHaveLength(3);
+    expect(lines[2]).toBe("The folder still holds an email from an earlier run. Don't send that one.");
+    expect(readFileSync(join(out, "launch-email.txt"), "utf8")).toBe(`${SAMPLE.text}\n`);
   });
 
   it("refuses a folder inside a checkout, through a link too", () => {
     const link = join(newFolder(), "looks-outside");
     symlinkSync(REPO_ROOT, link);
     for (const out of [REPO_ROOT, join(REPO_ROOT, "not-there", "email"), join(link, "email")]) {
-      const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms(NEW_TERMS_LINE));
+      const { exitCode, lines } = buildLaunchEmailCommand(argsFor(out), siteWithTerms(NEW_TERMS_LINE), SEND_DAY);
       expect(exitCode).toBe(1);
       expect(lines.at(-1)).toContain("inside the project");
     }
@@ -301,7 +323,7 @@ describe("the command that writes the email", () => {
     ["an option typed twice", ["--send-day", SEND_DAY, "--send-day", SEND_DAY], "does not take --send-day here"],
     ["an option with nothing after it", ["--launch-day", "--send-day", SEND_DAY], "--launch-day needs a value"],
   ])("refuses %s", (_name, args, said) => {
-    const { exitCode, lines } = buildLaunchEmailCommand(args, REPO_ROOT);
+    const { exitCode, lines } = buildLaunchEmailCommand(args, REPO_ROOT, SEND_DAY);
     expect(exitCode).toBe(1);
     expect(lines.at(-1)).toContain(said);
   });
