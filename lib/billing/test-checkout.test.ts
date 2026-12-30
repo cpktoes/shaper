@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { dollars, isCatalogueLookupKey, isFoundersLookupKey, LOOKUP_KEYS, PRICES, STRIPE_TAX_BEHAVIOR, STRIPE_TAX_CODE } from "./stripe-catalog";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
+import { buildCheckoutParams } from "./checkout";
+import { FIRST_PAYMENT_LEAD_MS, firstPaymentLaterAt, firstPaymentSeconds } from "./first-payment";
 import { offeredLookupKey } from "./founders-guard";
 import { MOVE_UP_SETUP_NAMES, PORTAL_SETUP_NAMES, RETIRED_PORTAL_MARKS } from "./portal-configs";
 import {
@@ -19,6 +21,12 @@ import {
   cardInGroups,
   CHECKOUT_PATHS,
   chooseRenew,
+  DEFAULT_FIRST_PAYMENT_MINUTES,
+  EARLY_USER_CASE,
+  firstPaymentLines,
+  firstPaymentMomentIn,
+  LEAST_FIRST_PAYMENT_MINUTES,
+  MOST_FIRST_PAYMENT_MINUTES,
   classifyCheckoutRefusal,
   ENDED_PLAN_STATUSES,
   MANAGED_PAYMENTS_UNSUPPORTED_PARAMS,
@@ -62,6 +70,17 @@ function caseOf(id: string): TestCase {
   const found = TEST_CASES.find((testCase) => testCase.id === id);
   if (!found) throw new Error(`no test case ${id}`);
   return found;
+}
+
+/** The early-user case's first payment in these tests, in the whole seconds Stripe counts in. */
+const ANCHOR = 1_800_012_000;
+
+/**
+ * One test checkout, built the only way each case can be (plan 30-12, D-24): the early-user case with the moment of its
+ * first payment, every other case with none.
+ */
+function build(input: Parameters<typeof buildTestCheckoutParams>[0]) {
+  return buildTestCheckoutParams(input.testCase.id === EARLY_USER_CASE ? { firstPaymentSeconds: ANCHOR, ...input } : input);
 }
 
 /** Every case with each path: eight pairs. */
@@ -160,7 +179,8 @@ describe("the four test cases", () => {
       cardNumber: "4242424242424242",
       buyerCountry: "United States",
       address: { line1: "510 Townsend St", city: "San Francisco", state: "CA", postalCode: "94103", country: "US" },
-      expect: '$3.00 and tax $0.00 today: this is "start paying now" (D-11)',
+      // Plan 30-12 (D-24): the case paid at once, as "start paying now". A plan bought in the free month waits now.
+      expect: "Stripe's page should say $0.00 due today, then $3.00 starting on the first payment's date (D-24)",
     });
   });
 
@@ -195,7 +215,11 @@ describe("the four test cases", () => {
 
   it("the founding shaper's line quotes the founders' price from the catalogue, so that figure is typed in one file", () => {
     const founders = PRICES.find((entry) => entry.lookupKey === "founders_low_month");
-    expect(TEST_CASES.find((testCase) => testCase.id === "founders")?.expect.startsWith(`${dollars(founders?.cents ?? 0)} and tax `)).toBe(true);
+    // Plan 30-12 (D-24): the line led with the price, which was charged at once. Nothing is due today now.
+    const line = TEST_CASES.find((testCase) => testCase.id === "founders")?.expect ?? "";
+    expect(line.startsWith("Stripe's page should say $0.00 due today, ")).toBe(true);
+    expect(line).toContain(`then ${dollars(founders?.cents ?? 0)} starting on the first payment's date`);
+    expect(line).not.toContain("start paying now");
   });
 
   it("each label quotes the catalogue's own price for its lookup key", () => {
@@ -231,7 +255,7 @@ describe("the two ways to check out (D-21)", () => {
   it.each(TEST_CASES.map((testCase) => [testCase.id, testCase] as const))(
     "case %s on the managed path: a subscription, one item, Managed Payments on, and no automatic tax",
     (_id, testCase) => {
-      const params = buildTestCheckoutParams({ testCase, path: "managed", priceId: PRICE_ID });
+      const params = build({ testCase, path: "managed", priceId: PRICE_ID });
       expect(params.mode).toBe("subscription");
       expect(params.line_items).toEqual([{ price: PRICE_ID, quantity: 1 }]);
       expect(params.managed_payments).toEqual({ enabled: true });
@@ -246,7 +270,7 @@ describe("the two ways to check out (D-21)", () => {
   it.each(TEST_CASES.map((testCase) => [testCase.id, testCase] as const))(
     "case %s on the stand-in path: automatic tax on, a required billing address, and no Managed Payments",
     (_id, testCase) => {
-      const params = buildTestCheckoutParams({ testCase, path: "stand-in", priceId: PRICE_ID });
+      const params = build({ testCase, path: "stand-in", priceId: PRICE_ID });
       expect(params.mode).toBe("subscription");
       expect(params.line_items).toEqual([{ price: PRICE_ID, quantity: 1 }]);
       expect(params.automatic_tax).toEqual({ enabled: true });
@@ -263,7 +287,7 @@ describe("the two ways to check out (D-21)", () => {
     expect(PAIRS).toHaveLength(8);
     for (const { testCase, path } of PAIRS) {
       for (const customerId of [undefined, "cus_x1"]) {
-        const params = buildTestCheckoutParams({ testCase, path, priceId: PRICE_ID, customerId });
+        const params = build({ testCase, path, priceId: PRICE_ID, customerId });
         const keys = keysAtAnyDepth(params);
         expect(keys.length).toBeGreaterThan(8);
         expect(keys.filter((key) => /trial/i.test(key))).toEqual([]);
@@ -274,7 +298,7 @@ describe("the two ways to check out (D-21)", () => {
 
   it("no pair carries a discount, a promotion code or tax id collection", () => {
     for (const { testCase, path } of PAIRS) {
-      const keys = keysAtAnyDepth(buildTestCheckoutParams({ testCase, path, priceId: PRICE_ID }));
+      const keys = keysAtAnyDepth(build({ testCase, path, priceId: PRICE_ID }));
       for (const never of ["discounts", "allow_promotion_codes", "tax_id_collection", "price_data", "payment_method_types"]) {
         expect(keys).not.toContain(never);
       }
@@ -305,10 +329,14 @@ describe("the two ways to check out (D-21)", () => {
 
   it("the optional part ties the test to its case: a reference, a mark on the checkout and on the plan, and the email", () => {
     for (const { testCase, path } of PAIRS) {
-      const params = buildTestCheckoutParams({ testCase, path, priceId: PRICE_ID });
+      const params = build({ testCase, path, priceId: PRICE_ID });
       expect(params.client_reference_id).toBe(`phase24-${testCase.id}`);
       expect(params.metadata).toEqual({ shaper_test: testCase.id });
-      expect(params.subscription_data).toEqual({ metadata: { shaper_test: testCase.id } });
+      // Plan 30-12: the mark is still the plan's own; the early-user case carries its first payment beside it.
+      expect(params.subscription_data?.metadata).toEqual({ shaper_test: testCase.id });
+      expect(Object.keys(params.subscription_data ?? {}).sort()).toEqual(
+        testCase.id === EARLY_USER_CASE ? ["billing_cycle_anchor", "metadata", "proration_behavior"] : ["metadata"],
+      );
       expect(params.customer_email).toBe(testCase.email);
       expect("customer" in params).toBe(false);
     }
@@ -320,13 +348,13 @@ describe("the two ways to check out (D-21)", () => {
   });
 
   it("with a customer made beforehand the customer is sent and the email is not: never both", () => {
-    const params = buildTestCheckoutParams({ testCase: caseOf("founders"), path: "managed", priceId: PRICE_ID, customerId: "cus_x1" });
+    const params = build({ testCase: caseOf("founders"), path: "managed", priceId: PRICE_ID, customerId: "cus_x1" });
     expect(params.customer).toBe("cus_x1");
     expect("customer_email" in params).toBe(false);
   });
 
   it("dropping the customer falls back to the email", () => {
-    const params = buildTestCheckoutParams({
+    const params = build({
       testCase: caseOf("founders"),
       path: "managed",
       priceId: PRICE_ID,
@@ -342,7 +370,7 @@ describe("the two ways to check out (D-21)", () => {
     for (const { testCase, path } of PAIRS) {
       for (const customerId of [undefined, null, "cus_x1"]) {
         for (const drop of dropLists) {
-          const params = buildTestCheckoutParams({ testCase, path, priceId: PRICE_ID, customerId, drop });
+          const params = build({ testCase, path, priceId: PRICE_ID, customerId, drop });
           expect("customer" in params && "customer_email" in params).toBe(false);
         }
       }
@@ -368,7 +396,7 @@ describe("the two ways to check out (D-21)", () => {
   });
 
   it("with all five dropped only the required part and the path's own are left", () => {
-    const params = buildTestCheckoutParams({
+    const params = build({
       testCase: caseOf("founders"),
       path: "managed",
       priceId: PRICE_ID,
@@ -376,6 +404,16 @@ describe("the two ways to check out (D-21)", () => {
       drop: [...OPTIONAL_CHECKOUT_PARAMS],
     });
     expect(params).toEqual({
+      mode: "subscription",
+      line_items: [{ price: PRICE_ID, quantity: 1 }],
+      success_url: TEST_SUCCESS_URL,
+      cancel_url: TEST_CANCEL_URL,
+      managed_payments: { enabled: true },
+      // Plan 30-12 (D-24): the early-user case's first payment is part of the case, never an optional mark, so it stays.
+      subscription_data: { billing_cycle_anchor: ANCHOR, proration_behavior: "none" },
+    });
+    // A case that is charged at the purchase is left with the required part and the path's own, and nothing else.
+    expect(buildTestCheckoutParams({ testCase: caseOf("ca"), path: "managed", priceId: PRICE_ID, drop: [...OPTIONAL_CHECKOUT_PARAMS] })).toEqual({
       mode: "subscription",
       line_items: [{ price: PRICE_ID, quantity: 1 }],
       success_url: TEST_SUCCESS_URL,
@@ -405,6 +443,252 @@ describe("the two ways to check out (D-21)", () => {
       /customer id/i,
     );
     expect(() => buildTestCheckoutParams({ testCase: caseOf("ca"), path: "both" as CheckoutPath, priceId: PRICE_ID })).toThrow(/path/i);
+  });
+});
+
+describe("the early-user case is bought as the app sells a plan in the free month (plan 30-12, D-24)", () => {
+  const early = caseOf("founders");
+
+  it("the early-user case is D, at the early price of the lower plan by the month", () => {
+    expect(EARLY_USER_CASE).toBe("founders");
+    expect(isFoundersLookupKey(early.lookupKey)).toBe(true);
+    expect(PRICES.find((price) => price.lookupKey === early.lookupKey)).toMatchObject({ tier: "low", interval: "month", set: "founders" });
+  });
+
+  it.each(CHECKOUT_PATHS.map((path) => [path] as const))("on the %s path it carries the first payment's moment and no part-charge before it", (path) => {
+    const params = buildTestCheckoutParams({ testCase: early, path, priceId: PRICE_ID, firstPaymentSeconds: ANCHOR });
+    expect(params.subscription_data).toEqual({
+      metadata: { shaper_test: "founders" },
+      billing_cycle_anchor: ANCHOR,
+      proration_behavior: "none",
+    });
+    expect(params.line_items).toEqual([{ price: PRICE_ID, quantity: 1 }]);
+  });
+
+  it("those are the very two settings the app sends for a plan bought in the free month, and the same moment", () => {
+    const moment = new Date(ANCHOR * 1000);
+    const app = buildCheckoutParams({
+      customerId: "cus_x1",
+      clerkUserId: "user_x1",
+      priceId: PRICE_ID,
+      consentId: "consent-x1",
+      origin: "https://www.shaperassistant.com",
+      returnPath: "/",
+      now: new Date(ANCHOR * 1000 - 200 * 60 * 1000),
+      firstPaymentAt: moment,
+    });
+    const tool = buildTestCheckoutParams({ testCase: early, path: "managed", priceId: PRICE_ID, firstPaymentSeconds: firstPaymentSeconds(moment) });
+    const { metadata: _appMarks, ...appPlan } = app.subscription_data ?? {};
+    const { metadata: _toolMarks, ...toolPlan } = tool.subscription_data ?? {};
+    expect(toolPlan).toEqual(appPlan);
+    expect(toolPlan).toEqual({ billing_cycle_anchor: ANCHOR, proration_behavior: "none" });
+  });
+
+  it("it carries no trial of any kind, at any depth, on either path, with a customer or without, whatever is dropped (D-10)", () => {
+    for (const path of CHECKOUT_PATHS) {
+      for (const customerId of [undefined, "cus_x1"]) {
+        for (const drop of [[], [...OPTIONAL_CHECKOUT_PARAMS]]) {
+          const params = buildTestCheckoutParams({ testCase: early, path, priceId: PRICE_ID, customerId, drop, firstPaymentSeconds: ANCHOR });
+          expect(keysAtAnyDepth(params).filter((key) => /trial/i.test(key))).toEqual([]);
+          expect(JSON.stringify(params)).not.toMatch(/trial/i);
+          expect(params.subscription_data).toMatchObject({ billing_cycle_anchor: ANCHOR, proration_behavior: "none" });
+        }
+      }
+    }
+  });
+
+  it("neither the tool nor the script names a trial setting anywhere in its code", () => {
+    const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    for (const path of ["./test-checkout.ts", "../../scripts/stripe-test-checkout.ts"]) {
+      const code = strip(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8"));
+      expect(code, path).not.toMatch(/trial_(?:period_days|end|settings|from_plan)/);
+    }
+  });
+
+  it("neither new setting is one of the sixteen Managed Payments refuses, and the managed checkout carries none of them", () => {
+    expect(MANAGED_PAYMENTS_UNSUPPORTED_PARAMS).toHaveLength(16);
+    expect(MANAGED_PAYMENTS_UNSUPPORTED_PARAMS).not.toContain("subscription_data.billing_cycle_anchor");
+    expect(MANAGED_PAYMENTS_UNSUPPORTED_PARAMS).not.toContain("subscription_data.proration_behavior");
+    for (const refused of MANAGED_PAYMENTS_UNSUPPORTED_PARAMS) expect(refused).not.toMatch(/billing_cycle_anchor|proration_behavior/);
+    expect(refusedParamsIn(buildTestCheckoutParams({ testCase: early, path: "managed", priceId: PRICE_ID, firstPaymentSeconds: ANCHOR }))).toEqual([]);
+  });
+
+  it("neither is an optional mark, so neither is ever dropped when Stripe refuses a mark", () => {
+    expect(OPTIONAL_CHECKOUT_PARAMS).not.toContain("subscription_data.billing_cycle_anchor");
+    expect(OPTIONAL_CHECKOUT_PARAMS).not.toContain("subscription_data.proration_behavior");
+    const params = buildTestCheckoutParams({ testCase: early, path: "managed", priceId: PRICE_ID, drop: ["subscription_data.metadata"], firstPaymentSeconds: ANCHOR });
+    expect(params.subscription_data).toEqual({ billing_cycle_anchor: ANCHOR, proration_behavior: "none" });
+    expect(optionalParamsIn(params)).not.toContain("subscription_data.metadata");
+  });
+
+  it("the early-user case is never built without its first payment's moment: it would be a plan charged at once in the free month", () => {
+    expect(() => buildTestCheckoutParams({ testCase: early, path: "managed", priceId: PRICE_ID })).toThrow(/first payment/i);
+    expect(() => buildTestCheckoutParams({ testCase: early, path: "stand-in", priceId: PRICE_ID, firstPaymentSeconds: null })).toThrow(/first payment/i);
+  });
+
+  it.each([["zero", 0], ["a negative number", -5], ["a part of a second", ANCHOR + 0.5], ["not a number", Number.NaN], ["milliseconds", ANCHOR * 1000]])(
+    "a first payment's moment that is %s is refused: Stripe counts in whole seconds",
+    (_name, seconds) => {
+      expect(() => buildTestCheckoutParams({ testCase: early, path: "managed", priceId: PRICE_ID, firstPaymentSeconds: seconds })).toThrow(/whole seconds/i);
+    },
+  );
+
+  it.each(["ca", "uk", "eu"])("case %s is charged at the purchase: it takes no first payment's moment", (id) => {
+    expect(() => buildTestCheckoutParams({ testCase: caseOf(id), path: "managed", priceId: PRICE_ID, firstPaymentSeconds: ANCHOR })).toThrow(/only the early-user case/i);
+    const params = buildTestCheckoutParams({ testCase: caseOf(id), path: "managed", priceId: PRICE_ID });
+    expect(keysAtAnyDepth(params)).not.toContain("billing_cycle_anchor");
+    expect(keysAtAnyDepth(params)).not.toContain("proration_behavior");
+  });
+
+  describe("how far ahead the first payment is set", () => {
+    it("200 minutes unless told, never under 125, and never as far as a month", () => {
+      expect(DEFAULT_FIRST_PAYMENT_MINUTES).toBe(200);
+      expect(LEAST_FIRST_PAYMENT_MINUTES).toBe(125);
+      expect(MOST_FIRST_PAYMENT_MINUTES).toBe(27 * 24 * 60);
+      expect(DEFAULT_FIRST_PAYMENT_MINUTES).toBeGreaterThanOrEqual(LEAST_FIRST_PAYMENT_MINUTES);
+    });
+
+    it("the least is past the two hours in which the app charges a plan at once, with minutes to spare for buying", () => {
+      expect(LEAST_FIRST_PAYMENT_MINUTES * 60 * 1000).toBeGreaterThan(FIRST_PAYMENT_LEAD_MS);
+      const clock = Date.UTC(2027, 0, 5, 17, 0, 0, 250);
+      const moment = firstPaymentMomentIn(clock, LEAST_FIRST_PAYMENT_MINUTES);
+      // The app, asked at the tool's clock and for four minutes after, would also make this plan wait.
+      expect(firstPaymentLaterAt(moment, clock)).toEqual(moment);
+      expect(firstPaymentLaterAt(moment, clock + 4 * 60 * 1000)).toEqual(moment);
+    });
+
+    it("the moment is the tool's clock and the minutes asked for, to the millisecond", () => {
+      const clock = Date.UTC(2027, 0, 5, 17, 0, 0, 250);
+      expect(firstPaymentMomentIn(clock, 200).getTime()).toBe(clock + 200 * 60 * 1000);
+      // Rounded up to the second for Stripe, it is never before the moment itself.
+      expect(firstPaymentSeconds(firstPaymentMomentIn(clock, 200)) * 1000).toBeGreaterThanOrEqual(clock + 200 * 60 * 1000);
+      expect(firstPaymentSeconds(firstPaymentMomentIn(clock, 200))).toBe(Math.floor(clock / 1000) + 1 + 200 * 60);
+    });
+
+    it.each([["under the least", 124], ["nothing", 0], ["a part of a minute", 200.5], ["past the most", MOST_FIRST_PAYMENT_MINUTES + 1], ["not a number", Number.NaN]])(
+      "a number of minutes that is %s is refused",
+      (_name, minutes) => {
+        expect(() => firstPaymentMomentIn(Date.UTC(2027, 0, 5), minutes)).toThrow(/minutes/i);
+      },
+    );
+
+    it("a clock that is not a time is refused", () => {
+      expect(() => firstPaymentMomentIn(Number.NaN, 200)).toThrow(/clock/i);
+    });
+
+    it("the script works the moment out from its own clock and rounds it up the way the app does, before the checkout is built", () => {
+      const script = readFileSync(fileURLToPath(new URL("../../scripts/stripe-test-checkout.ts", import.meta.url)), "utf8");
+      const open = script.slice(script.indexOf("async function openCheckout("), script.indexOf("// read\n"));
+      expect(open).toContain("firstPaymentSeconds(firstPaymentMomentIn(Date.now(), firstPaymentInMinutes))");
+      expect(open.indexOf("firstPaymentSeconds(firstPaymentMomentIn(")).toBeLessThan(open.indexOf("buildTestCheckoutParams({"));
+      expect(open).toContain("firstPaymentSeconds: anchor");
+      expect(script).toContain('from "../lib/billing/first-payment"');
+      // What is sent is copied name by name, and both settings are among the names.
+      expect(script).toContain("billing_cycle_anchor");
+      expect(script).toContain("proration_behavior");
+    });
+  });
+
+  describe("what the tool prints for it", () => {
+    const when = (seconds: number) => `<${seconds}>`;
+
+    it("the case's own line says what Stripe's page should say: nothing today, then the price from the first payment's date", () => {
+      const price = PRICES.find((entry) => entry.lookupKey === early.lookupKey);
+      expect(early.expect).toBe(`Stripe's page should say $0.00 due today, then ${dollars(price?.cents ?? 0)} starting on the first payment's date (D-24)`);
+    });
+
+    it("an opened checkout says when the first payment is set for, how far ahead, and what the page should say with that date", () => {
+      const price = PRICES.find((entry) => entry.lookupKey === early.lookupKey);
+      expect(firstPaymentLines(early, ANCHOR, 200, when)).toEqual([
+        `first payment set for: <${ANCHOR}>, 200 minutes ahead`,
+        `Stripe's page should say: $0.00 due today, then ${dollars(price?.cents ?? 0)} starting on that date`,
+        "no trial is sent, and nothing is charged for the time before the first payment",
+      ]);
+    });
+
+    it("a case charged at the purchase prints none of it", () => {
+      expect(firstPaymentLines(caseOf("ca"), ANCHOR, 200, when)).toEqual([]);
+      expect(firstPaymentLines(early, null, null, when)).toEqual([]);
+    });
+  });
+
+  describe("open's --first-payment-in", () => {
+    it("the early-user case takes a number of minutes, on either path, the option before or after the case", () => {
+      expect(readTestCommand(["open", "founders", "--first-payment-in", "125"])).toEqual({
+        status: "ok",
+        command: "open",
+        testCase: early,
+        path: "managed",
+        firstPaymentInMinutes: 125,
+      });
+      expect(readTestCommand(["open", "--first-payment-in", "480", "--path", "stand-in", "founders"])).toEqual({
+        status: "ok",
+        command: "open",
+        testCase: early,
+        path: "stand-in",
+        firstPaymentInMinutes: 480,
+      });
+      expect(readTestCommand(["open", "founders", "--first-payment-in", String(MOST_FIRST_PAYMENT_MINUTES)])).toMatchObject({
+        status: "ok",
+        firstPaymentInMinutes: MOST_FIRST_PAYMENT_MINUTES,
+      });
+    });
+
+    it.each([["124"], ["0"], ["-200"], ["200.5"], ["2h"], ["two hundred"], [""], ["1e3"], ["0200"], [String(27 * 24 * 60 + 1)], ["99999999999"]])(
+      "refuses %s minutes: a whole number from 125",
+      (minutes) => {
+        const said = refusal(["open", "founders", "--first-payment-in", minutes]);
+        expect(said).toContain(`a whole number of minutes from ${LEAST_FIRST_PAYMENT_MINUTES} to ${MOST_FIRST_PAYMENT_MINUTES}`);
+        expect(said).toContain("Nothing was read or changed.");
+      },
+    );
+
+    it("refuses it with nothing after it, and given twice", () => {
+      expect(refusal(["open", "founders", "--first-payment-in"])).toContain("--first-payment-in");
+      expect(refusal(["open", "founders", "--first-payment-in", "200", "--first-payment-in", "300"])).toContain("twice");
+    });
+
+    it.each(["ca", "uk", "eu"])("refuses it for case %s, which is charged at the purchase", (id) => {
+      const said = refusal(["open", id, "--first-payment-in", "200"]);
+      expect(said).toContain("--first-payment-in only goes with the founders case");
+      expect(said).toContain("Nothing was read or changed.");
+    });
+
+    it.each([
+      ["read", ["read", "cs_test_a1", "--first-payment-in", "200"]],
+      ["subscription", ["subscription", "cus_x1", "--first-payment-in", "200"]],
+      ["renew", ["renew", "cus_x1", "--first-payment-in", "200"]],
+      ["cases", ["cases", "--first-payment-in", "200"]],
+    ])("refuses it on %s", (_name, args) => {
+      expect(refusal(args)).toContain("Unknown option");
+    });
+
+    it("the way open is typed names it", () => {
+      expect(refusal(["open", "ca", "uk"])).toContain("open <case> [--path managed|stand-in] [--first-payment-in <minutes>]");
+    });
+  });
+
+  describe("the two headers say what the case does now", () => {
+    const header = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8").split("*/")[0].replace(/\s*\n \*\s*/g, " ");
+
+    it.each(["./test-checkout.ts", "../../scripts/stripe-test-checkout.ts"])("%s no longer says the early user starts paying now", (path) => {
+      expect(header(path)).not.toMatch(/starts? paying now/);
+      expect(header(path)).toContain("first payment");
+      expect(header(path)).toContain("$0.00 due today");
+    });
+
+    it("the script's header says how the minutes are typed, the default and the least", () => {
+      const said = header("../../scripts/stripe-test-checkout.ts");
+      expect(said).toContain("--first-payment-in <minutes>");
+      expect(said).toContain(`${DEFAULT_FIRST_PAYMENT_MINUTES} unless told`);
+      expect(said).toContain(`never under ${LEAST_FIRST_PAYMENT_MINUTES}`);
+    });
+
+    it("the script's header says the read-back of a plan shows the anchor and ends nothing", () => {
+      const said = header("../../scripts/stripe-test-checkout.ts");
+      expect(said).toContain("billing anchor and whether it is still ahead");
+      expect(said).toContain("cancels nothing by itself");
+    });
   });
 });
 
@@ -488,7 +772,7 @@ describe("when Stripe refuses a test checkout: drop one optional parameter, give
   it("optionalParamsIn lists the optional parameters a checkout carries", () => {
     const withEmail = buildTestCheckoutParams({ testCase: caseOf("ca"), path: "managed", priceId: PRICE_ID });
     expect(optionalParamsIn(withEmail)).toEqual(ALL_SENT);
-    const withCustomer = buildTestCheckoutParams({ testCase: caseOf("founders"), path: "managed", priceId: PRICE_ID, customerId: "cus_x1" });
+    const withCustomer = build({ testCase: caseOf("founders"), path: "managed", priceId: PRICE_ID, customerId: "cus_x1" });
     expect(optionalParamsIn(withCustomer)).toEqual(["client_reference_id", "metadata", "subscription_data.metadata", "customer"]);
     const bare = buildTestCheckoutParams({ testCase: caseOf("ca"), path: "managed", priceId: PRICE_ID, drop: [...OPTIONAL_CHECKOUT_PARAMS] });
     expect(optionalParamsIn(bare)).toEqual([]);
@@ -563,12 +847,19 @@ describe("readTestCommand: the tool's command reader", () => {
   });
 
   it.each(TEST_CASES.map((testCase) => [testCase.id, testCase] as const))("accepts open %s and defaults to the managed path", (id, testCase) => {
-    expect(readTestCommand(["open", id])).toEqual({ status: "ok", command: "open", testCase, path: "managed" });
+    // Plan 30-12: the answer also says how far ahead the first payment is set. Only the early-user case has one.
+    expect(readTestCommand(["open", id])).toEqual({
+      status: "ok",
+      command: "open",
+      testCase,
+      path: "managed",
+      firstPaymentInMinutes: id === EARLY_USER_CASE ? DEFAULT_FIRST_PAYMENT_MINUTES : null,
+    });
   });
 
   it("accepts open with either path, the option before or after the case", () => {
-    expect(readTestCommand(["open", "uk", "--path", "stand-in"])).toEqual({ status: "ok", command: "open", testCase: caseOf("uk"), path: "stand-in" });
-    expect(readTestCommand(["open", "--path", "managed", "eu"])).toEqual({ status: "ok", command: "open", testCase: caseOf("eu"), path: "managed" });
+    expect(readTestCommand(["open", "uk", "--path", "stand-in"])).toEqual({ status: "ok", command: "open", testCase: caseOf("uk"), path: "stand-in", firstPaymentInMinutes: null });
+    expect(readTestCommand(["open", "--path", "managed", "eu"])).toEqual({ status: "ok", command: "open", testCase: caseOf("eu"), path: "managed", firstPaymentInMinutes: null });
   });
 
   it("accepts read with a test session id", () => {
@@ -1118,6 +1409,8 @@ describe("summariseSubscription: what a plan is on, and where it is going", () =
     managedPayments: true,
     scheduled: [],
     pendingUpdate: false,
+    billingAnchor: 1797408000,
+    periodStart: 1797408000,
     periodEnd: 1800000000,
     cancelAt: null,
     canceledAt: null,
@@ -1243,6 +1536,8 @@ describe("subscriptionLines: what the tool prints for a plan's state, its last b
     managedPayments: true,
     scheduled: [],
     pendingUpdate: false,
+    billingAnchor: 1797408000,
+    periodStart: 1797408000,
     periodEnd: 1800000000,
     cancelAt: null,
     canceledAt: null,
@@ -1252,11 +1547,16 @@ describe("subscriptionLines: what the tool prints for a plan's state, its last b
     ...over,
   });
 
-  const lines = (over: Partial<ObservedSubscription>) => subscriptionLines(summariseSubscription(plan(over)), when);
+  /** The tool's own clock in these tests, in seconds: part-way through the plan's first period. */
+  const NOW = 1798000000;
+  const lines = (over: Partial<ObservedSubscription>, now = NOW) => subscriptionLines(summariseSubscription(plan(over)), when, now);
 
-  it("a paid-up plan: status, the paid period's end, not ending, the bill and its one charge", () => {
+  // Plan 30-12 (D-24): the read-back also says the billing anchor, whether it is still ahead, and the period's start.
+  it("a paid-up plan: status, the anchor behind it, the period's start and end, not ending, the bill and its one charge", () => {
     expect(lines({})).toEqual([
       "status: active",
+      "billing anchor: <1797408000>, passed",
+      "period started: <1797408000>",
       "paid period ends: <1800000000>",
       "set to end: no",
       "cancelled on: not cancelled",
@@ -1291,6 +1591,8 @@ describe("subscriptionLines: what the tool prints for a plan's state, its last b
     });
     expect(said).toEqual([
       "status: past_due",
+      "billing anchor: <1797408000>, passed",
+      "period started: <1797408000>",
       "paid period ends: <1800000000>",
       "set to end: no",
       "cancelled on: not cancelled",
@@ -1336,6 +1638,60 @@ describe("subscriptionLines: what the tool prints for a plan's state, its last b
     const none = lines({ latestBill: null, charges: [] });
     expect(none).toContain("last bill: none");
     expect(none.join("\n")).not.toContain("charges on the last bill");
+  });
+
+  describe("a plan bought in the free month, before its first payment (plan 30-12, D-24)", () => {
+    /** As the sitting hopes to read it: the anchor ahead, and no bill yet. What Stripe really reports is what is being learned. */
+    const waiting = { billingAnchor: 1800012000, periodStart: 1800000000, periodEnd: 1800012000, latestBill: null, charges: [] };
+
+    it("says Stripe's state, the anchor and that it is still ahead, the period's start and end, no bill, and that it is not set to end", () => {
+      expect(lines(waiting, 1800000600)).toEqual([
+        "status: active",
+        "billing anchor: <1800012000>, still ahead",
+        "period started: <1800000000>",
+        "paid period ends: <1800012000>",
+        "set to end: no",
+        "cancelled on: not cancelled",
+        "last bill: none",
+      ]);
+    });
+
+    it("the anchor is ahead up to the second before it, and passed at its own second and after", () => {
+      expect(lines(waiting, 1800011999)).toContain("billing anchor: <1800012000>, still ahead");
+      expect(lines(waiting, 1800012000)).toContain("billing anchor: <1800012000>, passed");
+      expect(lines(waiting, 1800012001)).toContain("billing anchor: <1800012000>, passed");
+    });
+
+    it("a first bill of nothing, if Stripe makes one, is printed with its state and amount like any other", () => {
+      const said = lines({ ...waiting, latestBill: bill({ id: "in_x0", total: 0, amountPaid: 0 }), charges: [] }, 1800000600);
+      expect(said).toContain("last bill: in_x0, paid, total 0.00 usd (0), paid 0.00 usd (0), pay page: yes");
+      expect(said).toContain("charges on the last bill: none found");
+    });
+
+    it("cancelled before the first payment: it says when it is set to end, beside the anchor", () => {
+      const said = lines({ ...waiting, cancelAt: 1800012000, canceledAt: 1800000300 }, 1800000600);
+      expect(said).toContain("billing anchor: <1800012000>, still ahead");
+      expect(said).toContain("set to end: <1800012000>");
+      expect(said).toContain("cancelled on: <1800000300> (reason given: none)");
+    });
+
+    it("an anchor or a period's start Stripe does not report says so, never a made-up time", () => {
+      expect(lines({ billingAnchor: null })).toContain("billing anchor: not reported");
+      expect(lines({ periodStart: null })).toContain("period started: not reported");
+    });
+
+    it("a clock that is not a time says nothing about ahead or passed", () => {
+      expect(lines(waiting, Number.NaN)).toContain("billing anchor: <1800012000>");
+    });
+
+    it("the read-back ends nothing: it only makes lines, and the script reads the plan and writes nothing for it", () => {
+      const script = readFileSync(fileURLToPath(new URL("../../scripts/stripe-test-checkout.ts", import.meta.url)), "utf8");
+      const show = script.slice(script.indexOf("async function observeSubscription("), script.indexOf("// renew"));
+      expect(show).toContain("billingAnchor:");
+      expect(show).toContain("periodStart:");
+      expect(show).toContain("subscriptionLines(summary, when, ");
+      expect(show).not.toMatch(/\.(?:update|create|cancel|del|delete)\s*\(/);
+    });
   });
 
   it("a bill with no status says so", () => {
