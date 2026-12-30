@@ -18,7 +18,7 @@ still off (`SHAPER_TIERS_LIVE=interim`), about a week before launch day.
   "Early user", never "founder". No sentence may read as a refund of more than was paid.
 - **D-02: The terms and privacy drafts in `words/` are the starting text.** No lawyer reads them (his ruling). `words/CHANGES.md` says why each
   line changed. Stripe takes the payment as merchant of record; the plan comes from us.
-- **D-03: The refund rule:** a full refund within 14 days of the first payment, once for each shaper. No refund after, except where the law gives one.
+- **D-03: The refund rule.** a full refund within 14 days of the first payment, once for each shaper. No refund after, except where the law gives one.
 - **D-04: The email is a thank-you that feels like a reward,** `words/notice-draft.txt`, with half off in it, an unsubscribe link and a link to the
   pricing page's side-by-side table. It goes to everyone with an account, about 260. He presses send; no agent does. A test
   copy reaches him first.

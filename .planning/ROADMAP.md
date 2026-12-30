@@ -621,7 +621,26 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
   4. Before launch day every shaper with an account is told — by email, and on the site for anyone visiting — about the tiers, the founders' reward and `.brd` export and Open as a Board moving to the low tier, with the date it all starts.
   5. From the day the notice goes out until launch day, `/pricing` opens to be read: the three plans, their prices, the board limits and the side-by-side table, the day plans start in place of every buying button, and the early users' free month and half price said plainly. Nothing can be bought, no plan is marked as the reader's own, and on launch day the page becomes the ordinary one by itself. The day is one server setting; without it the page stays "not found", as today. *(The founder, 2026-12-29, so the email can link to the tick list.)*
 
-**Plans**: TBD
+**Plans**: 7 plans in 4 waves (planned 2026-12-30; no UI-SPEC, as in 27 to 30; never more than two builders at once)
+
+**Wave 1**
+
+- [ ] 31-01-PLAN.md — Every new word on one page for the founder, and one helper for calendar days
+
+**Wave 2** *(blocked on Wave 1; shares no file with 30-11 to 30-13)*
+
+- [ ] 31-02-PLAN.md — The new terms and privacy page ready to go live in one command, with a guard against an unfilled day
+- [ ] 31-03-PLAN.md — The one launch-day setting, every date worked out from it, and the FAQ page
+
+**Wave 3** *(blocked on Wave 2; 31-05 and 31-06 also wait for Phase 30's plans 30-11 to 30-13; two builders at a time)*
+
+- [ ] 31-04-PLAN.md — The thank-you email, the list of addresses and the founder's sheet for sending it
+- [ ] 31-05-PLAN.md — The pricing page opens to be read before launch, and the server's refusal to sell is pinned
+- [ ] 31-06-PLAN.md — The foot of every page links to Pricing and the FAQ, and Your plan links to the FAQ
+
+**Wave 4** *(blocked on Wave 3)*
+
+- [ ] 31-07-PLAN.md — The note on the site until launch day, the go-live page, the founder's walk sheet and the phase's gate
 **UI hint**: yes
 
 ### Phase 32: Test Money Run-Through and Go-Live
