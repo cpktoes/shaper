@@ -625,7 +625,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 **Wave 1**
 
-- [ ] 31-01-PLAN.md — Every new word on one page for the founder, and one helper for calendar days
+- [x] 31-01-PLAN.md — Every new word on one page for the founder, and one helper for calendar days
 
 **Wave 2** *(blocked on Wave 1; shares no file with 30-11 to 30-13)*
 
