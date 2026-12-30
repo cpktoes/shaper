@@ -110,13 +110,15 @@ The first four are an agent's, on your word. Do them on the day the branch is pu
 - It can be sent from the day after go-live day until the new-terms day minus 14, and before launch day. The command that
   makes the email refuses any other day.
 - The note on the site is the notice in the app that the terms and the privacy page promise. It is up from go-live day.
+- **The email is what gives the 14 days' notice of the new terms.** The note stands only while a launch day is set and plans
+  are off, and a shaper may not open the site in that time. So don't leave the email out.
 
 ## If a day moves
 
 - **Launch day moves:** change `SHAPER_LAUNCH_DAY` and deploy again. Nothing else: the terms hold no launch date. The note comes
   back for everyone who had put it away. If the email has gone out, it named the old day, so shapers need telling.
 - **Launch day passes and plans are still off:** nothing breaks. The pages and the note say plans start soon, and name no
-  launch day.
+  launch day. The note comes back once for a shaper who had put it away.
 - **The email slips past its last day:** run the command again with the same notice day, which it still takes, and a later new-terms day. Write the
   two words pages again, `npm test`, commit and push. Then send.
 
