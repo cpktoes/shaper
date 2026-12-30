@@ -20,7 +20,7 @@ new pages go up, the email goes out, and plans are switched on for every shaper 
 
 ### Defaults he was not asked about
 - **D-06: The days, worked back from January 4.** Thursday Dec 31: both test-money sittings (the first can start at 12:40 PM Pacific) and the Phase 31 walk.
-  Friday Jan 1: migrations 0023 and 0024, then the push with the new pages (the notice day). Saturday Jan 2: the email. Monday Jan 4, between 4 in the morning
+  Friday Jan 1: migrations 0023 and 0024, then the push with the new pages (the notice day). Saturday Jan 2: the email, unless D-10 stands. Monday Jan 4, between 4 in the morning
   and 4 in the afternoon Pacific: mark the early users, switch on, the real purchase and the refund. One day of slack: the pages on Jan 2 and the email on Jan 3
   still keep January 4. The new-terms day leaves room for that: January 17.
 - **D-07: Nothing public names January 4 until the pages go up.** Until then a slip costs nothing. After the email it can't be moved quietly. So the pages go up
@@ -29,6 +29,11 @@ new pages go up, the email goes out, and plans are switched on for every shaper 
   founder) and UF-10 (a wrong key must not empty a shaper's plan). IN-07, AFTER-01 to AFTER-07, the newsletter and the postal address stay after launch.
 - **D-09: As few sittings for him as can be.** What Phase 29's sittings and Phase 30's two already prove is not walked again. What LAUNCH-01 still needs is folded
   into Phase 30's sittings, or into one more short one.
+- **D-10: No launch email; the thank-you goes in the app (an orchestrator default of 2026-12-30, his word pending).** Resend's support answered the founder the
+  same day: signing up without being asked about email isn't consent to a promotional email, an unsubscribe link doesn't change that, and nothing is approved
+  in advance. Sending anyway could pause the account that also carries the Contact page. So after launch a signed-in early user sees the thank-you, their free
+  month and their half-price day in the app, and the notice of the new terms stands there until those terms apply. The cost: a shaper who doesn't open the
+  app before March 4 misses the half price. The email's builder and send sheet stay in the repo, unused.
 </decisions>
 
 <canonical_refs>
