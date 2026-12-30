@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PricingFooterLink } from "@/components/pricing-footer-link";
+import { FaqFooterLink, PricingFooterLink } from "@/components/pricing-footer-link";
 import { TERMS_ROUTE } from "@/lib/legal/documents";
 import { PRIVACY_ROUTE } from "@/lib/privacy/copy";
 import { copyrightNotice } from "@/lib/site/footer";
@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
  * room keeps its links clear of the floating Undo/Redo pair, like every other last row.
  *
  * Small muted type, a faint rule above it (the founder: "a faint line separating the last controls
- * from the copyright text"), one line where it fits and the two links wrapped under the notice on
+ * from the copyright text"), one line where it fits and the links wrapped under the notice on
  * a narrow column (P-6). On a touch screen each link gets a 44-dot finger box drawn by an invisible
  * `::after` block, so the line itself never grows. Never printed: `data-print-hide` for the order
  * form's own print rules, `print:hidden` everywhere else.
@@ -26,8 +26,8 @@ import { cn } from "@/lib/utils";
  * browser can disagree about the year in the minutes around New Year across time zones; the span
  * then keeps the server's text instead of warning.
  *
- * Once charging has started a Pricing link stands before Terms (Phase 27, D-05); until then `PricingFooterLink` draws
- * nothing and the footer is as it always was.
+ * While the pricing page and the FAQ can be opened, a Pricing link (Phase 27, D-05) and a FAQ link (Phase 31, D-10) stand
+ * before Terms; at any other time the two draw nothing and the footer is as it always was.
  */
 
 const FOOTER_LINK =
@@ -55,6 +55,7 @@ export function SiteFooter({ className }: { className?: string }) {
       <span suppressHydrationWarning>{copyrightNotice()}</span>
       <span className="flex gap-x-3">
         <PricingFooterLink className={FOOTER_LINK} />
+        <FaqFooterLink className={FOOTER_LINK} />
         <Link href={TERMS_ROUTE} className={FOOTER_LINK}>
           Terms
         </Link>

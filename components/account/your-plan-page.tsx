@@ -48,6 +48,10 @@
  * A plan bought in the free month and not yet charged says the day of its first payment where a plan that renews says
  * its renewal's day (plan 30-11, D-24). Cancelled before that payment, it says it won't be charged (plan 30-12).
  *
+ * **The FAQ (Phase 31, D-10).** The page's last line is a quiet link to the plan questions and answers, under everything
+ * else and outside the plan's own block. It is a plain link that loads the FAQ whole, so Clerk's window closes behind it,
+ * and it is drawn only while the FAQ can be opened.
+ *
  * The look is Your data's own (`YOUR_DATA_CLASSES`): the live theme's colours, and every button 44 dots tall under a
  * finger. Every word is in `lib/billing/billing-copy.ts`. A day is written in the shaper's own time zone.
  */
@@ -57,10 +61,12 @@ import { openPortal, readMyPlan, type MyPlanResult, type OpenPortalResult } from
 import { YOUR_DATA_CLASSES as CLASSES } from "@/components/account/your-data-classes";
 import { closeStripeTab, goToStripe, onPlanReadAgain, openStripeTab } from "@/components/billing/stripe-tab";
 import { YourPlanDialog } from "@/components/billing/your-plan-dialog";
+import { usePlansPagesOpen } from "@/components/launch/plans-open-provider";
 import { BILLING_COPY, type PlanInterval } from "@/lib/billing/billing-copy";
 import { EARLY_USER_COPY, cancelledNotChargedLine, firstPaymentLine, freeMonthLines, moveUpHowLine, noPlanLines } from "@/lib/billing/early-user-copy";
 import { fixedPlanView, planButtonsOf, planViewDayText, type PlanButton, type PlanView, type PortalPage } from "@/lib/billing/plan-view";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
+import { FAQ_LINKS, FAQ_ROUTE } from "@/lib/faq/faq-links";
 import { requestAgreement } from "@/lib/pricing/choose-plan";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
 import { cn } from "@/lib/utils";
@@ -161,6 +167,7 @@ export function YourPlanPage({
   // True from a press until its answer is dealt with, and for good once this tab is leaving. Held in a ref as well
   // as on the buttons, so a second press in the same instant, before the buttons are redrawn dimmed, starts nothing.
   const pressed = useRef(false);
+  const faqOpen = usePlansPagesOpen();
 
   useEffect(() => {
     // Which asking is the latest. An older answer that arrives after a newer asking is dropped, as is any once the page has gone.
@@ -230,6 +237,16 @@ export function YourPlanPage({
         {body}
       </div>
       {after}
+      {/* Drawn once the page has its answer, so it never moves down under a press. */}
+      {faqOpen && answer !== null && (
+        <a
+          href={FAQ_ROUTE}
+          data-your-plan-faq
+          className="self-start rounded-sm text-sm text-surf-ink-muted underline underline-offset-4 hover:text-surf-ink focus-ring-accent coarse:inline-flex coarse:min-h-11 coarse:items-center"
+        >
+          {FAQ_LINKS.link}
+        </a>
+      )}
     </div>
   );
 
