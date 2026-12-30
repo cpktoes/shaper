@@ -583,6 +583,8 @@ export function fakeBilling(): FakeBilling {
           paidCancelAt: row.paidCancelAt,
           pastDueSince: row.pastDueSince,
           foundingLaunchAt: row.foundingLaunchAt,
+          // What the plan really charges rides along, as in the real read of the record (`readAccountEntitlement`).
+          paidAmountCents: row.paidAmountCents,
         };
       },
     },

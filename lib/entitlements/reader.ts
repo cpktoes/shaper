@@ -62,6 +62,7 @@ import {
   GRANT_TIERS,
   LIMITS,
   TIER_IDS,
+  TIER_PRICE_CENTS,
   TODAY_PRO_FEATURES,
   tierHas,
   type FeatureId,
@@ -105,6 +106,10 @@ export type TierView = (typeof TIER_VIEWS)[number];
  * stops, and when a card first failed. What they mean is `paidStanding`'s decision alone. About an early user (Phase
  * 30): the launch moment, optional too, so a record with none is not an early user's. What it means is `earlyStanding`'s
  * decision alone.
+ *
+ * `paidAmountCents` (30-REVIEW WR-01) is what the stored plan really charges each period, in cents, as last read from
+ * Stripe. Only `earlyStanding` reads it, for one thing: whether a first payment is still ahead. Nothing that decides
+ * what an account may open looks at it. Optional like the rest: a record with none holds no price.
  */
 export interface AccountRecord {
   grantTier: string | null;
@@ -115,6 +120,7 @@ export interface AccountRecord {
   paidCancelAt?: Date | null;
   pastDueSince?: Date | null;
   foundingLaunchAt?: Date | null;
+  paidAmountCents?: number | null;
 }
 
 /** A pretend record on the high tier with no end date, for the browser suite's signed-out stand-ins. Never stored. */
@@ -257,9 +263,12 @@ export interface EarlyStanding {
  * - `freeMonthEnds` is the free month's end for as long as the month is open by the calendar, whatever the account
  *   holds. It is what a checkout sets a first payment by (plan 30-11, D-24).
  * - `firstPaymentAt` is the stored paid time's end while a plan bought in the free month waits for its first payment:
- *   the month is open, Stripe's word for the stored plan is `active` or `trialing`, and that end is still ahead and no
- *   later than the free month's end, counted in the whole seconds Stripe counts in. Cancelled or not. A plan that
- *   renews later than the free month ends was charged the day it was bought, and has no first payment ahead.
+ *   the month is open, Stripe's word for the stored plan is `active` or `trialing`, that end is still ahead and no
+ *   later than the free month's end, counted in the whole seconds Stripe counts in, and what the stored plan charges
+ *   is an early user's price for that plan (`chargesEarlyPrice`). Cancelled or not. A plan that renews later than the free
+ *   month ends was charged the day it was bought, and has no first payment ahead. Neither has a plan paid for before
+ *   the launch moment, which renews inside the free month at the usual price (30-REVIEW WR-01): the dates alone
+ *   cannot tell it from a plan bought in the month, and the price can.
  * - `firstPaymentTier` is the stored plan that payment is for, named only where there is such a payment (plan 30-12).
  *
  * The dates and both windows come from `foundingWindow`, the one rule for them. The ends count as every end here does:
@@ -286,11 +295,36 @@ export function earlyStanding(record: AccountRecord | null, now: Date): EarlySta
 }
 
 /**
+ * Does the stored plan charge an early user's price (30-REVIEW WR-01)? True only when the stored tier is one of the
+ * two paid plans and the stored figure, a whole number of cents, is exactly half that plan's price in the tier table,
+ * by the month or by the year.
+ *
+ * An early user's price is half the normal one (Phase 24, D-08). The four figures themselves are typed once, in the
+ * price list (`lib/billing/stripe-catalog.ts`), which this file may never import: a browser loads the reader, and the
+ * price list is kept from every browser. So the figure is worked out here from the tier table, never typed, and two
+ * tests hold it to the price list: one holds every early price there to exactly half its normal one, and one holds
+ * this answer to the price list's own rule (`isEarlyPrice`) for all eight prices.
+ *
+ * The record holds no billing period, so either of the plan's two half prices is taken. That is safe because no early
+ * price of a plan equals a normal price of it (a test holds that too). No figure, a figure that is not a whole number
+ * of cents, and a stored tier that is neither plan are each false.
+ */
+function chargesEarlyPrice(record: AccountRecord): boolean {
+  const tier = PAID_TIERS.find((candidate) => candidate === record.paidTier);
+  const cents = record.paidAmountCents;
+  if (tier === undefined || typeof cents !== "number" || !Number.isInteger(cents) || cents <= 0) return false;
+  return Object.values(TIER_PRICE_CENTS[tier]).some((normal) => cents * 2 === normal);
+}
+
+/**
  * The stored paid time's end, when it is the first payment of a plan bought in the free month and still ahead (see
- * `earlyStanding`). `freeMonthEnds` is the free month's end while the month is open, and null once it is not.
+ * `earlyStanding`). `freeMonthEnds` is the free month's end while the month is open, and null once it is not. A plan
+ * that does not charge an early user's price has no first payment ahead: with no price stored, or at the usual price,
+ * it is a plan that was charged in the ordinary way, such as one paid for before the launch moment.
  */
 function firstPaymentAhead(record: AccountRecord, freeMonthEnds: Date | null, now: Date): Date | null {
   if (freeMonthEnds === null) return null;
+  if (!chargesEarlyPrice(record)) return null;
   if (record.paidStatus !== "active" && record.paidStatus !== "trialing") return null;
   const paidUntil = timeOf(record.paidPeriodEnd);
   if (paidUntil === null || !(paidUntil > now.getTime())) return null;

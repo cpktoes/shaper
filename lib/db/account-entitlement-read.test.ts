@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { isEarlyPrice } from "@/lib/billing/plan-state";
 import { PRICES } from "@/lib/billing/stripe-catalog";
 import { foundingDates } from "@/lib/entitlements/founding";
 import { earlyStanding, entitlementsFor } from "@/lib/entitlements/reader";
@@ -7,9 +10,12 @@ import { accountEntitlements } from "./schema";
 /**
  * The account's own record as the one reader is handed it (`readAccountEntitlement`), run against a pretend
  * database. Added for 30-REVIEW WR-01: a plan paid for before the launch moment renews inside the free month, and its
- * record has the shape of a plan bought in the free month. The price tells them apart, so the read now also says
- * whether what the stored plan charges is the early user's price for that plan and period, by the price list. The
- * reader itself may not hold the price list (a browser loads the reader), which is why the read answers it.
+ * record has the shape of a plan bought in the free month. The price tells them apart, so the read now also brings
+ * back what the stored plan really charges, and the reader holds that figure against half the tier table's price.
+ *
+ * The reader may not import the price list (a browser loads the reader), and neither may this read (the files that
+ * call it are reached from pages). So the last block here is what ties the two together: every price in the price
+ * list is put through the read and the reader, and an early price is a first payment ahead and a usual one is not.
  *
  * No price is typed here: each is the price list's own.
  */
@@ -87,17 +93,16 @@ describe("the account's own record, as the reader is handed it", () => {
     expect(fake.built.limits).toEqual([1]);
   });
 
-  it("it reads the eight columns the reader takes and the two the price is judged by, and no Stripe id", async () => {
+  it("it reads the nine columns the reader takes, the plan's price among them, and no Stripe id", async () => {
     fake.answer.rows = [rowOf()];
     await readAccountEntitlement(USER);
     expect(Object.keys(fake.built.selects[0]).sort()).toEqual(
-      ["foundingLaunchAt", "grantEndsAt", "grantTier", "paidAmountCents", "paidCancelAt", "paidInterval", "paidPeriodEnd", "paidStatus", "paidTier", "pastDueSince"].sort(),
+      ["foundingLaunchAt", "grantEndsAt", "grantTier", "paidAmountCents", "paidCancelAt", "paidPeriodEnd", "paidStatus", "paidTier", "pastDueSince"].sort(),
     );
-    expect(fake.built.selects[0].paidInterval).toBe(accountEntitlements.paidInterval);
     expect(fake.built.selects[0].paidAmountCents).toBe(accountEntitlements.paidAmountCents);
   });
 
-  it("what it answers is the reader's record: the price itself and the period are not handed on, only whether the price is the early user's", async () => {
+  it("what it answers is the reader's record, with what the plan really charges on it", async () => {
     const early = PRICES.find((price) => price.set === "founders" && price.tier === "low" && price.interval === "month")!;
     fake.answer.rows = [rowOf({ paidAmountCents: early.cents })];
     expect(await readAccountEntitlement(USER)).toEqual({
@@ -109,28 +114,44 @@ describe("the account's own record, as the reader is handed it", () => {
       paidCancelAt: null,
       pastDueSince: null,
       foundingLaunchAt: LAUNCH,
-      paidAtEarlyPrice: true,
+      paidAmountCents: early.cents,
     });
+  });
+
+  it("the read reaches no billing file: the files that call it are reached from pages, and the price list is kept from every browser", () => {
+    const source = readFileSync(fileURLToPath(new URL("./queries.ts", import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const imports = [...source.matchAll(/\bfrom\s*["']([^"']+)["']/g)].map((found) => found[1]);
+    expect(imports.length).toBeGreaterThan(5);
+    expect(imports.filter((specifier) => /billing|stripe/i.test(specifier))).toEqual([]);
   });
 });
 
-describe("whether the stored plan charges the early user's price (30-REVIEW WR-01)", () => {
+describe("the record as read, through the reader: every price in the price list (30-REVIEW WR-01)", () => {
   const read = async (over: Record<string, unknown>) => {
     fake.answer.rows = [rowOf(over)];
     return (await readAccountEntitlement(USER))!;
   };
 
-  it.each(PRICES.filter((price) => price.set === "founders").map((price) => [price.lookupKey, price] as const))("%s: yes, and the reader sees a first payment ahead", async (_key, price) => {
+  it("the price list holds four early prices and four usual ones, and the reader's answer is the price list's own rule for each", async () => {
+    expect(PRICES.filter((price) => price.set === "founders")).toHaveLength(4);
+    expect(PRICES.filter((price) => price.set === "normal")).toHaveLength(4);
+    for (const price of PRICES) {
+      const record = await read({ paidTier: price.tier, paidInterval: price.interval, paidAmountCents: price.cents });
+      const ahead = (earlyStanding(record, TEN_DAYS_IN)?.firstPaymentAt ?? null) !== null;
+      expect(ahead, price.lookupKey).toBe(isEarlyPrice(price.tier, price.interval, price.cents));
+      expect(ahead, price.lookupKey).toBe(price.set === "founders");
+    }
+  });
+
+  it.each(PRICES.filter((price) => price.set === "founders").map((price) => [price.lookupKey, price] as const))("%s: the reader sees a first payment ahead", async (_key, price) => {
     const record = await read({ paidTier: price.tier, paidInterval: price.interval, paidAmountCents: price.cents });
-    expect(record.paidAtEarlyPrice).toBe(true);
     expect(earlyStanding(record, TEN_DAYS_IN)).toMatchObject({ firstPaymentAt: ENDS, firstPaymentTier: price.tier });
   });
 
   it.each(PRICES.filter((price) => price.set === "normal").map((price) => [price.lookupKey, price] as const))(
-    "%s, a plan paid for before the launch moment: no, and the reader sees no first payment ahead",
+    "%s, a plan paid for before the launch moment: the reader sees no first payment ahead",
     async (_key, price) => {
       const record = await read({ paidTier: price.tier, paidInterval: price.interval, paidAmountCents: price.cents });
-      expect(record.paidAtEarlyPrice).toBe(false);
       const standing = earlyStanding(record, TEN_DAYS_IN)!;
       expect(standing.firstPaymentAt).toBeNull();
       expect(Object.keys(standing)).not.toContain("firstPaymentTier");
@@ -141,13 +162,17 @@ describe("whether the stored plan charges the early user's price (30-REVIEW WR-0
 
   it.each([
     ["no price stored", { paidAmountCents: null }],
-    ["no period stored", { paidInterval: null, paidAmountCents: PRICES.find((price) => price.lookupKey === "founders_low_month")!.cents }],
     ["no plan stored", { paidTier: null, paidAmountCents: PRICES.find((price) => price.lookupKey === "founders_low_month")!.cents }],
-    ["the yearly early price on a plan by the month", { paidAmountCents: PRICES.find((price) => price.lookupKey === "founders_low_year")!.cents }],
     ["the top plan's early price on the lower plan", { paidAmountCents: PRICES.find((price) => price.lookupKey === "founders_high_month")!.cents }],
-  ])("%s: no, so no first payment ahead", async (_name, over) => {
-    const record = await read(over);
-    expect(record.paidAtEarlyPrice).toBe(false);
-    expect(earlyStanding(record, TEN_DAYS_IN)?.firstPaymentAt ?? null).toBeNull();
+    ["the lower plan's early price on the top plan", { paidTier: "high", paidAmountCents: PRICES.find((price) => price.lookupKey === "founders_low_year")!.cents }],
+  ])("%s: no first payment ahead", async (_name, over) => {
+    expect(earlyStanding(await read(over), TEN_DAYS_IN)?.firstPaymentAt ?? null).toBeNull();
+  });
+
+  it("the record holds no billing period, so either of a plan's two early prices is taken: no early price of a plan is a usual price of it", () => {
+    for (const tier of ["low", "high"] as const) {
+      const of = (set: "founders" | "normal") => PRICES.filter((price) => price.set === set && price.tier === tier).map((price) => price.cents);
+      expect(of("founders").filter((cents) => of("normal").includes(cents))).toEqual([]);
+    }
   });
 });

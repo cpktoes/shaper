@@ -493,6 +493,8 @@ describe("the free month, and half price after it (Phase 30)", () => {
   const DATES = foundingDates(LAUNCH)!;
   const early = (now: Date, record: { grantTier?: string | null; grantEndsAt?: Date | null } & Partial<PlanFacts> = {}): EarlyStanding | null =>
     earlyStanding({ grantTier: null, grantEndsAt: null, ...record, foundingLaunchAt: LAUNCH }, now);
+  /** The same plan at the early user's price for its tier and period: half the tier table's, never typed. */
+  const atEarlyPrice = (row: PlanFacts): PlanFacts => ({ ...row, paidAmountCents: TIER_PRICE_CENTS[row.paidTier as "low" | "high"][row.paidInterval as "month" | "year"] / 2 });
   const FREE_MONTH_VIEW: PlanView = {
     kind: "free-month",
     tier: "low",
@@ -580,18 +582,28 @@ describe("the free month, and half price after it (Phase 30)", () => {
   });
 
   it("a paid plan in force is the view, with the free month given up and no day of half price on it (D-11)", () => {
-    // A plan whose paid time ends inside the free month is one bought in it and not yet charged (plan 30-11, D-24):
-    // its view carries the moment of that first payment, read from the standing, and is otherwise the very same view.
-    // A plan whose card has failed has been billed, so it carries none.
+    // A plan at the early user's price whose paid time ends inside the free month is one bought in it and not yet
+    // charged (plan 30-11, D-24): its view carries the moment of that first payment, read from the standing, and is
+    // otherwise the very same view. A plan whose card has failed has been billed, so it carries none.
     for (const [row, firstPaymentAt] of [
-      [renewing(), at(20)],
-      [cancelled(), at(10)],
-      [failing(), null],
-      [renewing({ paidTier: "high", paidInterval: "year" }), at(20)],
+      [atEarlyPrice(renewing()), at(20)],
+      [atEarlyPrice(cancelled()), at(10)],
+      [atEarlyPrice(failing()), null],
+      [atEarlyPrice(renewing({ paidTier: "high", paidInterval: "year" })), at(20)],
     ] as const) {
       const found = planViewOf(row, null, NOW, early(NOW, row));
       expect(found).toEqual({ ...planViewOf(row, null, NOW), firstPaymentAt: firstPaymentAt?.toISOString() ?? null });
       expect(found).toMatchObject({ freeUntil: null, halfPriceUntil: null });
+    }
+    // 30-REVIEW WR-01. The same plans at the usual price, or with no price stored, were paid for before the launch
+    // moment and renew inside the free month: no first payment is ahead, and the view is the same with the standing
+    // and without it.
+    for (const row of [renewing(), cancelled(), renewing({ paidTier: "high", paidInterval: "year" })]) {
+      for (const paidAmountCents of [TIER_PRICE_CENTS[row.paidTier as "low" | "high"][row.paidInterval as "month" | "year"], null]) {
+        const charged = { ...row, paidAmountCents };
+        expect(planViewOf(charged, null, NOW, early(NOW, charged))).toEqual(planViewOf(charged, null, NOW));
+        expect(planViewOf(charged, null, NOW, early(NOW, charged)).firstPaymentAt).toBeNull();
+      }
     }
     // The same plans paid to a day after the free month ends were charged when they were bought: the view is the same
     // with the standing and without it.
@@ -609,7 +621,7 @@ describe("the free month, and half price after it (Phase 30)", () => {
     const TWO_HOURS = 2 * 60 * 60 * 1000;
     const seen = (row: PlanFacts, now: Date) => planViewOf(row, null, now, early(now, row));
     for (const paidInterval of ["month", "year"] as const) {
-      const waiting = renewing({ paidInterval, paidPeriodEnd: ends });
+      const waiting = atEarlyPrice(renewing({ paidInterval, paidPeriodEnd: ends }));
       // Ten days in, and to the last moment a first payment can wait: the page offers the top plan.
       for (const now of [NOW, new Date(ends.getTime() - TWO_HOURS)]) {
         expect(seen(waiting, now), now.toISOString()).toMatchObject({ kind: "paid", interval: paidInterval, canMoveUp: true, firstPaymentAt: ends.toISOString() });
@@ -622,9 +634,16 @@ describe("the free month, and half price after it (Phase 30)", () => {
       }
       // Cancelled, it is on its way out: no offer, as for any cancelled plan.
       expect(seen(cancelled({ paidInterval, paidPeriodEnd: ends, paidCancelAt: ends }), NOW)).toMatchObject({ kind: "ending", canMoveUp: false });
+      // 30-REVIEW WR-01. The lower plan at the usual price, paid for before the launch moment and renewing inside the
+      // free month, is a plan that renews: no first payment on its view, and it moves up as any paid plan does, in
+      // the month's last two hours too.
+      const charged = renewing({ paidInterval, paidPeriodEnd: at(-5, ends), paidAmountCents: TIER_PRICE_CENTS.low[paidInterval] });
+      for (const now of [NOW, new Date(at(-5, ends).getTime() - 1000)]) {
+        expect(seen(charged, now), now.toISOString()).toMatchObject({ kind: "paid", canMoveUp: true, firstPaymentAt: null, halfPrice: false });
+      }
     }
     // The top plan, waiting the same way, has nothing above it.
-    expect(seen(renewing({ paidTier: "high", paidPeriodEnd: ends }), NOW)).toMatchObject({ kind: "paid", canMoveUp: false, firstPaymentAt: ends.toISOString() });
+    expect(seen(atEarlyPrice(renewing({ paidTier: "high", paidPeriodEnd: ends })), NOW)).toMatchObject({ kind: "paid", canMoveUp: false, firstPaymentAt: ends.toISOString() });
     // The first payment taken: the plan renews a month on, and moves up as any paid plan does, at any hour.
     const charged = renewing({ paidPeriodEnd: at(31, ends) });
     for (const now of [new Date(ends.getTime() - 1000), new Date(ends.getTime() + 1000)]) {

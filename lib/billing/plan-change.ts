@@ -65,12 +65,12 @@
  * because the note must never say a plan was ended when none was (29-REVIEW CR-01).
  *
  * No Stripe SDK, no database, no clock. The normal prices are read from the tier table, the one place they are typed.
- * Whether a first payment is still to come is read from the stored copy's own shape (`storedFirstPayment`): no clock
- * is needed for that either.
+ * Whether a first payment is still to come is read from the stored copy's own shape and its price
+ * (`storedFirstPayment`): no clock is needed for that either.
  */
 
 import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
-import { isLiveStatus } from "./plan-state";
+import { isEarlyPrice, isLiveStatus } from "./plan-state";
 import type { BillingInterval, Tier } from "./stripe-catalog";
 
 /** What happened to a plan that the founder is told about. */
@@ -173,16 +173,29 @@ function timeOf(value: unknown): number | null {
 
 /**
  * The moment a stored plan's first payment is set for, read from the record alone: the plan renews (Stripe's word is
- * `active` or `trialing`) and is paid up to a moment after the account's launch and no later than its free month's
- * end, counted in the whole seconds Stripe is told that end in. Null for every other copy. A plan that was charged
- * when it was bought is paid up to a month after that, which is always later than the free month's end.
+ * `active` or `trialing`), is paid up to a moment after the account's launch and no later than its free month's
+ * end, counted in the whole seconds Stripe is told that end in, and charges the early user's price for its plan and
+ * period, by the price list (`isEarlyPrice`). Null for every other copy. A plan that was charged when it was bought
+ * in the free month is paid up to a month after that, which is always later than the free month's end.
+ *
+ * **The price is part of the rule (30-REVIEW WR-01).** The dates alone are not enough. An account that paid for a
+ * plan before the launch moment keeps it, and it renews inside the free month: in force, and paid up to a moment
+ * after the launch and before the free month's end. That plan was charged, at the usual price, and it was once read
+ * here as one waiting for its first payment, so its cancellation was told as "nothing was charged". A plan charged
+ * before launch can never be on the early user's price, and a plan bought in the free month always is. A copy with no
+ * price stored, or no plan or period to hold it against, is not a first payment ahead: what cannot be judged promises
+ * nothing about a charge.
  *
  * It asks no clock: a copy that has this shape is of a plan that was bought in the free month and whose first payment
  * had not been taken when the copy was written. `dates` are the account's own, from the one rule for them.
  */
-export function storedFirstPayment(copy: { status: string | null; periodEnd: Date | null }, dates: { launchAt: Date; freeUntil: Date } | null): Date | null {
+export function storedFirstPayment(
+  copy: { status: string | null; periodEnd: Date | null; tier: string | null; interval: string | null; amountCents: number | null },
+  dates: { launchAt: Date; freeUntil: Date } | null,
+): Date | null {
   if (dates === null) return null;
   if (copy.status !== "active" && copy.status !== "trialing") return null;
+  if (!isEarlyPrice(copy.tier, copy.interval, copy.amountCents)) return null;
   const paidUntil = timeOf(copy.periodEnd);
   const launch = timeOf(dates.launchAt);
   const freeMonthEnds = timeOf(dates.freeUntil);
