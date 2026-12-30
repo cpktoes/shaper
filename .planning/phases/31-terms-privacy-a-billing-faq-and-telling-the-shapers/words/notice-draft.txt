@@ -3,14 +3,16 @@ Draft, 2026-12-29, written again that evening: the founder wants it to feel
 like a reward ("Thanks for being an early subscriber ... To show our
 appreciation for your early support"). No price in figures.
 
-STILL HIS TO DECIDE: the two lines marked [HALF OFF]. With them the email
-probably counts as marketing, and the privacy page, section 3, says "We won't
-send marketing email unless you opt in". Nobody has been asked. Without them it
-is about the reader's own account. See launch-email/rules.md.
+Half off stays in, with an unsubscribe link: the founder is taking the promise
+"We won't send marketing email unless you opt in" off the privacy page
+(2026-12-29), since he will want a newsletter one day.
 
 BEFORE IT IS SENT
 - Phase 30 (the free month) has to be built first. The notice promises it.
 - The new terms have to be on /terms the same day. The notice links to them.
+- The new privacy page and the note on the site (below) go up first, at least a
+  day before. The page says shapers are told before a meaningful change takes
+  effect, and today's page still promises no marketing email.
 - [NEW TERMS DAY] is 14 days after the day it is sent. If launch day is 14
   days away or more, use launch day for both.
 - It goes to everyone who has an account, the ones marked Pro by hand
@@ -44,7 +46,7 @@ To thank you for your early support, you get:
 
 - A free month of the GOOD plan. It starts by itself on [LAUNCH DAY], and
   you don't need a card.
-- [HALF OFF] Half off the GOOD plan, or an EPIC upgrade, for as long as
+- Half off the GOOD plan, or an EPIC upgrade, for as long as
   you keep your plan current. Start by [HALF PRICE DAY].
 - Every board you've saved, on any plan.
 
@@ -68,7 +70,7 @@ Questions? Just reply.
 Thanks again,
 Shaper Assistant
 [POSTAL ADDRESS]
-[HALF OFF] [UNSUBSCRIBE LINK]
+Unsubscribe from news and offers: [UNSUBSCRIBE LINK]
 
 ======================== THE EMAIL ENDS HERE ========================
 
@@ -92,7 +94,9 @@ What the button opens:
   making a board private need the GOOD plan.
   Our new terms apply to you from [NEW TERMS DAY], or from the day you buy
   a plan if that comes first.
-  Links: Read the Terms. Close.
+  Our new privacy page says we may email you news and offers. You can
+  unsubscribe any time.
+  Links: Read the Terms. Read the Privacy Policy. Close.
 
 Signed out, the strip:
   Plans start on [LAUNCH DAY]. Designing stays free. From that day,

@@ -38,7 +38,8 @@ Christopher Kontoes, operator of Shaper Assistant. Contact: chris@shaperassistan
 - To run your account and save your designs.
 - To run your paid plan, and to keep proof of what was agreed.
 - To fix problems and improve the Service.
-- To email you about your account, important changes, or things you ask us about. We won't send marketing email unless you opt in, and every marketing email has an unsubscribe link.
+- To email you about your account, important changes, or things you ask us about.
+- To send you news and offers now and then. Every one has an unsubscribe link, and we ask you first where the law requires it.
 
 We don't sell your information, and we don't share it with advertisers.
 
@@ -66,7 +67,7 @@ Your account and designs stay until you delete them or close your account. When 
 - **See or correct your information:** from your account settings, or email us.
 - **Export your designs:** from the Service, where export is available, or email us. You can put a downloaded file back onto your account with Import my designs.
 - **Delete your account:** from your account settings, or email us, and we'll confirm when it's done.
-- **Email:** unsubscribe from any marketing email with the link in the message. Account and legal notices are sent as long as you have an account.
+- **Email:** unsubscribe from news and offers with the link in any of them. Account and legal notices are sent as long as you have an account.
 
 **California residents.** You have the right to know what personal information we collect and how we use it (this policy), to request a copy, to request deletion, and not to be discriminated against for exercising those rights. We don't sell or share personal information for advertising. To make a request, email support@shaperassistant.com. We don't currently respond to browser "Do Not Track" signals, because there's no agreed standard for them.
 

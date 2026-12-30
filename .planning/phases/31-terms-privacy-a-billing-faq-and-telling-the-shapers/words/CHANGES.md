@@ -89,7 +89,7 @@ Beside this page: `terms-draft.md`, `privacy-draft.md`, `faq-draft.md`, `notice-
 **How long we keep it**
 - Now also says: the agreement outlives the account, the plan ends at Stripe at once, Stripe keeps its own records, and notes already emailed to you stay in your inbox until you delete them.
 
-The promise about marketing email is unchanged. The plain notice keeps it.
+**News and offers by email (the founder, 2026-12-29: "We'll definely want to send out a newsletter at some point").** The promise "We won't send marketing email unless you opt in" goes. It now says we may send news and offers now and then, each with an unsubscribe link, and that we ask first where the law requires it. The page promises to tell shapers before a meaningful change takes effect, so the new page and the note on the site go up before the thank-you email is sent.
 
 ## How much notice
 
