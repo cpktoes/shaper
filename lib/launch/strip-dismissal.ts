@@ -9,6 +9,10 @@
  *
  * Every read and write is guarded, as the other strips' are: with storage missing (the server) or blocked (Safari with
  * cookies off), or holding anything but exactly that mark, the strip is not closed, and no error reaches the page.
+ *
+ * The notice of the new terms (Phase 32, D-10) is put away here too, and for the visit only: it is the notice the terms
+ * promise, so it has to be back at the next visit until the day comes. Its mark is in the visit's storage under a key of
+ * its own, and holds the new-terms day it was put away for.
  */
 
 export const LAUNCH_NOTE_CLOSED_KEY = "shaper-launch-note-closed";
@@ -35,6 +39,26 @@ export function launchNoteClosed(notice: MarkedNotice): boolean {
 export function closeLaunchNote(notice: MarkedNotice): void {
   try {
     localStorage.setItem(LAUNCH_NOTE_CLOSED_KEY, launchNoteMark(notice));
+  } catch {
+    // Storage blocked: the strip comes back on the next page, which is the right way to fail.
+  }
+}
+
+export const TERMS_NOTICE_CLOSED_KEY = "shaper-terms-notice-closed";
+
+/** True only when the notice of the new terms was put away this visit, for exactly this new-terms day (`YYYY-MM-DD`). */
+export function termsNoticeClosed(newTermsDay: string): boolean {
+  try {
+    return sessionStorage.getItem(TERMS_NOTICE_CLOSED_KEY) === newTermsDay;
+  } catch {
+    return false;
+  }
+}
+
+/** Puts the notice of the new terms away for the rest of this visit. */
+export function closeTermsNotice(newTermsDay: string): void {
+  try {
+    sessionStorage.setItem(TERMS_NOTICE_CLOSED_KEY, newTermsDay);
   } catch {
     // Storage blocked: the strip comes back on the next page, which is the right way to fail.
   }

@@ -4,6 +4,7 @@ import { auth } from "@clerk/nextjs/server";
 import { CardFailedStrip } from "@/components/design/card-failed-strip";
 import { EarlyUserStrip } from "@/components/design/early-user-strip";
 import { LaunchStrip } from "@/components/launch/launch-strip";
+import { TermsNoticeStrip } from "@/components/launch/terms-notice-strip";
 import { rackSavedElsewhere } from "@/components/setup/rack-config";
 import { SetupScreen } from "@/components/setup/setup-screen";
 import { ShopShelf } from "@/components/shop/shop-shelf";
@@ -12,7 +13,7 @@ import { listModels, readRackOrder } from "@/lib/db/queries";
 import { resolveEarlyStripNotice } from "@/lib/early-user-server";
 import { isFounderClaims } from "@/lib/founder";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
-import { resolveLaunchNotice, resolveNewTermsDay } from "@/lib/launch-day-server";
+import { resolveLaunchNotice, resolveNewTermsDay, resolveTermsNotice } from "@/lib/launch-day-server";
 import { rackModelsFromRows, rackNeedsTipStyle, type RackModel } from "@/lib/models/rack-models";
 
 export const metadata: Metadata = {
@@ -60,7 +61,8 @@ export default async function Home() {
 
   // Phase 31 (D-12): the note that says when paid plans start, in the same place, for a shaper and for a visitor. It shows
   // only while plans are not on, and the strips above need them on, so they are never drawn together. In a boundary of its
-  // own, so nothing waits on it.
+  // own, so nothing waits on it. The notice of the new terms (Phase 32, D-10) comes with it, straight after it, and stands
+  // beside any of the others until those terms apply.
   const launchNote = (
     <Suspense fallback={null}>
       <LaunchNoteAboveTheRack />
@@ -103,10 +105,15 @@ async function CardFailedAboveTheRack() {
   );
 }
 
-/** Asks the server what may be said about launch day, and for the day the new terms apply, and hands both to the note. */
+/** Asks the server what may be said about launch day and about the new terms, and draws the note and the notice. */
 async function LaunchNoteAboveTheRack() {
-  const [notice, newTermsDay] = await Promise.all([resolveLaunchNotice(), resolveNewTermsDay()]);
-  return <LaunchStrip notice={notice} newTermsDay={newTermsDay} place="home" />;
+  const [notice, newTermsDay, termsNotice] = await Promise.all([resolveLaunchNotice(), resolveNewTermsDay(), resolveTermsNotice()]);
+  return (
+    <>
+      <LaunchStrip notice={notice} newTermsDay={newTermsDay} place="home" />
+      <TermsNoticeStrip notice={termsNotice} />
+    </>
+  );
 }
 
 /**

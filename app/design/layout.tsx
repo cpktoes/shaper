@@ -6,10 +6,11 @@ import { PhoneUndoBar } from "@/components/design/phone-undo-bar";
 import { RackFullStrip } from "@/components/design/rack-full-strip";
 import { ToolbarTip } from "@/components/design/toolbar-tip";
 import { LaunchStrip } from "@/components/launch/launch-strip";
+import { TermsNoticeStrip } from "@/components/launch/terms-notice-strip";
 import { RailLegendProvider } from "@/components/rails/rail-legend-provider";
 import { resolveCardFailedNotice } from "@/lib/billing/card-failed-server";
 import { resolveEarlyStripNotice } from "@/lib/early-user-server";
-import { resolveLaunchNotice, resolveNewTermsDay } from "@/lib/launch-day-server";
+import { resolveLaunchNotice, resolveNewTermsDay, resolveTermsNotice } from "@/lib/launch-day-server";
 
 /**
  * Nested layout for every /design/* screen. Shared chrome now lives one level up, in the root
@@ -19,7 +20,8 @@ import { resolveLaunchNotice, resolveNewTermsDay } from "@/lib/launch-day-server
  * mounting `SignInBanner` (D-02) above `props.children` so the one-time sign-in offer appears on
  * every design screen and nowhere else, mounting `LaunchStrip` (Phase 31, D-12) right after it, the note that says when
  * paid plans start (for a signed-in shaper, and only while plans are not on, when none of the three strips after it can
- * show), mounting `RackFullStrip` (Phase 28, D-01) in the same place right
+ * show), mounting `TermsNoticeStrip` (Phase 32, D-10) straight after that, the notice of the new terms, which stands beside
+ * any of the others for everyone signed in until those terms apply, mounting `RackFullStrip` (Phase 28, D-01) in the same place right
  * after those (that one is for a signed-in shaper whose rack is full, the banner for a visitor, so the two are never
  * drawn together), mounting `CardFailedStrip` (Phase 29, D-06) right after that, for a shaper whose card failed (rarely
  * the full-rack strip stands above it: a full rack and a failed card are both true, and each says its own thing),
@@ -48,7 +50,7 @@ import { resolveLaunchNotice, resolveNewTermsDay } from "@/lib/launch-day-server
  * and `PhoneUndoBar` is fixed to the window at every width, so it never changes the layout.
  *
  * `async` because it waits for answers from the server: what may be said about launch day, and the day the new terms
- * apply (`resolveLaunchNotice`, `resolveNewTermsDay`: a setting, and one line of the terms page); whether an early user's free month is in its last week
+ * apply (`resolveLaunchNotice`, `resolveNewTermsDay`, `resolveTermsNotice`: a setting, and one line of the terms page); whether an early user's free month is in its last week
  * (`resolveEarlyStripNotice`), which the root layout has already worked out, and whether this shaper's card failed
  * (`resolveCardFailedNotice`): remembered for the request, never asked of Stripe, and at most one read of the account's own record, made only for a
  * signed-in shaper on a paid plan once charging is on. Everyone else is answered from what the root layout has already
@@ -56,11 +58,12 @@ import { resolveLaunchNotice, resolveNewTermsDay } from "@/lib/launch-day-server
  * whenever the page is read again, which is what coming back from Stripe's page does (`components/billing/plan-return.tsx`).
  */
 export default async function DesignLayout(props: LayoutProps<"/design">) {
-  const [cardFailed, early, launch, newTermsDay] = await Promise.all([
+  const [cardFailed, early, launch, newTermsDay, termsNotice] = await Promise.all([
     resolveCardFailedNotice(),
     resolveEarlyStripNotice(),
     resolveLaunchNotice(),
     resolveNewTermsDay(),
+    resolveTermsNotice(),
   ]);
   return (
     <RailLegendProvider>
@@ -68,6 +71,7 @@ export default async function DesignLayout(props: LayoutProps<"/design">) {
         <div className="flex min-h-0 flex-1 flex-col">
           <SignInBanner />
           <LaunchStrip notice={launch} newTermsDay={newTermsDay} place="design" />
+          <TermsNoticeStrip notice={termsNotice} />
           <RackFullStrip />
           <CardFailedStrip notice={cardFailed} />
           <EarlyUserStrip notice={cardFailed === null ? early : null} />
