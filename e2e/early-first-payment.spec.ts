@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { BILLING_COPY, offeredLookupKey, termsLineText, type PlanInterval } from "../lib/billing/billing-copy";
+import { BILLING_COPY, START_NOW, offeredLookupKey, termsLineText, tickWords, type PlanInterval } from "../lib/billing/billing-copy";
 import { billingStandInFacts, billingStandInLaunch } from "../lib/billing/billing-stand-in";
 import { EARLY_COPY, earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "../lib/billing/early-copy";
 import { EARLY_USER_COPY } from "../lib/billing/early-user-copy";
@@ -22,13 +22,17 @@ import { termsDay } from "./helpers/terms";
  *
  * The founder's ruling: a paid plan starts the day the free month ends, even when the shaper pays for it early. So an
  * early user who buys while the free month is open gives a card that day, pays nothing that day, and is first charged
- * the day the free month ends. This file walks the lower plan by the month all the way through:
+ * the day the free month ends. The lower plan is the one the free month already gives, so it starts that day; the top
+ * plan opens the day it is bought. This file walks the lower plan by the month all the way through:
  *
  * - the window before Stripe's page says nothing is paid today and names the day the plan starts, and the words beside
  *   the box ask for it to start on that day;
  * - the press sends the browser's time zone along, so the server writes the same day;
  * - back from Stripe's page, the note says which day the plan starts and that nothing is paid until then;
  * - Your plan says when the first payment is, where a plan that renews says its renewal's day.
+ *
+ * And it opens the top plan's window, which says the plan opens now and names the day of its first payment, with the
+ * words beside the box asking for it to start now.
  *
  * The suite is signed out, has no Stripe key and never sends Stripe a request. The early user is played by
  * `asEarlyUser` (`e2e/helpers/early.ts`) and Stripe by the stand-in, whose choice `early-waiting-good` is a plan bought
@@ -41,6 +45,7 @@ import { termsDay } from "./helpers/terms";
 /** A page's first visit is built by the development server on the way, and so is a Server Action's first call. */
 const SERVER = { timeout: 90_000 };
 const LOW: PaidTierId = "low";
+const HIGH: PaidTierId = "high";
 
 /** The day the Terms of Service are dated, read from the real Terms page with the app's own reader. Never typed here. */
 const TERMS_DAY = termsDay();
@@ -198,6 +203,53 @@ test.describe("a plan bought in the free month is first paid for the day the fre
     await expect(agreement(page).locator("[data-agreement-lines]")).toContainText(EARLY_COPY.payNothingToday(day));
     await expect(agreement(page).locator("[data-agreement-lines]")).not.toContainText(EARLY_COPY.chargedToday);
     await expect(agreement(page).locator("label")).toHaveText(EARLY_COPY.startOnDay(day));
+  });
+
+  test("f4. the top plan in the free month: the window says it opens now and names the day of the first payment, and the words beside the box ask for it to start now", async ({ page }) => {
+    await asEarlyUser(page, "early-free");
+    await builtOnce(page, PRICING_ROUTE);
+    await openPricing(page);
+
+    const zone = await zoneOf(page);
+    const day = await freeMonthEndDay(page, "early-free");
+    const lookupKey = offeredLookupKey(HIGH, "month");
+    const words = earlyAgreementWords(earlySaid(HIGH, "month", day))!;
+    const version = earlyAgreementVersion(earlySaid(HIGH, "month", day))!;
+    const opensNow = EARLY_COPY.payNothingOpensNow(TIER_NAMES[HIGH], day);
+
+    await startPaying(page, HIGH).click();
+    await expect(agreement(page)).toBeVisible(SERVER);
+    await expect(agreement(page)).toHaveAttribute("data-agreement", lookupKey);
+    await expect(agreement(page).locator("[data-agreement-seller]")).toBeVisible(SERVER);
+
+    await expect(page.getByRole("dialog", { name: words.title })).toBeVisible();
+    await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
+    expect(words.lines[0]).toContain(priceText(foundersCents(HIGH, "month")!));
+    expect(words.lines).toContain(opensNow);
+    await expect(agreement(page).locator("[data-agreement-lines]")).toContainText(opensNow);
+    // Never the lower plan's sentence that the plan starts on that day, and never that they pay today.
+    await expect(agreement(page).locator("[data-agreement-lines]")).not.toContainText(EARLY_COPY.payNothingToday(day));
+    await expect(agreement(page).locator("[data-agreement-lines]")).not.toContainText(EARLY_COPY.chargedToday);
+    // The words beside the box are every buyer's own: the plan is asked to start now.
+    expect(words.tick).toBe(tickWords(START_NOW));
+    await expect(agreement(page).locator("label")).toHaveText(tickWords(START_NOW));
+
+    // The press carries these words' own version, which is not the lower plan's and not the pay-today one.
+    expect(version).not.toBe(earlyAgreementVersion({ ...earlySaid(HIGH, "month", day), firstPaymentDay: null }));
+    await tick(page).check();
+    const presses: string[] = [];
+    page.on("request", (request) => {
+      if (isServerCall(request) && (request.postData() ?? "").includes(lookupKey)) presses.push(request.postData() ?? "");
+    });
+    await go(page).click();
+    await expect(standInPage(page)).toBeVisible(SERVER);
+    expect(presses).toHaveLength(1);
+    // The plan by its normal name, the yes, these words' own version, and the browser's time zone after the page.
+    const sent = JSON.parse(presses[0]) as unknown[];
+    expect(sent.slice(0, 3)).toEqual([lookupKey, true, version]);
+    expect(sent).toHaveLength(5);
+    expect(sent[4]).toBe(zone);
+    expect(presses[0]).not.toContain("founders");
   });
 
   test("f3. an early user whose plan has been paid for reads its renewal's day on Your plan, and no first payment", async ({ page }) => {

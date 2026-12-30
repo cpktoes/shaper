@@ -55,7 +55,7 @@
  * never reaches a database, Clerk, React or Stripe.
  */
 
-import { foundingWindow } from "./founding";
+import { FREE_MONTH_TIER, foundingWindow } from "./founding";
 import {
   FEATURES,
   FEATURE_IDS,
@@ -210,8 +210,6 @@ function betterTier(a: TierId | null, b: TierId | null): TierId | null {
   return TIER_IDS.indexOf(a) >= TIER_IDS.indexOf(b) ? a : b;
 }
 
-/** The tier an early user is on for nothing during the free month (Phase 30, D-01): the lower paid plan. */
-const FREE_MONTH_TIER: PaidTierId = "low";
 
 /**
  * Where an early user stands right now (Phase 30). Each is a moment or null.

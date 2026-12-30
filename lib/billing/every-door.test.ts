@@ -840,14 +840,16 @@ describe("the Terms of Service are named by their date at every door, and with n
 
   it.each(withEachPlan([...OWED, ...NOT_OWED]))("%s: the yes is kept with the line that names the Terms by their date, and with the sentence that the plan renews", async (_says, who, plan) => {
     const at = door(who);
-    // In the free month the plan is asked to start on the day the month ends (D-24); for everyone else, now.
+    // In the free month the lower plan, the one the month already gives, is asked to start on the day the month ends
+    // (D-24). The top plan opens the day it is bought, so it is asked to start now, as it is for everyone else.
     const day = freeMonthEndDay(at);
     const bought = await buys(at, plan);
     expect(bought.answer.kind).toBe("go");
     const lines = bought.words!.split("\n");
     expect(lines.at(-2)).toBe(TERMS_LINE);
     expect([FREE_MONTH, GIFT_ENDED_FREE_MONTH].includes(who)).toBe(day !== null);
-    expect(lines.at(-1)).toBe(day === null ? "I agree that my plan renews until I cancel, and I ask for it to start now." : EARLY_COPY.startOnDay(day));
+    const startsLater = day !== null && plan.tier !== TOP_TIER;
+    expect(lines.at(-1)).toBe(startsLater ? EARLY_COPY.startOnDay(day) : "I agree that my plan renews until I cancel, and I ask for it to start now.");
   });
 
   it.each(MOVERS)("%s, moving up from the lower plan by the %s: the same line, and the sentence names the higher plan", async (_says, interval, who, set) => {

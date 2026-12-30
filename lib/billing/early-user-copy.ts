@@ -10,15 +10,16 @@
  *
  * **A plan bought in the free month (plan 30-11, D-24).** Its first payment is taken the day the free month ends. That
  * day is the day the month stops (`planDayText`), the same day the agreement window named. Your plan says it where it
- * would have said when the plan renews, and the note on the way back from Stripe's page says the plan starts then.
+ * would have said when the plan renews. The note on the way back from Stripe's page says, for the plan the free month
+ * already gives, that it starts then; for the plan above it, that it is open and when its first payment is.
  *
  * Loaded by the browser: it types no price and imports no price list. The early user's price on the strip arrives as a
  * number from the server, for that one account. Nothing here says a price never changes (D-16), and the sentence that
  * says a plan or a free month is over is followed by the app's own words that every board is kept.
  */
 
-import { FREE_MONTH_STRIP_DAYS, HALF_PRICE_DAYS, foundingDates, lastWholeDayText } from "@/lib/entitlements/founding";
-import { TIER_NAMES } from "@/lib/entitlements/tier-table";
+import { FREE_MONTH_STRIP_DAYS, FREE_MONTH_TIER, HALF_PRICE_DAYS, foundingDates, lastWholeDayText } from "@/lib/entitlements/founding";
+import { TIER_NAMES, type PaidTierId } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import { BILLING_COPY, KEPT_BOARDS_WORDS } from "./billing-copy";
@@ -47,8 +48,10 @@ export const EARLY_USER_COPY = {
   },
   /** The note on the way back from Stripe's page, for a plan bought in the free month (D-24). */
   note: {
-    /** `name` is the plan's, from the tier table; `day` is the day the free month ends. */
+    /** For the plan the free month already gives. `name` is the plan's, from the tier table; `day` is the day the free month ends. */
     startsOn: (name: string, day: string): string => `Your ${name} plan starts ${day}. You pay nothing until then.`,
+    /** For the plan above it, which opens the day it is bought. `day` is the day of its first payment. */
+    openNow: (name: string, day: string): string => `Your ${name} plan is open. Your first payment is ${day}.`,
   },
   /** The strip above the rack and on the design pages, in the free month's last week. */
   strip: {
@@ -123,11 +126,14 @@ export function firstPaymentLine(view: Pick<PlanView, "kind" | "firstPaymentAt">
 }
 
 /**
- * The note on the way back from Stripe's page for a plan bought in the free month: that it starts the day its first
- * payment is taken, in a time zone (the browser's own when none is given). Null when there is no such moment, and then
- * the note is the one every buyer reads.
+ * The note on the way back from Stripe's page for a plan bought in the free month, by the plan (`tier`): the plan the
+ * free month already gives starts the day its first payment is taken, and the plan above it is open now with its first
+ * payment on that day. The day is written for a time zone (the browser's own when none is given). Null when there is
+ * no such moment, and then the note is the one every buyer reads.
  */
-export function planStartsNote(name: string, firstPaymentAt: string | null | undefined, timeZone?: string): string | null {
+export function planStartsNote(tier: PaidTierId, firstPaymentAt: string | null | undefined, timeZone?: string): string | null {
   const day = planDayText(firstPaymentAt ?? null, timeZone);
-  return day === null ? null : EARLY_USER_COPY.note.startsOn(name, day);
+  if (day === null) return null;
+  const name = TIER_NAMES[tier];
+  return tier === FREE_MONTH_TIER ? EARLY_USER_COPY.note.startsOn(name, day) : EARLY_USER_COPY.note.openNow(name, day);
 }

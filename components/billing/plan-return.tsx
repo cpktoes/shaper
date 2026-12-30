@@ -13,7 +13,9 @@
  *    its own page, so while the answer is not yet a plan it is asked again, up to five times, a second apart.
  * 3. With a plan in force: a note names it, and the page is read again so every lock on it opens. For a plan an early
  *    user bought in their free month, which is first paid for the day that month ends (Phase 30, D-24), the note says
- *    which day the plan starts and that nothing is paid until then, with the day written for this browser's time zone.
+ *    more, with the day written for this browser's time zone: for the lower plan, the one the free month already
+ *    gives, which day the plan starts and that nothing is paid until then; for the top plan, that it is open and which
+ *    day its first payment is.
  *    Still none after five tries: the note says Stripe is still being asked. The plan then arrives by Stripe's own
  *    message, and shows on the next page.
  *
@@ -75,9 +77,9 @@ async function askForPlan(isStale: () => boolean, onPlan: () => void): Promise<s
     if (isStale()) return null;
     if (answer.kind === "plan") {
       onPlan();
-      const name = TIER_NAMES[answer.tier];
-      // Bought in the free month and not yet charged: the day it starts. Every other plan: that they are on it.
-      return planStartsNote(name, answer.firstPaymentAt) ?? BILLING_COPY.onPlan(name);
+      // Bought in the free month and not yet charged: the lower plan's note says the day it starts, the top plan's
+      // that it is open and when its first payment is. Every other plan: that they are on it.
+      return planStartsNote(answer.tier, answer.firstPaymentAt) ?? BILLING_COPY.onPlan(TIER_NAMES[answer.tier]);
     }
     // Signed out, or payment is not open here: the mark was typed, or the session ended. Nothing to say.
     if (answer.kind === "sign-in" || answer.kind === "not-open") return null;

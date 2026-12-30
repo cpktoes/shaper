@@ -117,6 +117,7 @@ You will not find these, and nothing is missing. You put them off on 2026-12-27.
 | Their last payment was never finished | a shaper whose first payment stopped at the card or at the bank's check, if Stripe is still closing it | Your last payment wasn't finished, so you weren't charged. Stripe is still closing it. Please try again in a few minutes. |  |
 | They were signed out meanwhile | rarely | You've been signed out. Sign in and choose your plan again. |  |
 | Too many tries | after ten in an hour | That's a lot of tries. Wait a while and try again. |  |
+| The first payment's date can't be taken today (added in Phase 30) | an early user buying by the month in their free month, on a few days of the year | By the month can't be started right now. Try again in a few hours, or choose by the year. |  |
 | Anything else | rarely | That didn't go through. Try again in a moment. |  |
 | Payment is not switched on | nobody, once charging has started | Payment isn't open yet. | said before this phase too |
 

@@ -168,8 +168,11 @@ export function termsLineText(line: TermsLine): string {
 const GO_WORDS = "Continue to Payment";
 const CANCEL_BUTTON = "Cancel";
 
+/** A paid plan's name as every window writes it, from the tier table. */
+export const planNameOf = (tier: PaidTierId): string => TIER_NAMES[tier];
+
 /** A first plan's title. */
-const startTitle = (plan: OfferedPlan): string => `Start your ${TIER_NAMES[plan.tier]} plan`;
+const startTitle = (plan: OfferedPlan): string => `Start your ${planNameOf(plan.tier)} plan`;
 
 
 /**
@@ -361,6 +364,12 @@ export const BILLING_COPY = Object.freeze({
     notAgreed: "Tick the box to go on.",
     /** Too many starts in an hour. */
     tooMany: "That's a lot of tries. Wait a while and try again.",
+    /**
+     * An early user buying by the month in their free month, on one of the few days of the year when Stripe would
+     * refuse the date of the first payment (Phase 30, plan 30-11; D-24). Nothing was agreed to or charged. A few hours
+     * later the same plan can be started, and by the year it can be started at once.
+     */
+    notYet: "By the month can't be started right now. Try again in a few hours, or choose by the year.",
     /** Anything else that went wrong on the way to Stripe's page. */
     tryAgain: "That didn't go through. Try again in a moment.",
   },

@@ -10,11 +10,14 @@
  * the renewing sentence beside the box (D-17, D-18): the day the Terms are dated arrives with the prices.
  *
  * **A plan bought in the free month is first paid for the day the free month ends (plan 30-11, D-24).** While that day
- * is far enough ahead for Stripe to be told it (`lib/billing/first-payment.ts`), the window says that nothing is paid
- * today and names the day, and the words beside the box ask for the plan to start on that day, not now. The day
- * arrives already written out for where the shaper is (`firstPaymentDay`). In the free month's last two hours there is
- * no such day to hand in, and the window says what it said before this ruling: they pay today, and the free month ends
- * today. Without the free month, neither is said.
+ * is far enough ahead for Stripe to be told it (`firstPaymentLaterAt` in `lib/billing/first-payment.ts`, which the
+ * window and the server each ask with their own clock), the window says that nothing is paid today and names the day. What else it says turns on the plan. The lower plan is the one the free month already
+ * gives, so nothing changes for the shaper until that day: the window says the plan starts then, and the words beside
+ * the box ask for it to start on that day, not now. The top plan opens the day it is bought: the window says it opens
+ * now and names the day of the first payment, and the words beside the box are the normal window's own, asking for it
+ * to start now. The day arrives already written out for where the shaper is (`firstPaymentDay`). In the free month's
+ * last two hours there is no such day to hand in, and the window says what it said before this ruling, for either
+ * plan: they pay today, and the free month ends today. Without the free month, none of it is said.
  *
  * **Built from the normal window's parts, by name (D-23).** The early price is said with the normal window's own price
  * sentence (`priceWords`, `moveUpRenewalWords`), handed the early user's figure. The normal line it stands in for is
@@ -51,6 +54,7 @@
  * in the Terms of Service, not here (D-23).
  */
 
+import { FREE_MONTH_TIER } from "@/lib/entitlements/founding";
 import { priceText } from "@/lib/pricing/price-text";
 import { isTermsDay } from "@/lib/legal/documents";
 import {
@@ -60,6 +64,7 @@ import {
   moveUpRenewalWords,
   moveUpWords,
   offeredPlanOf,
+  planNameOf,
   priceWords,
   tickWords,
   wordsMark,
@@ -103,11 +108,20 @@ export const EARLY_COPY = Object.freeze({
    */
   chargedToday: "You pay today, and your free month ends today.",
   /**
-   * In the free month, in the pay-today line's place, when the first payment waits for the month's end (D-24). `day`
-   * is the day the free month ends, already written out in the shaper's own time zone.
+   * In the free month, in the pay-today line's place, when the first payment waits for the month's end (D-24), for the
+   * plan the free month already gives. `day` is the day the free month ends, already written out in the shaper's own
+   * time zone.
    */
   payNothingToday: (day: string): string => `You pay nothing today. Your plan starts ${day}, when your free month ends.`,
-  /** Beside the box, for that same purchase: the normal window's own sentence, asking for the plan to start on that day. */
+  /**
+   * The same, for the plan above the one the free month gives: it opens the day it is bought, and `day` is the day of
+   * its first payment. `name` is the plan's, from the tier table.
+   */
+  payNothingOpensNow: (name: string, day: string): string => `You pay nothing today. The ${name} plan opens now. Your first payment is ${day}, when your free month ends.`,
+  /**
+   * Beside the box, for the plan the free month already gives: the normal window's own sentence, asking for the plan
+   * to start on that day. The plan above it is asked to start now, in the normal window's own words.
+   */
   startOnDay: (day: string): string => tickWords(`on ${day}`),
   /** In a move up after the 60 days, before the line that names the price: why it is the usual one. */
   halfPriceEnded,
@@ -134,8 +148,8 @@ function isPrice(cents: unknown): cents is number {
  * In order: the title, the early price with the usual one beside it, when the first payment is (that nothing is paid
  * today, with the day, for a plan bought in the free month; the pay-today line in the free month's last two hours;
  * nothing without the free month), then that it renews and where to cancel, and the refund; under them the normal
- * window's own terms line. The words beside the box are the normal window's own, except that a plan whose first
- * payment waits is asked to start on that day.
+ * window's own terms line. The words beside the box are the normal window's own, except that the plan the free month
+ * already gives, when its first payment waits, is asked to start on that day.
  */
 export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords | null {
   const plan = offeredPlanOf(input.lookupKey);
@@ -151,14 +165,21 @@ export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords 
   // that very sentence; every line after it is carried over as it stands.
   const [usualPrice, ...rest] = normal.lines;
   if (usualPrice !== priceWords(plan.cents, plan.interval) || rest.length === 0) return null;
+  // The plan the free month already gives starts when its first payment is taken. The plan above it opens now.
+  const startsLater = later !== null && plan.tier === FREE_MONTH_TIER;
   // The words beside the box are replaced only when they are the normal window's own sentence that the plan starts now.
-  if (later !== null && normal.tick !== tickWords(START_NOW)) return null;
-  const whenPaid = later !== null ? [EARLY_COPY.payNothingToday(later)] : input.freeMonth === true ? [EARLY_COPY.chargedToday] : [];
+  if (startsLater && normal.tick !== tickWords(START_NOW)) return null;
+  const whenPaid =
+    later === null
+      ? input.freeMonth === true
+        ? [EARLY_COPY.chargedToday]
+        : []
+      : [startsLater ? EARLY_COPY.payNothingToday(later) : EARLY_COPY.payNothingOpensNow(planNameOf(plan.tier), later)];
   return {
     title: normal.title,
     lines: [`${priceWords(input.earlyCents, plan.interval)} ${EARLY_COPY.halfTheUsual(priceText(input.usualCents))}`, ...whenPaid, ...rest],
     terms: normal.terms,
-    tick: later !== null ? EARLY_COPY.startOnDay(later) : normal.tick,
+    tick: startsLater ? EARLY_COPY.startOnDay(later) : normal.tick,
     go: normal.go,
     cancel: normal.cancel,
   };

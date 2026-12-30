@@ -38,6 +38,19 @@
  * different words and the same moment. In the free month's last two hours, and for everyone not in a free month,
  * nothing of this is sent and the plan is charged at the purchase, as it always was.
  *
+ * **The free month's last two hours are charged today.** Two hours is the shortest lead Stripe's sandbox was seen to
+ * take for a first payment's moment (2026-12-29); a shorter one is unproven there, so none is sent. The words then say
+ * the plan is paid for today and that the free month ends today. Nothing is lost by it: a plan started in those two
+ * hours still starts on the day the free month ends.
+ *
+ * **A date Stripe would refuse is turned away first (`not-yet`).** Stripe takes a first payment's moment only inside
+ * the plan's first billing period. By the month, an account launched on the 28th, 29th or 30th can, on a later day of
+ * that same month and before the launch's own hour, be offered a moment a few hours past that period
+ * (`anchorFitsFirstPeriod` in `first-payment.ts`). Such a press is answered `not-yet` once the words agree and before
+ * anything else: no customer is made, no yes is stored and Stripe is asked for nothing. The check covers every moment
+ * the plan could be made at: from the press, through the time the server takes to make the page
+ * (`CHECKOUT_MAKING_MS`), to the page's own closing (`CHECKOUT_OPEN_MINUTES`). By the year the date always fits.
+ *
  * **An account held for good is never sold a plan (D-21).** The site owner's own account and the accounts marked by
  * hand hold the top tier by a grant with no end date, and are never to be charged. The action hands that fact in from
  * the server's own read of the record (`heldForGood`), and such a press is answered as already having the plan before
@@ -55,7 +68,8 @@
  *
  * 1. The plan must be one of the four on offer. A founders' price can never be asked for by name. Then an account held
  *    for good is told it has the plan, and nothing more happens.
- * 2. The yes, then the Terms' day, then the words' version against the offer's.
+ * 2. The yes, then the Terms' day, then the words' version against the offer's, then whether Stripe would take the
+ *    first payment's date at all (`not-yet`).
  * 3. **One customer per account.** Find the account's Stripe customer or make it, and store it.
  * 4. **Never two plans.** Ask Stripe what plans the customer has. If one is live, write what Stripe says first
  *    (`syncFromStripe`) and only then answer that they have a plan. So a shaper who paid and whose news never arrived
@@ -87,7 +101,7 @@ import type { EarlyStanding } from "@/lib/entitlements/reader";
 import { isTermsDay } from "@/lib/legal/documents";
 import { OFFERED_PLANS, agreementText, agreementWords, agreementWordsVersion, offeredPlanOf, type AgreementWords, type OfferedPlan } from "./billing-copy";
 import { earlyAgreementText, earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "./early-copy";
-import { firstPaymentLaterAt, firstPaymentSeconds } from "./first-payment";
+import { anchorFitsFirstPeriod, firstPaymentLaterAt, firstPaymentSeconds } from "./first-payment";
 import { foundersCents, foundersOfferAt, offeredLookupKey } from "./founders-guard";
 import { hasLivePlan, isLiveStatus, tierOfProduct, type StripeSubscriptionLike } from "./plan-state";
 import { planDayText } from "./plan-view";
@@ -109,6 +123,13 @@ export const OFFERED_LOOKUP_KEYS: readonly string[] = OFFERED_PLANS.map((plan) =
 
 /** How long Stripe keeps a checkout open, in minutes. Stripe allows 30 minutes to 24 hours. */
 export const CHECKOUT_OPEN_MINUTES = 31;
+
+/**
+ * The longest the server is taken to need between reading the clock for a press and Stripe making the payment page:
+ * two minutes, far longer than a request may run. Added to the page's own open time when asking whether Stripe would
+ * take a first payment's date (`not-yet`), so the last moment a plan could be made at is never judged too early.
+ */
+export const CHECKOUT_MAKING_MS = 2 * 60 * 1000;
 
 /** How many times an account may start a checkout in an hour. */
 export const MAX_CONSENTS_AN_HOUR = 10;
@@ -181,6 +202,12 @@ export type CheckoutOutcome =
    */
   | { kind: "unfinished" }
   | { kind: "too-many" }
+  /**
+   * The offer carries a first payment's moment that Stripe would refuse for a plan made now or while its page stood
+   * open: by the month, on a few days of the year (see the header). Nothing was stored or asked of Stripe. The same
+   * plan can be started a few hours later, and by the year at once.
+   */
+  | { kind: "not-yet" }
   /**
    * Stripe's price is not the offer's own figure, Stripe has no one active price under the key, or the price list
    * could not stand behind an offer at all. Nothing is sold.
@@ -435,9 +462,15 @@ export async function startCheckoutFor(deps: SyncDeps, input: CheckoutInput): Pr
   if (termsDay === null) return { kind: "no-terms-day" };
   // The offer for this account now, from the server's own read of its record and the server's own clock. The browser
   // named only the plan, and where it is.
-  const offer = checkoutOfferFor(plan, input.early, termsDay, { now: deps.now(), timeZone: input.timeZone });
+  const pressedAt = deps.now();
+  const offer = checkoutOfferFor(plan, input.early, termsDay, { now: pressedAt, timeZone: input.timeZone });
   if (offer === null) return { kind: "price-mismatch" };
   if (input.wordsVersion !== offer.version) return wordsChangedFor(plan, offer, input.early, input.wordsVersion, termsDay, input.timeZone);
+  // A first payment's date Stripe would refuse: turned away here, before a customer is made, a yes is stored or
+  // Stripe is asked for anything. Every moment the plan could be made at is covered, up to the page's closing.
+  if (offer.firstPaymentAt !== null && !anchorFitsFirstPeriod(offer.firstPaymentAt, plan.interval, pressedAt.getTime(), CHECKOUT_OPEN_MINUTES * 60_000 + CHECKOUT_MAKING_MS)) {
+    return { kind: "not-yet" };
+  }
 
   const customerId = await customerFor(deps, input.clerkUserId);
 

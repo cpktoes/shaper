@@ -164,6 +164,7 @@ const SAID: Record<Exclude<StartCheckoutResult["kind"], "go" | "have-plan" | "wo
   "not-agreed": BILLING_COPY.refusals.notAgreed,
   "too-many": BILLING_COPY.refusals.tooMany,
   unfinished: BILLING_COPY.refusals.unfinished,
+  "not-yet": BILLING_COPY.refusals.notYet,
   "try-again": BILLING_COPY.refusals.tryAgain,
 };
 

@@ -170,6 +170,12 @@ export type StartCheckoutResult =
   | { kind: "words-changed"; words: AgreementWords | null; version: string; why: "price" | "words"; halfPriceEndedAt: string | null }
   | { kind: "not-agreed" }
   | { kind: "too-many" }
+  /**
+   * An early user's plan by the month, bought in the free month, whose first payment's date Stripe would refuse on
+   * this one day (plan 30-11, D-24). Nothing was agreed to or charged; the window says to try again in a few hours or
+   * choose by the year.
+   */
+  | { kind: "not-yet" }
   | { kind: "try-again" };
 
 /** What reading the caller's plan again answers. */
@@ -349,6 +355,10 @@ async function storedPlan(userId: string): Promise<RefreshPlanResult> {
  * shaper: the early user's words where the launch moment the cookie names leaves the 60 days open, and the normal
  * words otherwise (Phase 30). In the pretend shaper's free month those words name the day of the first payment, for
  * the zone the browser named (plan 30-11).
+ *
+ * One answer of the real road is never given here: `not-yet`, for a first payment's date Stripe would refuse. It is a
+ * question about Stripe, which this road never asks, and it turns on the calendar day, so asking it here would make
+ * the browser suite pass or fail by the date it is run on. `lib/billing/checkout.test.ts` holds it on the real road.
  */
 async function standInCheckout(lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown, timeZone: unknown): Promise<StartCheckoutResult> {
   const choice = await billingStandInForRequest();
@@ -651,6 +661,7 @@ export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVe
       case "not-agreed":
       case "too-many":
       case "unfinished":
+      case "not-yet":
         return { kind: outcome.kind };
       case "words-changed":
         return wordsChanged(outcome);

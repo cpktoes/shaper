@@ -15,8 +15,18 @@
  *   same function the server uses, each with its own clock. The server's answer is the one that counts: the moment sent
  *   to Stripe is worked out on the server from the account's own record, and nothing the browser sends can set it.
  *
+ * - **A date Stripe would refuse.** Stripe takes a first payment's moment only when it falls inside the plan's first
+ *   billing period, counted from the moment the plan is made. By the year that is always so. By the month it is not on
+ *   a few days of the year: an account launched on the 28th, 29th or 30th of a month whose next month is shorter has a
+ *   free month that ends on that shorter month's last day, and a plan made on a later day of the launch month, before
+ *   the launch's own hour, would have a first period that ends a few hours sooner. `anchorFitsFirstPeriod` answers it,
+ *   and the checkout turns such a press away before anything is agreed to or asked of Stripe. Had Stripe been asked,
+ *   it would have refused, and nothing would have been charged either way.
+ *
  * Pure, and loaded by the browser: it imports no price list and nothing from the server.
  */
+
+import { monthsOnUtc } from "@/lib/entitlements/founding";
 
 /** How far ahead the free month's end must be for the first payment to wait for it: two hours. See the header. */
 export const FIRST_PAYMENT_LEAD_MS = 2 * 60 * 60 * 1000;
@@ -45,4 +55,43 @@ export function firstPaymentLaterAt(freeMonthEnds: Date | string | null | undefi
 /** A moment in the whole seconds Stripe counts in, rounded UP: never a second before the moment itself. */
 export function firstPaymentSeconds(moment: Date): number {
   return Math.ceil(moment.getTime() / 1000);
+}
+
+/** The longest a payment page's open time is ever taken to be here: a week. Anything longer is not a page's open time. */
+const LONGEST_OPEN_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Would Stripe take `firstPaymentAt` as the first payment's moment of a plan billed by `interval`, for a plan made at
+ * any moment from `fromMs` to `openMs` later? Stripe takes it only when it is no later than the end of the plan's first
+ * billing period, which runs one month or one year from the moment the plan is made (`monthsOnUtc`, in whole seconds).
+ *
+ * A plan is made when the buyer finishes on Stripe's page, which can be any moment the page stands open, so every one
+ * of them has to fit. The first period's end only ever moves later as the start moves later within one UTC day, and
+ * can step back at a UTC midnight (the 29th's last day of February is the 28th's too). So it is enough to ask at the
+ * start, at the end and at every UTC midnight between.
+ *
+ * What is judged is the moment as Stripe is told it: `firstPaymentAt` rounded up to the whole second
+ * (`firstPaymentSeconds`). A moment exactly at the first period's end fits.
+ *
+ * False for anything that can't be judged (a moment or a time that is not one, a period that is neither a month nor a
+ * year, an open time below nothing or longer than a week), so a caller that turns a false away sells nothing on a
+ * guess. It never throws.
+ */
+export function anchorFitsFirstPeriod(firstPaymentAt: Date, interval: "month" | "year", fromMs: number, openMs: number): boolean {
+  if (!(firstPaymentAt instanceof Date) || Number.isNaN(firstPaymentAt.getTime())) return false;
+  if (typeof fromMs !== "number" || !Number.isFinite(fromMs)) return false;
+  if (typeof openMs !== "number" || !Number.isFinite(openMs) || openMs < 0 || openMs > LONGEST_OPEN_MS) return false;
+  const months = interval === "month" ? 1 : interval === "year" ? 12 : null;
+  if (months === null) return false;
+
+  const anchorMs = firstPaymentSeconds(firstPaymentAt) * 1000;
+  const lastMs = fromMs + openMs;
+  const starts = [fromMs, lastMs];
+  for (let midnight = Math.floor(fromMs / DAY_MS) * DAY_MS + DAY_MS; midnight <= lastMs; midnight += DAY_MS) starts.push(midnight);
+  return starts.every((start) => {
+    // Stripe counts a plan's start in whole seconds, and a start can only be read as earlier than it was, never later.
+    const periodEnd = monthsOnUtc(Math.floor(start / 1000) * 1000, months);
+    return !Number.isNaN(periodEnd) && periodEnd >= anchorMs;
+  });
 }
