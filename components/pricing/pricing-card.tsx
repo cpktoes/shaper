@@ -19,6 +19,10 @@
  * The free month's last day is written in the shaper's own time zone (D-13), which only their browser knows. So that
  * line's words are drawn once the page is awake in the browser, in room that is already there, and never first with
  * another place's day.
+ *
+ * **Before plans start (Phase 31, D-07).** While the page can only be read, a paid card is handed a start line (the day
+ * plans start, or that they start soon) and draws it where its button stands. The plan button is then not drawn at all,
+ * so nothing on a paid card can be pressed. The free card keeps its button, whose only form is the Start Designing link.
  */
 
 import { CheckIcon } from "lucide-react";
@@ -142,6 +146,7 @@ export function PricingCard({
   roll,
   current,
   freeUntil,
+  startsLine = null,
 }: {
   card: PricingCardModel;
   interval: PricingInterval;
@@ -150,6 +155,8 @@ export function PricingCard({
   current: boolean;
   /** The end of an early user's free month, while that is what the shaper is on, or null for everyone else. */
   freeUntil: string | null;
+  /** Before plans start: what a paid card says where its button will be. Null on the ordinary page. */
+  startsLine?: string | null;
 }) {
   const freeMonth = freeUntil !== null && card.tier !== "free";
   // The free month is said on the card of the plan it gives: the shaper's own.
@@ -182,7 +189,14 @@ export function PricingCard({
           ))}
         </ul>
         <div className="mt-auto pt-1">
-          <PlanButton tier={card.tier} name={card.name} interval={interval} current={current} freeMonth={freeMonth} />
+          {startsLine !== null && card.tier !== "free" ? (
+            // As tall as the button it stands for, so the card keeps its shape. Words only: nothing here can be pressed.
+            <p data-pricing-starts className="flex min-h-11 items-center justify-center rounded-lg bg-surf-well px-3 py-1 text-center text-sm font-bold text-surf-ink">
+              {startsLine}
+            </p>
+          ) : (
+            <PlanButton tier={card.tier} name={card.name} interval={interval} current={current} freeMonth={freeMonth} />
+          )}
         </div>
       </div>
     </li>
