@@ -80,12 +80,21 @@ AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
   The words are in 30-10-PLAN.md. The seller's email sentence is shorter too: "Email support@shaperassistant.com for a copy of this and our refund policy."
   The same evening: no sentence may read as a refund of more than was paid, and every sentence a shaper reads is "simple direct and short". The delete-account
   box says only "Ask within 14 days of your first payment for a full refund." What the law adds is said in the Terms, not on the screens.
+- **D-24: A plan bought during the free month starts, and is first charged, on the day the free month ends.** This overturns D-11.
+  The founder, 2026-12-29: "these say "free month ends today" I want the paid subscription to start the day the free month ends, even if they
+  pay for a plan early." The card is taken at the purchase and nothing is charged that day; nobody loses a free day. Until that day the account
+  stays on its free GOOD plan, whichever plan was bought (read from his words as one rule for GOOD and EPIC; EPIC he is being asked to confirm).
+  Tried in Stripe's sandbox the same evening with Managed Payments on: `billing_cycle_anchor` at the free month's end with
+  `proration_behavior: "none"` is accepted by the month and by the year, and even two hours ahead, and Stripe's page reads "$0.00 due today, Then
+  $3.00 per month starting on January 18, 2027". `trial_end` is refused under 2 days ahead and its page reads "Try ... 19 days free", which would
+  be untrue of EPIC. So the anchor is the way. Not yet seen: the plan's status and invoice before that day, which a finished test purchase shows.
 
 ### Defaults he was not asked about
 He is told of them, sees them at his look, and may overturn any.
 - **D-10:** An early user on half-price GOOD who moves up inside the 60 days pays half price for EPIC; after the 60 days, moving up is at
   EPIC's normal price, and the window says so before they agree.
-- **D-11:** Paying during the free month starts the plan, and its charge, that day. The button says so. The rest of the free month is given up.
+- **D-11:** Overturned by the founder on 2026-12-29; D-24 is the rule now. It read: paying during the free month starts the plan, and its charge, that
+  day, and the rest of the free month is given up.
 - **D-12:** The free month shows in Your plan ("free until" its day, and the half price with its own last day), on the pricing page, and as one
   dismissible strip in the last 7 days. After it ends, the pricing page and Your plan go on showing half price until the 60-day date. No email.
 - **D-13:** The dates are worked out once from one launch moment, held in one place, and every screen reads them from there. Days are shown in the
