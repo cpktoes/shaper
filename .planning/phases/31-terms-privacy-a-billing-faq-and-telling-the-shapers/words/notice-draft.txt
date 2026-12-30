@@ -8,6 +8,7 @@ Half off stays in, with an unsubscribe link: the founder is taking the promise
 (2026-12-29), since he will want a newsletter one day.
 
 BEFORE IT IS SENT
+- The view-only pricing page is live. The email links to it.
 - Phase 30 (the free month) has to be built first. The notice promises it.
 - The new terms have to be on /terms the same day. The notice links to them.
 - The new privacy page and the note on the site (below) go up first, at least a
@@ -19,11 +20,10 @@ BEFORE IT IS SENT
   included: they are early users like the rest (the founder, 2026-12-29).
 - [POSTAL ADDRESS] is typed into the sending service by the owner, never here.
 
-WHAT IT CAN LINK TO
-The pricing page is "not found" until launch day, so there is no link to it.
-The Pricing link at the foot of the site also appears only on launch day.
-/terms works today, and so does replying to the email. So the notice says
-everything itself and links to /terms alone.
+WHAT IT LINKS TO
+The pricing page and /terms. The pricing page is "not found" today, so its
+view-only form has to be live before the email goes (the founder, 2026-12-29:
+"a link to the new pricing page so they can see the tick list to compare").
 
 SUBJECT
 Thank you from Shaper Assistant
@@ -57,6 +57,9 @@ What's changing:
 - GOOD plan, after your free month: full-size templates, photo tracing,
   .brd files, private boards, and saving more than 3 boards.
 - Everything else stays free.
+
+Compare the plans side by side, with how many boards each one saves:
+https://www.shaperassistant.com/pricing
 
 Your free month runs through [LAST FREE DAY]. After that you're on the
 FAIR plan, unless you choose another. You're never charged unless you do.
@@ -96,7 +99,7 @@ What the button opens:
   a plan if that comes first.
   Our new privacy page says we may email you news and offers. You can
   unsubscribe any time.
-  Links: Read the Terms. Read the Privacy Policy. Close.
+  Links: Compare the Plans. Read the Terms. Read the Privacy Policy. Close.
 
 Signed out, the strip:
   Plans start on [LAUNCH DAY]. Designing stays free. From that day,

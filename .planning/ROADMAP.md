@@ -599,6 +599,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
   2. The terms and privacy pages name Stripe as the seller and payment processor and set out renewal, cancelling and the 14-day refund rule; the `[PAYMENT PROVIDER]` placeholder is gone. *(Planning note, 2026-12-25: both pages also say every paid plan starts boards private and shows the logo in the Shop; only EPIC does, so those sentences are corrected here.)*
   3. A plain-English billing FAQ answers what each tier includes, what happens to boards on a downgrade, refunds and the founders' price.
   4. Before launch day every shaper with an account is told — by email, and on the site for anyone visiting — about the tiers, the founders' reward and `.brd` export and Open as a Board moving to the low tier, with the date it all starts.
+  5. From the day the notice goes out until launch day, `/pricing` opens to be read: the three plans, their prices, the board limits and the side-by-side table, the day plans start in place of every buying button, and the early users' free month and half price said plainly. Nothing can be bought, no plan is marked as the reader's own, and on launch day the page becomes the ordinary one by itself. The day is one server setting; without it the page stays "not found", as today. *(The founder, 2026-12-29, so the email can link to the tick list.)*
 
 **Plans**: TBD
 **UI hint**: yes
