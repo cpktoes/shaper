@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { liveLegalState } from "@/lib/legal/__fixtures__/legal-state";
 import { LEGAL_DOCUMENTS, legalOutline } from "@/lib/legal/documents";
 import { LegalDocument } from "./legal-document";
 
@@ -106,8 +107,11 @@ describe("the Terms of Service, drawn", () => {
     expect(outline.sections).toHaveLength(15);
   });
 
-  it("draws its bullet lists: 13 items across them, in bulleted lists", () => {
-    expect(count(terms, /<li\b/g)).toBe(13);
+  it("draws its bullet lists: every item of the file, in bulleted lists", () => {
+    const items = count(readDocument(LEGAL_DOCUMENTS.terms.file), /^- /gm);
+    expect(count(terms, /<li\b/g)).toBe(items);
+    // Today's page has 13. The new one (Phase 31) has its own count, held in lib/legal/drafts.test.ts.
+    if (liveLegalState() === "frozen") expect(items).toBe(13);
     expect(count(terms, /<ul class="[^"]*list-disc/g)).toBe(count(terms, /<ul\b/g));
   });
 });

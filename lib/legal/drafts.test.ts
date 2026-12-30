@@ -55,7 +55,9 @@ describe("the guard: the live pages are today's, or the drafts filled in, and no
   it("the two live pages in this checkout", () => {
     // Throws, in a plain sentence, when one page is new and the other is not.
     const state = liveLegalState();
-    if (state === "filled") expect(filledPagesFault(readLivePages(), drafts)).toBeNull();
+    const fault = state === "filled" ? filledPagesFault(readLivePages(), drafts) : null;
+    // Thrown rather than compared, so the whole sentence is what the failure says.
+    if (fault !== null) throw new Error(fault);
   });
 
   const days = { noticeDay: "2027-01-05", newTermsDay: "2027-01-20" };
@@ -122,13 +124,13 @@ describe("the drafts wait, with their slots, and no page serves them", () => {
       for (const entry of readdirSync(join(REPO_ROOT, dir), { withFileTypes: true })) {
         const path = `${dir}/${entry.name}`;
         if (entry.isDirectory()) walk(path);
-        else if (/\.(tsx?|mjs|css|json)$/.test(entry.name)) files.push(path);
+        else if (/\.(tsx?|mjs|css|json)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) files.push(path);
       }
     };
     walk("app");
     walk("components");
     expect(files.length).toBeGreaterThan(100);
-    expect(files.filter((file) => /legal\/drafts|drafts\/(terms|privacy)/.test(readFileSync(join(REPO_ROOT, file), "utf8")))).toEqual([]);
+    expect(files.filter((file) => /legal\/drafts\b(?!\.)|drafts\/(?:terms|privacy)/.test(readFileSync(join(REPO_ROOT, file), "utf8")))).toEqual([]);
   });
 });
 
@@ -240,6 +242,12 @@ describe("the terms' facts are the app's", () => {
 
   it(`new terms are told at least ${NEW_TERMS_NOTICE_DAYS} days ahead`, () => {
     expect(sectionLines(terms, "## 13.").join("\n")).toContain(`at least ${NEW_TERMS_NOTICE_DAYS} days before they take effect`);
+  });
+
+  it("19 bullet lines: 4 about the account, 5 things not to do, 10 about paid plans", () => {
+    const bullets = (heading: string) => sectionLines(terms, heading).filter((line) => line.startsWith("- ")).length;
+    expect([bullets("## 4."), bullets("## 7."), bullets("## 8.")]).toEqual([4, 5, 10]);
+    expect(terms.match(/^- /gm)).toHaveLength(19);
   });
 
   it("the pricing page's address is the site's own", () => {

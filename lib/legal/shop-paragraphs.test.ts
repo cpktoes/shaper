@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
+import { liveLegalState } from "./__fixtures__/legal-state";
 import { LEGAL_DOCUMENTS, legalOutline } from "./documents";
 
 /**
@@ -13,7 +14,14 @@ import { LEGAL_DOCUMENTS, legalOutline } from "./documents";
  *
  * The contract is found by name anywhere under `.planning/`, because a finished phase moves to the archive
  * (the idiom of `components/guide/words/read-words-page.ts`).
+ *
+ * Phase 31's new pages rewrite these paragraphs for the three plans, on purpose. So the three cases that hold the words of
+ * 2026-12 run only while today's pages are live; what the new pages say is held in `drafts.test.ts`, which runs in both
+ * states. Once the new pages are live, those three can be deleted.
  */
+
+/** For the words the new pages change on purpose: their new truth is in `drafts.test.ts`. */
+const whileTodaysPagesAreLive = it.runIf(liveLegalState() === "frozen");
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const PLANNING = join(REPO_ROOT, ".planning");
@@ -90,7 +98,7 @@ const TERMS_SECTIONS = [
 describe("the Shop's paragraphs on the Privacy and Terms pages match 21-UI-SPEC.md § L", () => {
   const contract = readContract();
 
-  it("the Privacy page's Your designs paragraph is § L's, word for word, before Your brand", () => {
+  whileTodaysPagesAreLive("the Privacy page's Your designs paragraph is § L's, word for word, before Your brand", () => {
     const expected = contractParagraph(contract, "**Your designs.**");
     const privacy = readLegal("privacy");
     expect(linesOpening(privacy, "**Your designs.**")).toEqual([expected]);
@@ -101,7 +109,7 @@ describe("the Shop's paragraphs on the Privacy and Terms pages match 21-UI-SPEC.
     expect(lines[at + 2].startsWith("**Your brand.**")).toBe(true);
   });
 
-  it("the Terms page's Public and private boards paragraph is § L's, word for word, between You own them and Don't save", () => {
+  whileTodaysPagesAreLive("the Terms page's Public and private boards paragraph is § L's, word for word, between You own them and Don't save", () => {
     const expected = contractParagraph(contract, "**Public and private boards.**");
     const terms = readLegal("terms");
     expect(linesOpening(terms, "**Public and private boards.**")).toEqual([expected]);
@@ -133,7 +141,7 @@ describe("the Shop's paragraphs on the Privacy and Terms pages match 21-UI-SPEC.
     expect(readLegal("terms")).not.toContain(optional);
   });
 
-  it("the Privacy page's Your brand paragraph ends with where a Pro shaper's logo appears, naming the setting (21-10)", () => {
+  whileTodaysPagesAreLive("the Privacy page's Your brand paragraph ends with where a Pro shaper's logo appears, naming the setting (21-10)", () => {
     const brand = linesOpening(readLegal("privacy"), "**Your brand.**");
     expect(brand).toHaveLength(1);
     expect(brand[0].endsWith(
