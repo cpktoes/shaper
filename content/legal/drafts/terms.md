@@ -54,7 +54,7 @@ We can suspend or close accounts that break these rules.
 
 ## 8. Paid plans
 
-Paid plans start on launch day, the first day a plan can be bought. Until then, our pricing page (shaperassistant.com/pricing) shows the date. The FAIR plan is free. The GOOD and EPIC plans are paid. What each plan includes, and what it costs, is on the pricing page, and you see the price before you pay. When you buy a plan, you agree to the Terms shown on the day you buy.
+Paid plans start on launch day, the first day a plan can be bought. Until then, our pricing page (shaperassistant.com/pricing) shows when they start. The FAIR plan is free. The GOOD and EPIC plans are paid. What each plan includes, and what it costs, is on the pricing page, and you see the price before you pay. When you buy a plan, you agree to the Terms shown on the day you buy.
 
 - **Who you pay.** Your plan comes from us. Stripe, our payment provider, charges and collects every payment for it, renewals included, through its Link service. It also adds sales tax where it applies and sends your receipts. You'll see "Sold through Link" when you pay. You agree to Link's terms too (https://link.com/terms).
 - **Renewal.** A paid plan renews every month or every year, whichever you chose, until you cancel.
