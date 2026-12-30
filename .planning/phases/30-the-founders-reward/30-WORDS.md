@@ -19,11 +19,14 @@ Two rules behind the words are yours:
 
 ## Words worth a second look
 
-You have not seen or been asked about these three. Each has one suggested answer.
+You have not seen or been asked about these six. Each has one suggested answer.
 
-- (a) In the free month one button reads "Start Paying Now" and the one beside it reads "Pay for EPIC Plan Now". Suggested: keep both. The first is the plan they already have, and the second is a different one.
+- (a) In the free month the GOOD card's button reads "Keep GOOD Plan" and the EPIC card's reads "Get EPIC Plan Now". Neither says anything is paid, because nothing is paid that day. Suggested: keep both.
 - (b) A shaper who pays half price by the month still reads "or $48 a year" on that card once the 60 days are over. A yearly plan started then costs the usual price, so the line is true. Suggested: keep it.
 - (c) Two sentences on Your plan got shorter and no longer name the FAIR plan. A failed card reads "Your last payment didn't go through. Fix it by Mar 15, 2027 to keep your GOOD plan. You keep every board either way." A stopped plan reads "Your GOOD plan has stopped because the payment didn't go through. Pay what you owe to get it back. You keep every board." Suggested: keep both short. They say what to do and that no board is lost.
+- (d) The longest sentence in any window is the EPIC plan's in the free month: "You pay nothing today. The EPIC plan opens now. Your first payment is Feb 5, 2027, when your free month ends." It fits a small phone with nothing cut off. Suggested: keep it. It says the three things a buyer needs before the yes.
+- (e) The words beside the box differ by plan in the free month. The GOOD plan reads "I agree that my plan renews until I cancel, and I ask for it to start on Feb 5, 2027." The EPIC plan reads "I agree that my plan renews until I cancel, and I ask for it to start now." Suggested: keep both. Each asks for what really happens.
+- (f) The note while Stripe has not answered changed for every buyer, not only early users. It reads "We're still checking with Stripe. Your plan will show as soon as it's through." It used to say we were checking the payment, and an early user in the free month pays nothing that day. Suggested: keep it.
 
 ## Every new or changed word, screen by screen
 
@@ -38,8 +41,8 @@ You have not seen or been asked about these three. Each has one suggested answer
 | The EPIC card, by the month | $7.50 a month<br>or $60 a year<br>Half price. Usually $15 a month. |
 | The EPIC card, by the year | $60 a year<br>$5 a month, paid once a year<br>Half price. Usually $120 a year. |
 | The GOOD card in the free month, under its price | Free through Feb 4, 2027. No card needed. |
-| The GOOD card's button in the free month | Start Paying Now |
-| The EPIC card's button in the free month | Pay for EPIC Plan Now |
+| The GOOD card's button in the free month, under Your plan | Keep GOOD Plan |
+| The EPIC card's button in the free month | Get EPIC Plan Now |
 | The GOOD card after the 60 days, for a shaper paying half price for it by the month | $3 a month<br>or $48 a year<br>Half price. Usually $6 a month. |
 
 ### 2. The window before Stripe's page, for an early user's first plan
@@ -105,8 +108,9 @@ You have not seen or been asked about these three. Each has one suggested answer
 | On the EPIC plan at half price, by the month | EPIC plan<br>$7.50 a month, plus tax where it applies.<br>Half price for as long as your plan keeps running.<br>Renews on Feb 15, 2027. |
 | On the EPIC plan at half price, by the year | EPIC plan<br>$60 a year, plus tax where it applies.<br>Half price for as long as your plan keeps running.<br>Renews on Jan 15, 2028. |
 | On the GOOD plan by the month, bought in the free month and not yet paid for | GOOD plan<br>$3 a month, plus tax where it applies.<br>Half price for as long as your plan keeps running.<br>First payment on Feb 5, 2027, when your free month ends. |
-| Under that plan, above its button for the plan above, in place of the sentence about paying the difference | Move up to the EPIC plan and it opens now. Your first payment stays Feb 5, 2027. |
-| The same plan, cancelled before its first payment | GOOD plan<br>Your plan is cancelled, and you won't be charged. Its last day is Feb 4, 2027, then you're on the FAIR plan. You keep every board.<br>Changed your mind? Press Billing History, then reactivate your plan on Stripe's page. |
+| Under that plan, above its button for the plan above, in place of the sentence about paying the difference | Move up to the EPIC plan and it opens now. Your first payment stays Feb 5, 2027.<br>Move Up to EPIC Plan |
+| On the EPIC plan by the year, bought in the free month and not yet paid for | EPIC plan<br>$60 a year, plus tax where it applies.<br>Half price for as long as your plan keeps running.<br>First payment on Feb 5, 2027, when your free month ends. |
+| The GOOD plan by the month, bought in the free month and cancelled before its first payment | GOOD plan<br>Your plan is cancelled, and you won't be charged. Its last day is Feb 4, 2027, then you're on the FAIR plan. You keep every board.<br>Changed your mind? Press Billing History, then reactivate your plan on Stripe's page. |
 | After a plan that ended inside the 60 days | FAIR plan<br>Your GOOD plan has ended. You're on the FAIR plan. You keep every board.<br>Start the GOOD or EPIC plan by Mar 5, 2027 for half price. |
 
 ### 7. The strip in the free month's last seven days

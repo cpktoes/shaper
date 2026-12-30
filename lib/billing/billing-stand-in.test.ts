@@ -552,7 +552,8 @@ describe("the ten early users: when each one's launch moment was (Phase 30, plan
       // Exactly the seven days, and every hour of every other day was played.
       expect([...fellBack].sort()).toEqual(NO_SUCH_END);
       expect(played).toBe((365 - NO_SUCH_END.length) * 24 * INSIDE.length);
-    });
+      // A year of hours, three instants each: a few seconds alone, and more beside other work on the same machine.
+    }, 60_000);
 
     it("the window it is shown says the plan is paid for today, for both plans, and Your plan is the free month's", () => {
       const now = new Date("2027-02-01T18:20:00.000Z");
@@ -901,7 +902,12 @@ describe("the stand-in is dead in a real build, and only ever stands in for a ca
 
   it("neither of the stand-in's own files can reach Stripe, the database or the founder's notes", () => {
     const importsOf = (file: string) => [...code(file).matchAll(/from "([^"]+)"/g)].map((found) => found[1]);
-    expect(importsOf("lib/billing/billing-stand-in.ts").sort()).toEqual(["./billing-copy", "./return-path", "@/lib/entitlements/reader", "@/lib/entitlements/tier-table"].sort());
+    // Plan 30-13 added the month rule's own file, which imports nothing: the last-hours shaper's launch moment is
+    // worked out by the app's rule run backwards, never by a second copy of it here.
+    expect(importsOf("lib/billing/billing-stand-in.ts").sort()).toEqual(
+      ["./billing-copy", "./return-path", "@/lib/entitlements/founding", "@/lib/entitlements/reader", "@/lib/entitlements/tier-table"].sort(),
+    );
+    expect(importsOf("lib/entitlements/founding.ts")).toEqual([]);
     expect(importsOf(SERVER_GLUE).sort()).toEqual(["./billing/billing-stand-in", "./entitlements-server", "@clerk/nextjs/server", "next/headers"].sort());
   });
 

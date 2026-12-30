@@ -199,8 +199,9 @@ export function phase30Words(): WordsEntry[] {
     for (const interval of INTERVALS) add(SCREENS.pricing, `The ${nameOf(tier)} card, ${BY[interval]}`, ...cardLines({ early: OWED, paid: null }, tier, interval));
   }
   add(SCREENS.pricing, `The ${GOOD} card in the free month, under its price`, page.freeThrough(FREE_DAY));
-  add(SCREENS.pricing, `The ${GOOD} card's button in the free month`, page.startPayingNow);
-  add(SCREENS.pricing, `The ${EPIC} card's button in the free month`, page.payNow(EPIC));
+  // The two buttons of the free month (plan 30-13, D-24): nothing is paid that day, and neither says it is.
+  add(SCREENS.pricing, `The ${GOOD} card's button in the free month, under Your plan`, page.keepPlan(GOOD));
+  add(SCREENS.pricing, `The ${EPIC} card's button in the free month`, page.getPlanNow(EPIC));
   add(SCREENS.pricing, `The ${GOOD} card after the 60 days, for a shaper paying half price for it by the month`, ...cardLines(HALF_PAYER_AFTER, "low", "month"));
 
   // 2.
@@ -253,10 +254,19 @@ export function phase30Words(): WordsEntry[] {
     SCREENS.yourPlan,
     "Under that plan, above its button for the plan above, in place of the sentence about paying the difference",
     moveUpHowLine({ kind: "paid", canMoveUp: true, firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
+    BILLING_COPY.moveUp.button(EPIC),
   );
   add(
     SCREENS.yourPlan,
-    "The same plan, cancelled before its first payment",
+    `On the ${EPIC} plan by the year, bought in the free month and not yet paid for`,
+    mine.planName(EPIC),
+    mine.price.year(priceText(early("high", "year"))),
+    EARLY_USER_COPY.yourPlan.halfPrice,
+    firstPaymentLine({ kind: "paid", firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
+  );
+  add(
+    SCREENS.yourPlan,
+    `The ${GOOD} plan by the month, bought in the free month and cancelled before its first payment`,
     mine.planName(GOOD),
     cancelledNotChargedLine({ kind: "ending", day: DATES.freeUntil.toISOString(), firstPaymentAt: DATES.freeUntil.toISOString() }, ZONE)!,
     mine.keepIt,
@@ -414,9 +424,16 @@ function firstDifference(page: string, code: string): string | null {
  * taken off the page once the founder has settled it, and one that stays can never quote words the app no longer says.
  */
 const SECOND_LOOK: Readonly<Record<string, readonly string[]>> = {
-  a: [PRICING_COPY.early.payNow(EPIC), PRICING_COPY.early.startPayingNow],
+  // The free month's two buttons (plan 30-13, D-24).
+  a: [PRICING_COPY.early.keepPlan(GOOD), PRICING_COPY.early.getPlanNow(EPIC)],
   b: [PRICING_COPY.orAYear(priceText(usual("low", "year")))],
   c: [BILLING_COPY.yourPlan.cardFailed(GOOD, RENEWS.after), BILLING_COPY.yourPlan.stopped(GOOD)],
+  // The longest sentence of the free month's windows.
+  d: [EARLY_COPY.payNothingOpensNow(EPIC, FIRST_PAYMENT_DAY)],
+  // The words beside the box differ by plan in the free month.
+  e: [EARLY_COPY.startOnDay(FIRST_PAYMENT_DAY), tickWords(START_NOW)],
+  // The note while Stripe has not answered, changed for every buyer.
+  f: [BILLING_COPY.stillChecking],
 };
 
 /** What is wrong with the items under "Words worth a second look": one nobody listed, or one that misquotes its words. */
@@ -497,7 +514,8 @@ describe("the list leaves nothing out", () => {
     "PRICING_COPY.early.aboveMoveUp": [EPIC, HALF_DAY],
     "PRICING_COPY.early.freeThrough": [FREE_DAY],
     "PRICING_COPY.early.halfPrice": [`${priceText(usual("low", "month"))} ${PRICING_COPY.aMonth}`],
-    "PRICING_COPY.early.payNow": [EPIC],
+    "PRICING_COPY.early.keepPlan": [GOOD],
+    "PRICING_COPY.early.getPlanNow": [EPIC],
     "EARLY_COPY.halfTheUsual": [priceText(usual("low", "month"))],
     "EARLY_COPY.halfPriceEnded": [HALF_DAY],
     "EARLY_COPY.priceChanged": [HALF_DAY],
@@ -576,6 +594,42 @@ describe("the list leaves nothing out", () => {
       expect(entry.lines.filter((line) => line === everyone.copyByEmail), entry.place).toHaveLength(1);
       expect(entry.lines.indexOf(everyone.copyByEmail), entry.place).toBe(entry.lines.indexOf(termsLine) + 1);
     }
+  });
+});
+
+describe("every sentence of the founder's ruling on a plan bought in the free month is on the page (D-24)", () => {
+  const said = WORDS.flatMap((entry) => entry.lines);
+  /** The fifteen sentences of the ruling's table, each as the app builds it for the page's made-up shaper. */
+  const RULING: readonly (readonly [string, string])[] = [
+    ["W1", EARLY_COPY.payNothingToday(FIRST_PAYMENT_DAY)],
+    ["W2", EARLY_COPY.payNothingOpensNow(EPIC, FIRST_PAYMENT_DAY)],
+    ["W3", EARLY_COPY.startOnDay(FIRST_PAYMENT_DAY)],
+    ["W4", tickWords(START_NOW)],
+    ["W5", EARLY_COPY.chargedToday],
+    ["W6", EARLY_COPY.takesPlaceOf(GOOD)],
+    ["W7", BILLING_COPY.refusals.notYet],
+    ["W8", EARLY_USER_COPY.note.startsOn(GOOD, FIRST_PAYMENT_DAY)],
+    ["W9", EARLY_USER_COPY.note.openNow(EPIC, FIRST_PAYMENT_DAY)],
+    ["W10", BILLING_COPY.stillChecking],
+    ["W11", EARLY_USER_COPY.yourPlan.firstPayment(FIRST_PAYMENT_DAY)],
+    ["W12", EARLY_USER_COPY.yourPlan.moveUpOpensNow(EPIC, FIRST_PAYMENT_DAY)],
+    ["W13", EARLY_USER_COPY.yourPlan.cancelledNotCharged(FREE_DAY)],
+    ["W14", PRICING_COPY.early.keepPlan(GOOD)],
+    ["W15", PRICING_COPY.early.getPlanNow(EPIC)],
+  ];
+
+  it("each of the fifteen is a line of some row, whole", () => {
+    expect(RULING).toHaveLength(15);
+    expect(RULING.filter(([, words]) => !said.includes(words)).map(([name]) => name)).toEqual([]);
+    expect(new Set(RULING.map(([, words]) => words)).size).toBe(15);
+  });
+
+  it("and each is on the page itself", () => {
+    expect(RULING.filter(([, words]) => !PAGE.includes(words)).map(([name]) => name)).toEqual([]);
+  });
+
+  it("neither button of the free month says anything is paid", () => {
+    for (const [name, words] of RULING.filter(([name]) => name === "W14" || name === "W15")) expect(words, name).not.toMatch(/\bpa(?:y|id)/i);
   });
 });
 

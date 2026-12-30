@@ -1482,11 +1482,17 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
     }
   });
 
-  it("early-waiting-epic already holds the top plan and early-waiting-cancelled is ending: neither moves up, and each is sent to Your plan (plan 30-13)", () => {
+  it("early-waiting-epic already holds the top plan: it never moves up, and is sent to Your plan (plan 30-13)", () => {
     expect(standingFor("early-waiting-epic")).toMatchObject({ firstPaymentTier: "high" });
     expect(offerFor("early-waiting-epic")).toEqual({ kind: "your-plan", standing: "not-good" });
+  });
+
+  // Plan 30-12's rule, which this stand-in is the first to show: a lower plan nobody was charged for is never moved,
+  // cancelled or not. The top plan is bought in its place, first paid for on the same day.
+  it("early-waiting-cancelled, the lower plan cancelled before its first payment: the top plan is bought in its place, exactly as when it was not cancelled (plan 30-13)", () => {
     expect(standingFor("early-waiting-cancelled")).toMatchObject({ firstPaymentTier: "low" });
-    expect(offerFor("early-waiting-cancelled")).toEqual({ kind: "your-plan", standing: "ending" });
+    expect(offerFor("early-waiting-cancelled")).toEqual({ kind: "buy", beforeFirstCharge: true });
+    expect(offerFor("early-waiting-cancelled")).toEqual(offerFor("early-waiting-good"));
   });
 
   it("early-good-month: the pretend plan is on the half price of the lower plan by the month, and is offered the higher plan at half price", () => {

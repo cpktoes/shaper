@@ -106,10 +106,16 @@ export const PRICING_COPY = Object.freeze({
     freeThrough: (day: string): string => `Free through ${day}. No card needed.`,
     /** Under an early user's price. `usual` is the usual price with how often it is paid, as the card writes a price. */
     halfPrice: (usual: string): string => `Half price. Usually ${usual}.`,
-    /** The button under Your plan on the free month's own card: paying starts the plan, and its charge, that day (D-11). */
-    startPayingNow: "Start Paying Now",
-    /** The other paid card's button during the free month, in place of Choose: paying starts that day there too. */
-    payNow: (name: string): string => `Pay for ${name} Plan Now`,
+    /**
+     * The button under Your plan on the free month's own card (D-24, in place of the label that said paying starts
+     * now): nothing is paid that day, and the plan starts the day the free month ends. `name` is that plan's.
+     */
+    keepPlan: (name: string): string => `Keep ${name} Plan`,
+    /**
+     * The other paid card's button during the free month, in place of Choose (D-24): that plan opens the day it is
+     * bought, and its first payment waits for the day the free month ends. `name` is that plan's.
+     */
+    getPlanNow: (name: string): string => `Get ${name} Plan Now`,
   },
 
   /** The three promises under the cards. */

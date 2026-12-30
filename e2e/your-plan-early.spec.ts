@@ -19,6 +19,9 @@ import { asShaper } from "./helpers/plan";
  * computer, an iPhone and an Android phone. Every sentence, price and plan name is read from the file the page itself
  * reads, and every day is worked out from the stand-in's own launch moment, in this browser's own time zone.
  *
+ * Plan 30-13 (D-24) adds the three states of a plan bought in the free month: the lower plan and the higher plan
+ * not yet charged, and the lower plan cancelled before its first payment.
+ *
  * An early user whose plan ended inside the 60 days has no choice of its own in the stand-in. That view is today's words
  * for a plan that ended with the one half-price sentence after them, drawn by the same line the states here draw.
  */
@@ -45,6 +48,11 @@ async function daysOf(page: Page, choice: EarlyChoice) {
     ended: planDayText(dates.freeUntil, zone)!,
     renews: planDayText(billingStandInFacts(choice, now).paidPeriodEnd, zone),
   };
+}
+
+/** The day a choice's pretend shaper's free month ends, in this browser's own time zone: the day of a first payment that waits. */
+async function firstPaymentDay(page: Page, choice: EarlyChoice): Promise<string> {
+  return (await daysOf(page, choice)).ended;
 }
 
 /** Every early sentence begins one of these ways, whatever its day. */
@@ -99,6 +107,57 @@ test.describe("Your plan for an early user (plan 30-07)", () => {
       await expect(page.locator("[data-your-plan-move-up]")).toHaveText(BILLING_COPY.moveUp.button(TIER_NAMES.high));
     });
   }
+
+  test("ye3b. early-waiting-good, the lower plan bought in the free month and not yet charged: the price, that it is half price, the day of the first payment in place of a renewal's, and under it the higher plan that opens now with the first payment the same day", async ({
+    page,
+  }) => {
+    await asEarlyUser(page, "early-waiting-good");
+    await openYourPlan(page);
+    await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "paid");
+    await expect(title(page)).toHaveText(PLAN.planName(TIER_NAMES.low));
+    const day = await firstPaymentDay(page, "early-waiting-good");
+    await expect(lines(page)).toHaveText([PLAN.price.month(priceText(foundersCents("low", "month")!)), EARLY.halfPrice, EARLY.firstPayment(day)]);
+    // No line says the plan renews: nothing has been paid for it yet.
+    await expect(yourPlan(page)).not.toContainText(PLAN.renews(day));
+    for (const line of await lines(page).allInnerTexts()) expect(line).not.toContain(PLAN.renews("|").split("|")[0]);
+    expect(await buttons(page)).toEqual(["data-your-plan-card", "data-your-plan-bills", "data-your-plan-cancel"]);
+    // Under the plan's own block: the higher plan opens now, the first payment stays the day it was, and the button.
+    await expect(page.locator("[data-your-plan-move-up-how]")).toHaveText(EARLY.moveUpOpensNow(TIER_NAMES.high, day));
+    await expect(page.locator("[data-your-plan-move-up-how]")).not.toContainText(BILLING_COPY.moveUp.how(TIER_NAMES.high));
+    await expect(page.locator("[data-your-plan-move-up]")).toHaveText(BILLING_COPY.moveUp.button(TIER_NAMES.high));
+  });
+
+  test("ye3c. early-waiting-epic, the higher plan by the year bought in the free month and not yet charged: the price, that it is half price, the day of the first payment, and nothing to move up to", async ({
+    page,
+  }) => {
+    await asEarlyUser(page, "early-waiting-epic");
+    await openYourPlan(page);
+    await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "paid");
+    await expect(title(page)).toHaveText(PLAN.planName(TIER_NAMES.high));
+    const day = await firstPaymentDay(page, "early-waiting-epic");
+    await expect(lines(page)).toHaveText([PLAN.price.year(priceText(foundersCents("high", "year")!)), EARLY.halfPrice, EARLY.firstPayment(day)]);
+    for (const line of await lines(page).allInnerTexts()) expect(line).not.toContain(PLAN.renews("|").split("|")[0]);
+    expect(await buttons(page)).toEqual(["data-your-plan-card", "data-your-plan-bills", "data-your-plan-cancel"]);
+    await expect(page.locator("[data-your-plan-move-up]")).toHaveCount(0);
+    await expect(page.locator("[data-your-plan-move-up-how]")).toHaveCount(0);
+  });
+
+  test("ye3d. early-waiting-cancelled, the lower plan cancelled before its first payment: that it won't be charged, its last whole day, that every board is kept, and how to take the cancelling back", async ({
+    page,
+  }) => {
+    await asEarlyUser(page, "early-waiting-cancelled");
+    await openYourPlan(page);
+    await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "ending");
+    await expect(title(page)).toHaveText(PLAN.planName(TIER_NAMES.low));
+    // The plan stops at the moment its first payment would have been taken: the last whole day is the day before.
+    const { through } = await daysOf(page, "early-waiting-cancelled");
+    await expect(lines(page)).toHaveText([EARLY.cancelledNotCharged(through), PLAN.keepIt]);
+    await expect(lines(page).first()).toContainText(KEPT_BOARDS_WORDS);
+    // Never the sentence every other cancelled plan reads, which promises nothing about a charge.
+    await expect(yourPlan(page)).not.toContainText(PLAN.ending(through));
+    expect(await buttons(page)).toEqual(["data-your-plan-bills"]);
+    await expect(page.locator("[data-your-plan-move-up]")).toHaveCount(0);
+  });
 
   test("ye4. early-after-60, everything over and nothing started: the free plan's page exactly as anyone on it reads it", async ({ page }) => {
     await asEarlyUser(page, "early-after-60");

@@ -21,15 +21,16 @@
  * - A card below the plan they hold: a line says they are on a higher plan, and where the server finds a plan they
  *   pay for, Your plan opens, since that is where a plan is changed.
  *
- * An early user in the free month (Phase 30, D-06, D-11): the plan the free month gives them is already theirs, so its
- * card carries the Your plan mark, and under it a Start Paying Now button. That button asks for the agreement window
+ * An early user in the free month (Phase 30, D-06, D-24): the plan the free month gives them is already theirs, so its
+ * card carries the Your plan mark, and under it a button to keep that plan. That button asks for the agreement window
  * for that same plan, which is not a move to another plan: `choosePlan` would send it to Your plan, so it asks
  * directly. Whether the free month really is what they are on was the server's answer when it drew the page, and the
  * server decides again at the press.
  *
- * Paying during the free month starts the charge that day for either plan, so the other paid card's button says so
- * too: it reads "Pay for (the plan) Plan Now" in place of Choose, and is pressed exactly as Choose is. After the free
- * month it is Choose again.
+ * Nothing is paid on the day a plan is bought in the free month (D-24): the first payment waits for the day the free
+ * month ends. So neither button says that paying starts now. The other paid card's button says that plan can be had
+ * now, in place of Choose, and is pressed exactly as Choose is. After the free month it is Choose again. Both buttons
+ * keep the one mark the tests find them by.
  *
  * The button is never greyed and never blocked, so nobody is left pressing something that says nothing.
  */
@@ -164,7 +165,7 @@ function useCarryOnAfterSignIn(tier: TierId, current: boolean): void {
   }, [tier, current, signedIn, held, unreadable, isSignedIn, router]);
 }
 
-function ChooseButton({ tier, name, interval, payNow = false }: { tier: PaidTierId; name: string; interval: PricingInterval; payNow?: boolean }) {
+function ChooseButton({ tier, name, interval, inFreeMonth = false }: { tier: PaidTierId; name: string; interval: PricingInterval; inFreeMonth?: boolean }) {
   const { signedIn, tier: held, unreadable } = useEntitlements();
   const { isSignedIn } = useUser();
   const [signInOpen, setSignInOpen] = useState(false);
@@ -185,15 +186,15 @@ function ChooseButton({ tier, name, interval, payNow = false }: { tier: PaidTier
 
   return (
     <div className="relative">
-      {/* In an early user's free month the button says that paying starts now, and carries that button's own mark. */}
+      {/* In an early user's free month the button says the plan can be had now, and carries that button's own mark. */}
       <Button
         type="button"
-        data-pricing-choose={payNow ? undefined : tier}
-        data-pricing-start-paying={payNow ? tier : undefined}
+        data-pricing-choose={inFreeMonth ? undefined : tier}
+        data-pricing-start-paying={inFreeMonth ? tier : undefined}
         onClick={press}
         className={cn(PLAN_BUTTON, CHOOSE_COLOURS)}
       >
-        {payNow ? PRICING_COPY.early.payNow(name) : PRICING_COPY.choose(name)}
+        {inFreeMonth ? PRICING_COPY.early.getPlanNow(name) : PRICING_COPY.choose(name)}
       </Button>
       <PlanLine tier={tier} />
       {/* Beside the button, never inside a menu. Opened as every other sign-in card in the app is. */}
@@ -203,15 +204,16 @@ function ChooseButton({ tier, name, interval, payNow = false }: { tier: PaidTier
 }
 
 /**
- * The free month's own card, for an early user: the Your plan mark, and under it the button that starts paying for
- * this same plan now. The agreement window says what that costs and that the free month ends that day.
+ * The free month's own card, for an early user: the Your plan mark, and under it the button that keeps this same plan
+ * once the free month ends. The agreement window says what that costs, that nothing is paid today, and the day the
+ * plan starts.
  */
-function StartPaying({ tier, interval }: { tier: PaidTierId; interval: PricingInterval }) {
+function StartPaying({ tier, name, interval }: { tier: PaidTierId; name: string; interval: PricingInterval }) {
   return (
     <div className="flex flex-col gap-2">
       <YourPlan className="h-11 rounded-lg bg-surf-well" />
       <Button type="button" data-pricing-start-paying={tier} onClick={() => requestAgreement(tier, interval, "agree")} className={cn(PLAN_BUTTON, CHOOSE_COLOURS)}>
-        {PRICING_COPY.early.startPayingNow}
+        {PRICING_COPY.early.keepPlan(name)}
       </Button>
     </div>
   );
@@ -243,6 +245,6 @@ export function PlanButton({
       </div>
     );
   }
-  if (current) return freeMonth ? <StartPaying tier={tier} interval={interval} /> : <YourPlan className="h-11 rounded-lg bg-surf-well" />;
-  return <ChooseButton tier={tier} name={name} interval={interval} payNow={freeMonth} />;
+  if (current) return freeMonth ? <StartPaying tier={tier} name={name} interval={interval} /> : <YourPlan className="h-11 rounded-lg bg-surf-well" />;
+  return <ChooseButton tier={tier} name={name} interval={interval} inFreeMonth={freeMonth} />;
 }
