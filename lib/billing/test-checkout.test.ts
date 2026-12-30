@@ -478,10 +478,10 @@ describe("the early-user case is bought as the app sells a plan in the free mont
       firstPaymentAt: moment,
     });
     const tool = buildTestCheckoutParams({ testCase: early, path: "managed", priceId: PRICE_ID, firstPaymentSeconds: firstPaymentSeconds(moment) });
-    const { metadata: _appMarks, ...appPlan } = app.subscription_data ?? {};
-    const { metadata: _toolMarks, ...toolPlan } = tool.subscription_data ?? {};
-    expect(toolPlan).toEqual(appPlan);
-    expect(toolPlan).toEqual({ billing_cycle_anchor: ANCHOR, proration_behavior: "none" });
+    /** A plan's own part without its marks, which name the buyer and differ between the app and the tool by design. */
+    const withoutMarks = (plan: object | undefined) => Object.fromEntries(Object.entries(plan ?? {}).filter(([name]) => name !== "metadata"));
+    expect(withoutMarks(tool.subscription_data)).toEqual(withoutMarks(app.subscription_data));
+    expect(withoutMarks(tool.subscription_data)).toEqual({ billing_cycle_anchor: ANCHOR, proration_behavior: "none" });
   });
 
   it("it carries no trial of any kind, at any depth, on either path, with a customer or without, whatever is dropped (D-10)", () => {

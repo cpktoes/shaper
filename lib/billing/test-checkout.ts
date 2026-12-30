@@ -9,15 +9,22 @@
  * and a link for either of the two retired ones is refused by name.
  *
  * The four cases are the ones on the founder's checklist: a buyer in California, one in the United Kingdom, one in Germany,
- * and a founding shaper who starts paying now at the founders' price (D-11). Every buyer is an example.com address with a
+ * and an early user who buys in the free month at the founders' price. Every buyer is an example.com address with a
  * public business address, so no real person's details are ever written into Stripe.
+ *
+ * The early-user case is bought the way the app sells a plan in the free month (Phase 30, D-24): a card today, $0.00 due
+ * today, and the first payment set for a moment a chosen number of minutes ahead, with nothing charged for the time before
+ * it. The app sets that moment at the free month's end; the tool sets it a few hours ahead, so a sitting can watch the
+ * first payment the same afternoon. The other three cases are charged at the purchase, as a plan bought outside the free
+ * month is.
  *
  * A test checkout is made one of two ways (D-21). `managed` is the real thing: Stripe Managed Payments, where Stripe is the
  * seller and works out the tax itself. `stand-in` is Stripe Tax on an ordinary checkout, used only when the sandbox cannot
  * run Managed Payments yet, and labelled as a stand-in everywhere it appears. The two can never be the same request: the
  * stand-in sends a parameter Managed Payments refuses.
  *
- * No test checkout ever carries a trial. A founding shaper's free months are granted by the app, not by Stripe (D-10).
+ * No test checkout ever carries a trial. An early user's free month is granted by the app, not by Stripe (D-10), and a
+ * first payment that waits is a billing date set ahead, never a trial.
  *
  * "Founders" here means the founders' price, never the site's owner (`lib/founder.ts`).
  *
@@ -139,9 +146,59 @@ export const TEST_CASES: readonly TestCase[] = [
     cardNumber: "4242424242424242",
     buyerCountry: "United States",
     address: { ...SAN_FRANCISCO },
-    expect: `${dollars(cataloguePrice("founders_low_month").cents)} and tax $0.00 today: this is "start paying now" (D-11)`,
+    expect: `Stripe's page should say $0.00 due today, then ${dollars(cataloguePrice("founders_low_month").cents)} starting on the first payment's date (D-24)`,
   },
 ];
+
+/**
+ * The early-user case: the one test checkout bought as the app sells a plan in the free month (D-24). It is never built
+ * without the moment of its first payment, and no other case is ever built with one.
+ */
+export const EARLY_USER_CASE: TestCaseId = "founders";
+
+/** How many minutes ahead the early-user case's first payment is set when no number is typed. */
+export const DEFAULT_FIRST_PAYMENT_MINUTES = 200;
+
+/**
+ * The fewest minutes ahead it may be set: five more than the two hours inside which the app charges a plan at once
+ * (`FIRST_PAYMENT_LEAD_MS` in `first-payment.ts`; this file may not read it, so its test holds the two together). Two
+ * hours ahead is also the only lead Stripe's sandbox was seen to accept.
+ */
+export const LEAST_FIRST_PAYMENT_MINUTES = 125;
+
+/** The most: 27 days, which is inside a monthly plan's first period in every month. Stripe takes no first payment beyond it. */
+export const MOST_FIRST_PAYMENT_MINUTES = 27 * 24 * 60;
+
+/** True for a whole number of minutes the early-user case's first payment may be set ahead by. */
+function isFirstPaymentMinutes(minutes: unknown): minutes is number {
+  return typeof minutes === "number" && Number.isInteger(minutes) && minutes >= LEAST_FIRST_PAYMENT_MINUTES && minutes <= MOST_FIRST_PAYMENT_MINUTES;
+}
+
+/**
+ * The moment the early-user case's first payment is set for: the tool's own clock, in milliseconds, and the minutes
+ * asked for. The script rounds it up to the whole second with the app's own `firstPaymentSeconds` before it is sent.
+ */
+export function firstPaymentMomentIn(clockMs: number, minutes: number): Date {
+  if (typeof clockMs !== "number" || !Number.isFinite(clockMs)) throw new Error("The tool's clock did not give a real time, so no first payment can be set from it.");
+  if (!isFirstPaymentMinutes(minutes)) {
+    throw new Error(`A first payment is set a whole number of minutes ahead, from ${LEAST_FIRST_PAYMENT_MINUTES} to ${MOST_FIRST_PAYMENT_MINUTES}.`);
+  }
+  return new Date(clockMs + minutes * 60 * 1000);
+}
+
+/**
+ * What the tool prints under an opened early-user checkout: when the first payment is set for and how far ahead, and
+ * what Stripe's page should say with that date. `when` writes a moment Stripe counts in seconds. Nothing for a case
+ * that is charged at the purchase.
+ */
+export function firstPaymentLines(testCase: TestCase, anchorSeconds: number | null, minutes: number | null, when: (seconds: number) => string): string[] {
+  if (testCase.id !== EARLY_USER_CASE || anchorSeconds === null || minutes === null) return [];
+  return [
+    `first payment set for: ${when(anchorSeconds)}, ${minutes} minutes ahead`,
+    `Stripe's page should say: $0.00 due today, then ${dollars(cataloguePrice(testCase.lookupKey).cents)} starting on that date`,
+    "no trial is sent, and nothing is charged for the time before the first payment",
+  ];
+}
 
 /**
  * A case's billing address on one line, written the way the founder's checklist writes it, country spelled out: the state
@@ -244,7 +301,11 @@ export interface TestCheckoutParams {
   billing_address_collection?: "required";
   client_reference_id?: string;
   metadata?: Record<string, string>;
-  subscription_data?: { metadata: Record<string, string> };
+  /**
+   * The plan's own part: the mark naming the case, and, for the early-user case alone, the moment of its first payment
+   * in whole seconds with no part-charge for the time before it. These are the two settings the app sends (D-24).
+   */
+  subscription_data?: { metadata?: Record<string, string>; billing_cycle_anchor?: number; proration_behavior?: "none" };
   customer?: string;
   customer_email?: string;
 }
@@ -255,8 +316,14 @@ export interface TestCheckoutParams {
  * Both paths send a subscription for one item at the given price, and where to land afterwards. `managed` adds Managed
  * Payments. `stand-in` adds automatic tax and a required billing address instead. On top of that come the optional
  * parameters: a reference and a mark naming the case, and either the customer made beforehand or the case's email, never
- * both. Anything named in `drop` is left out, and only an optional parameter can be dropped. Nothing else is ever added: no
- * trial, no discount, no tax id collection.
+ * both. Anything named in `drop` is left out, and only an optional parameter can be dropped.
+ *
+ * The early-user case also carries the moment of its first payment (`firstPaymentSeconds`, in the whole seconds Stripe
+ * counts in) and no part-charge for the time before it, on either path, exactly as the app sends them for a plan bought
+ * in the free month (D-24). Neither is optional, so neither can be dropped. That case is never built without the
+ * moment, because it would then be a plan charged at once in the free month, and no other case is built with one.
+ *
+ * Nothing else is ever added: no trial, no discount, no tax id collection.
  */
 export function buildTestCheckoutParams(input: {
   testCase: TestCase;
@@ -264,10 +331,12 @@ export function buildTestCheckoutParams(input: {
   priceId: string;
   customerId?: string | null;
   drop?: readonly string[];
+  firstPaymentSeconds?: number | null;
 }): TestCheckoutParams {
   const { testCase, path, priceId } = input;
   const customerId = input.customerId ?? null;
   const drop = input.drop ?? [];
+  const firstPayment = input.firstPaymentSeconds ?? null;
 
   if (typeof priceId !== "string" || !/^price_[A-Za-z0-9]+$/.test(priceId)) {
     throw new Error("A test checkout needs the price id Stripe holds for the case's lookup key; what was given is not a price id.");
@@ -277,6 +346,17 @@ export function buildTestCheckoutParams(input: {
   }
   if (drop.some((name) => !OPTIONAL_CHECKOUT_PARAMS.includes(name))) {
     throw new Error(`Only the optional checkout parameters can be left out (${OPTIONAL_CHECKOUT_PARAMS.join(", ")}).`);
+  }
+  if (testCase.id === EARLY_USER_CASE) {
+    if (firstPayment === null) {
+      throw new Error("The early-user case needs the moment of its first payment: without it the plan would be charged at once in the free month.");
+    }
+    // A moment in milliseconds is about a thousand times a moment in seconds, so it is told apart by its size.
+    if (!Number.isInteger(firstPayment) || firstPayment <= 0 || firstPayment >= 100_000_000_000) {
+      throw new Error("A first payment's moment is sent in whole seconds, as Stripe counts them; what was given is not that.");
+    }
+  } else if (firstPayment !== null) {
+    throw new Error("Only the early-user case takes the moment of a first payment; every other case is charged at the purchase.");
   }
   const kept = (name: string) => !drop.includes(name);
 
@@ -299,6 +379,8 @@ export function buildTestCheckoutParams(input: {
   if (kept("client_reference_id")) params.client_reference_id = `phase24-${testCase.id}`;
   if (kept("metadata")) params.metadata = { [TEST_MARK_KEY]: testCase.id };
   if (kept("subscription_data.metadata")) params.subscription_data = { metadata: { [TEST_MARK_KEY]: testCase.id } };
+  // The first payment waits (D-24): the plan's billing date is set ahead and nothing is charged for the time before it.
+  if (firstPayment !== null) params.subscription_data = { ...params.subscription_data, billing_cycle_anchor: firstPayment, proration_behavior: "none" };
   // Stripe takes a customer or an email, never both. A customer that was dropped falls back to the email.
   if (customerId !== null && kept("customer")) params.customer = customerId;
   else if (kept("customer_email")) params.customer_email = testCase.email;
@@ -411,7 +493,8 @@ export const PORTAL_FLOWS: readonly PortalFlow[] = ["home", "card", "cancel"];
 /** What the tool was asked to do, or why it refuses before doing anything. */
 export type TestCommand =
   | { status: "ok"; command: "cases" }
-  | { status: "ok"; command: "open"; testCase: TestCase; path: CheckoutPath }
+  /** `firstPaymentInMinutes` is how far ahead the early-user case's first payment is set; null for every other case. */
+  | { status: "ok"; command: "open"; testCase: TestCase; path: CheckoutPath; firstPaymentInMinutes: number | null }
   | { status: "ok"; command: "read"; sessionId: string }
   | { status: "ok"; command: "portal"; customerId: string; setup: TestPortalSetup; flow: PortalFlow; to: string | null }
   | { status: "ok"; command: "subscription"; customerId: string }
@@ -427,7 +510,7 @@ const MOST_EVENT_MINUTES = 1440;
 /** How each command is typed. */
 const USAGE: Readonly<Record<string, string>> = {
   cases: "cases",
-  open: "open <case> [--path managed|stand-in]",
+  open: "open <case> [--path managed|stand-in] [--first-payment-in <minutes>]",
   read: "read <session id>",
   portal: `portal <customer id> <${TEST_PORTAL_SETUPS.join("|")}> [--to <lookup key> | --flow card|cancel]`,
   subscription: "subscription <customer id>",
@@ -438,7 +521,10 @@ const USAGE: Readonly<Record<string, string>> = {
 
 /** The options each command takes, where it takes any, and what must follow each. */
 const OPTIONS_OF: Readonly<Record<string, readonly { name: string; needs: string }[] | undefined>> = {
-  open: [{ name: "--path", needs: "managed or stand-in" }],
+  open: [
+    { name: "--path", needs: "managed or stand-in" },
+    { name: "--first-payment-in", needs: `a whole number of minutes from ${LEAST_FIRST_PAYMENT_MINUTES} to ${MOST_FIRST_PAYMENT_MINUTES}` },
+  ],
   portal: [
     { name: "--to", needs: `a lookup key (one of ${LOOKUP_KEYS.join(", ")})` },
     { name: "--flow", needs: "card or cancel" },
@@ -539,7 +625,23 @@ export function readTestCommand(args: readonly string[]): TestCommand {
       const typedPath = valueOf("--path");
       const path = typedPath === null ? "managed" : CHECKOUT_PATHS.find((entry) => entry === typedPath);
       if (path === undefined) return refusedCommand(`--path must be managed or stand-in. ${usage}`);
-      return { status: "ok", command: "open", testCase, path };
+      const typedMinutes = valueOf("--first-payment-in");
+      if (testCase.id !== EARLY_USER_CASE) {
+        if (typedMinutes !== null) {
+          return refusedCommand(
+            `--first-payment-in only goes with the ${EARLY_USER_CASE} case, which is bought in the free month; every other case is charged at the purchase. ${usage}`,
+          );
+        }
+        return { status: "ok", command: "open", testCase, path, firstPaymentInMinutes: null };
+      }
+      if (typedMinutes === null) return { status: "ok", command: "open", testCase, path, firstPaymentInMinutes: DEFAULT_FIRST_PAYMENT_MINUTES };
+      const minutes = /^[1-9][0-9]{0,5}$/.test(typedMinutes) ? Number(typedMinutes) : 0;
+      if (!isFirstPaymentMinutes(minutes)) {
+        return refusedCommand(
+          `--first-payment-in must be a whole number of minutes from ${LEAST_FIRST_PAYMENT_MINUTES} to ${MOST_FIRST_PAYMENT_MINUTES}. ${usage}`,
+        );
+      }
+      return { status: "ok", command: "open", testCase, path, firstPaymentInMinutes: minutes };
     }
     case "read": {
       const sessionId = words[0];
@@ -784,6 +886,13 @@ export interface ObservedSubscription {
   /** Changes of plan that are waiting for a later date, in order: the price each moves to, and when. */
   scheduled: { lookupKey: string | null; startsAt: number | null }[];
   pendingUpdate: boolean;
+  /**
+   * The plan's billing anchor, in seconds, or null when Stripe does not say: the moment its billing dates are counted
+   * from. For a plan bought in the free month it is the moment of the first payment, and it is still ahead (D-24).
+   */
+  billingAnchor: number | null;
+  /** When the period the plan's one item is in started, in seconds, or null when Stripe does not say. */
+  periodStart: number | null;
   /** When the period the plan's one item is paid up to ends, in seconds, or null when Stripe does not say. */
   periodEnd: number | null;
   /** When the plan is set to end, in seconds, or null when it is not set to end at a named time. */
@@ -846,15 +955,24 @@ function refundedInWords(charge: ObservedBillCharge): string {
 }
 
 /**
- * The lines the tool prints for where a plan stands: its status, when the paid period ends, whether and when it is set to
- * end, when cancel was pressed and the reason given, the latest bill, and every charge tried for that bill with whether it
- * was refunded or disputed. `when` writes a moment Stripe gives in seconds; the script hands in its own.
+ * The lines the tool prints for where a plan stands: its status, its billing anchor and whether that is still ahead,
+ * when its period started and when the paid period ends, whether and when it is set to end, when cancel was pressed and
+ * the reason given, the latest bill, and every charge tried for that bill with whether it was refunded or disputed.
+ * `when` writes a moment Stripe gives in seconds; the script hands in its own, and its own clock as `nowSeconds`.
+ *
+ * The anchor is what a sitting reads a plan bought in the free month by (D-24): while it is still ahead, the first
+ * payment has not been taken. It is ahead up to the second before it, and passed from its own second on. A clock that
+ * is not a time says neither.
  *
  * A bill's pay page is printed as a link only while the bill is unpaid, on a line of its own. A paid bill only says that it
  * has one.
  */
-export function subscriptionLines(summary: SubscriptionSummary, when: (seconds: number) => string): string[] {
+export function subscriptionLines(summary: SubscriptionSummary, when: (seconds: number) => string, nowSeconds: number): string[] {
   const lines = [`status: ${summary.status}`];
+  if (summary.billingAnchor === null) lines.push("billing anchor: not reported");
+  else if (typeof nowSeconds !== "number" || !Number.isFinite(nowSeconds)) lines.push(`billing anchor: ${when(summary.billingAnchor)}`);
+  else lines.push(`billing anchor: ${when(summary.billingAnchor)}, ${summary.billingAnchor > nowSeconds ? "still ahead" : "passed"}`);
+  lines.push(`period started: ${summary.periodStart === null ? "not reported" : when(summary.periodStart)}`);
   lines.push(`paid period ends: ${summary.periodEnd === null ? "not reported" : when(summary.periodEnd)}`);
   if (summary.cancelAt !== null) lines.push(`set to end: ${when(summary.cancelAt)}`);
   else lines.push(`set to end: ${summary.cancelAtPeriodEnd ? "at the end of the paid period" : "no"}`);
