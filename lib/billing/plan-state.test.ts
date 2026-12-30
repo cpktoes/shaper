@@ -728,6 +728,14 @@ describe("a plan an early user bought in their free month opens before its first
       expect(paidStanding(record(facts), at(sooner))).toBeNull();
     });
 
+    it("a moment Stripe names that is later than the first payment is stored as ever: the app never moves a moment Stripe named", () => {
+      const later = ANCHOR + 10 * DAY;
+      const facts = paidFactsFrom(bought("low", "month", { cancel_at: later }), NOTHING_STORED, CONTEXT);
+      expect(facts.cancelAt).toEqual(at(later));
+      // The paid time still ends at the first payment's moment: that is when Stripe takes it.
+      expect(facts.periodEnd).toEqual(ENDS);
+    });
+
     it("ended outright before the first payment: stored as ended, and it opens nothing", () => {
       const ended = bought("high", "month", { status: "canceled", canceled_at: T0 + DAY, ended_at: T0 + DAY });
       expect(opensBeforeFirstCharge(ended, CONTEXT)).toBe(false);

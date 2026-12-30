@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlanChange } from "@/lib/billing/plan-change";
+import { CARD_GRACE_DAYS } from "@/lib/entitlements/reader";
 import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import { RESEND_SEND_URL } from "./delivery";
@@ -61,7 +62,7 @@ describe("buildPlanNotice", () => {
   });
 
   it("goes to support@ and nobody else, from the site's own sender, as text only", () => {
-    for (const kind of ["new-plan", "moved-up", "cancelled", "two-plans", "refunded", "disputed", "unearned-price"] as const) {
+    for (const kind of ["new-plan", "moved-up", "cancelled", "two-plans", "refunded", "disputed", "unearned-price", "first-payment-failed"] as const) {
       const body = buildPlanNotice({ kind, tier: "high", interval: "year" }, JANE, NOW_WINTER);
       expect(body.to, kind).toEqual([CONTACT_RECIPIENT]);
       expect(body.from, kind).toBe(CONTACT_SENDER);
@@ -196,9 +197,10 @@ describe("buildPlanNotice", () => {
   });
 
   // Changed in the open by Phase 30 (plan 30-03): six kinds became seven, the new one being a plan found at the early
-  // user's price on an account that is not an early user's.
-  it("has words for all seven kinds", () => {
-    expect(Object.keys(PLAN_NOTICE_COPY.kinds).sort()).toEqual(["cancelled", "disputed", "moved-up", "new-plan", "refunded", "two-plans", "unearned-price"]);
+  // user's price on an account that is not an early user's. And again by plan 30-12 (D-24): an eighth, for the first
+  // payment of a plan bought in the free month that does not go through.
+  it("has words for all eight kinds", () => {
+    expect(Object.keys(PLAN_NOTICE_COPY.kinds).sort()).toEqual(["cancelled", "disputed", "first-payment-failed", "moved-up", "new-plan", "refunded", "two-plans", "unearned-price"]);
   });
 });
 
@@ -345,6 +347,123 @@ describe("a plan at the early user's price on an account that is not an early us
 function fakeFetch(response: { ok: boolean; status: number; json: () => Promise<unknown> }) {
   return vi.fn().mockResolvedValue(response);
 }
+
+describe("a plan bought in the free month, before its first payment (plan 30-12, D-24)", () => {
+  const HALF = TIER_PRICE_CENTS.low.month / 2;
+  const FIRST_PAYMENT_LINE = `First payment: ${ENDS_TEXT}. Nothing is charged until then.`;
+  const NOT_CHARGED_LINE = "Cancelled before its first payment. Nothing was charged.";
+  const linesOf = (change: PlanChange, who: PlanNoticeWho = JANE) => buildPlanNotice(change, who, NOW_WINTER).text.split("\n");
+
+  it("builds the exact email for a new plan whose first payment is ahead: today's note and one line more, under the price", () => {
+    const body = buildPlanNotice({ ...NEW_PLAN, amountCents: HALF, firstPaymentAt: ENDS }, JANE, NOW_WINTER);
+    expect(body).toEqual({
+      from: CONTACT_SENDER,
+      to: [CONTACT_RECIPIENT],
+      subject: `Shaper Assistant plan: new plan (${TIER_NAMES.low} plan, monthly)`,
+      text: [
+        "A shaper just started a paid plan on Shaper Assistant.",
+        "",
+        `Plan: ${TIER_NAMES.low} plan, monthly`,
+        `Price: ${priceText(HALF)} a month (the early user's price)`,
+        FIRST_PAYMENT_LINE,
+        "Name: Jane Shaper",
+        "Email: jane@example.com",
+        `Stripe customer: ${CUSTOMER}`,
+        `When: ${WHEN_WINTER}`,
+        "",
+        "--",
+        "Sent automatically by shaperassistant.com when a plan changes.",
+      ].join("\n"),
+      reply_to: "jane@example.com",
+    });
+  });
+
+  it("a move up before the first payment carries the same line, and nothing about a cancellation", () => {
+    const high = TIER_PRICE_CENTS.high.month / 2;
+    const change: PlanChange = { kind: "moved-up", tier: "high", interval: "month", amountCents: high, firstPaymentAt: ENDS };
+    const without = linesOf({ ...change, firstPaymentAt: undefined });
+    expect(linesOf(change).filter((line) => !without.includes(line))).toEqual([FIRST_PAYMENT_LINE]);
+    expect(linesOf(change).indexOf(FIRST_PAYMENT_LINE)).toBe(linesOf(change).findIndex((line) => line.startsWith("Price:")) + 1);
+    expect(linesOf(change).join("\n")).not.toMatch(/cancel/i);
+  });
+
+  it("a cancellation before the first payment: today's note and one line more, under the day it ends", () => {
+    const change: PlanChange = { kind: "cancelled", tier: "low", interval: "month", endsAt: ENDS, amountCents: HALF, beforeFirstPayment: true };
+    const lines = linesOf(change);
+    expect(lines.slice(0, 6)).toEqual([
+      "A shaper just cancelled their plan on Shaper Assistant.",
+      "",
+      `Plan: ${TIER_NAMES.low} plan, monthly`,
+      `Price: ${priceText(HALF)} a month (the early user's price)`,
+      `Ends: ${ENDS_TEXT}`,
+      NOT_CHARGED_LINE,
+    ]);
+    expect(lines.filter((line) => !linesOf({ ...change, beforeFirstPayment: undefined }).includes(line))).toEqual([NOT_CHARGED_LINE]);
+    expect(buildPlanNotice(change, JANE, NOW_WINTER).subject).toBe(buildPlanNotice({ ...change, beforeFirstPayment: undefined }, JANE, NOW_WINTER).subject);
+  });
+
+  it("each line is written only where it belongs, and only from what it is: a real time, and exactly true", () => {
+    // The first payment's line is a new plan's and a move up's. No other kind of note writes one.
+    for (const kind of Object.keys(PLAN_NOTICE_COPY.kinds) as PlanChange["kind"][]) {
+      const said = linesOf({ kind, tier: "low", interval: "month", planFate: "ended", firstPaymentAt: ENDS, beforeFirstPayment: true });
+      expect(said.includes(FIRST_PAYMENT_LINE), kind).toBe(kind === "new-plan" || kind === "moved-up");
+      expect(said.includes(NOT_CHARGED_LINE), kind).toBe(kind === "cancelled");
+    }
+    for (const firstPaymentAt of [null, undefined, new Date(Number.NaN), "2027-02-05T17:00:00Z", 1_800_000_000]) {
+      expect(buildPlanNotice({ ...NEW_PLAN, firstPaymentAt } as unknown as PlanChange, JANE, NOW_WINTER), String(firstPaymentAt)).toEqual(buildPlanNotice(NEW_PLAN, JANE, NOW_WINTER));
+    }
+    for (const beforeFirstPayment of [false, null, undefined, "yes", 1]) {
+      const cancelled = { kind: "cancelled", tier: "low", interval: "month", endsAt: ENDS } as const;
+      expect(buildPlanNotice({ ...cancelled, beforeFirstPayment } as unknown as PlanChange, JANE, NOW_WINTER), String(beforeFirstPayment)).toEqual(buildPlanNotice(cancelled, JANE, NOW_WINTER));
+    }
+  });
+
+  it("builds the exact email for a first payment that fails: what happened, that they keep the plan, the plan and its price", () => {
+    const body = buildPlanNotice({ kind: "first-payment-failed", tier: "low", interval: "month", amountCents: HALF }, JANE, NOW_WINTER);
+    expect(body).toEqual({
+      from: CONTACT_SENDER,
+      to: [CONTACT_RECIPIENT],
+      subject: `Shaper Assistant plan: first payment failed (${TIER_NAMES.low} plan, monthly)`,
+      text: [
+        "A shaper's first payment didn't go through on Shaper Assistant. They bought the plan in their free month. They keep it for 14 days while Stripe tries again.",
+        "",
+        `Plan: ${TIER_NAMES.low} plan, monthly`,
+        `Price: ${priceText(HALF)} a month (the early user's price)`,
+        "Name: Jane Shaper",
+        "Email: jane@example.com",
+        `Stripe customer: ${CUSTOMER}`,
+        `When: ${WHEN_WINTER}`,
+        "",
+        "--",
+        "Sent automatically by shaperassistant.com when a plan changes.",
+      ].join("\n"),
+      reply_to: "jane@example.com",
+    });
+  });
+
+  it("the days it names are the days a failed card really keeps a plan open", () => {
+    expect(PLAN_NOTICE_COPY.kinds["first-payment-failed"].intro).toContain(`for ${CARD_GRACE_DAYS} days`);
+  });
+
+  it("the new note and both new lines are cleaned and capped like every other, and name no card", () => {
+    const long = { name: `Jane\r\nBcc: someone@example.com ${"x".repeat(500)}`, email: "jane@example.com", stripeCustomerId: "cus_test\nInjected: yes" };
+    for (const change of [
+      { kind: "first-payment-failed", tier: "high", interval: "year", amountCents: TIER_PRICE_CENTS.high.year / 2 },
+      { ...NEW_PLAN, amountCents: HALF, firstPaymentAt: ENDS },
+      { kind: "cancelled", tier: "low", interval: "month", endsAt: ENDS, beforeFirstPayment: true },
+    ] as PlanChange[]) {
+      const body = buildPlanNotice(change, long, NOW_WINTER);
+      expect(body.subject.length, change.kind).toBeLessThanOrEqual(CONTACT_LIMITS.subjectMax);
+      expect(body.subject, change.kind).not.toMatch(/[\r\n]/);
+      expect(body.text, change.kind).not.toContain("\nBcc:");
+      expect(body.text, change.kind).not.toContain("Injected");
+      const name = body.text.split("\n").find((line) => line.startsWith("Name: "))!;
+      expect(name.length, change.kind).toBeLessThanOrEqual("Name: ".length + CONTACT_LIMITS.nameMax);
+      expect(body.text, change.kind).not.toMatch(/card number|\bvisa\b|mastercard|\blast ?4\b|\bcvc\b|expir/i);
+      expect(Object.keys(body).sort(), change.kind).toEqual(["from", "reply_to", "subject", "text", "to"]);
+    }
+  });
+});
 
 describe("notifyFounderOfPlanChange", () => {
   const nowMs = NOW_WINTER;

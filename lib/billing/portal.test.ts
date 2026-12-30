@@ -3,10 +3,13 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type Stripe from "stripe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { foundingDates } from "@/lib/entitlements/founding";
+import { opensBeforeFirstCharge, paidFactsFrom, type StripeSubscriptionLike } from "./plan-state";
 import { PORTAL_PAGES, type PortalPage } from "./plan-view";
 import { forgetPortalSetup, payPageFor, portalAddressFor, portalSessionParams, type PortalBill, type PortalRow, type PortalSessionParams, type PortalStripe } from "./portal";
 import { PORTAL_MARK_KEY, PORTAL_PRICE_LIST_EXPAND, observedPortalSetup, type ObservedPortalSetup, type PortalSetupFromStripe } from "./portal-configs";
 import { PLAN_MARK, PLAN_MARK_CHANGED, RETURN_PATHS } from "./return-path";
+import { PRICES, PRODUCTS } from "./stripe-catalog";
 import { portalStripeOn } from "./stripe-client";
 
 /**
@@ -228,6 +231,59 @@ describe("whose customer and whose plan (T-29-24)", () => {
     const fake = fakePortal();
     expect(await ask(fake, "bills", row({ paidStatus: "canceled", stripeSubscriptionId: null }))).toMatchObject({ kind: "go" });
     expect(fake.sessions).toEqual([{ customer: CUSTOMER, configuration: MANAGE, return_url: RETURN_URL }]);
+  });
+
+  // Plan 30-12 (D-24): proved, not changed. The row a button's press reads holds a customer, a plan's id, Stripe's word
+  // for its state and a cancel time, and nothing about a bill or a first payment: a plan not yet charged can't be
+  // told apart here, so its Cancel Plan button opens Stripe's cancel page as any plan's does.
+  it.each(["low", "high"] as const)("the %s plan bought in the free month and not yet charged is cancelled on Stripe's own cancel page, as any plan is", async (tier) => {
+    const launchAt = new Date("2027-01-05T17:00:00.000Z");
+    const now = new Date("2027-01-15T17:00:00.000Z");
+    const freeMonthEnds = foundingDates(launchAt)!.freeUntil;
+    const price = PRICES.find((one) => one.set === "founders" && one.tier === tier && one.interval === "month")!;
+    const firstPayment = freeMonthEnds.getTime() / 1000;
+    const waiting: StripeSubscriptionLike = {
+      id: PLAN,
+      status: "active",
+      created: now.getTime() / 1000,
+      cancel_at: null,
+      cancel_at_period_end: false,
+      canceled_at: null,
+      ended_at: null,
+      billing_cycle_anchor: firstPayment,
+      items: {
+        data: [
+          {
+            current_period_start: now.getTime() / 1000,
+            current_period_end: firstPayment,
+            price: { unit_amount: price.cents, product: PRODUCTS.find((product) => product.tier === tier)!.id, recurring: { interval: "month" } },
+          },
+        ],
+      },
+      latest_invoice: null,
+    };
+    const context = { launchAt, freeMonthEnds, now };
+    expect(opensBeforeFirstCharge(waiting, context)).toBe(true);
+    const facts = paidFactsFrom(waiting, null, context);
+    const stored: PortalRow = { stripeCustomerId: CUSTOMER, stripeSubscriptionId: facts.subscriptionId, paidStatus: facts.status, paidCancelAt: facts.cancelAt };
+    // What is stored for it is what is stored for a plan that renews.
+    expect(stored).toEqual(row());
+
+    const fake = fakePortal();
+    expect(await ask(fake, "cancel", stored)).toMatchObject({ kind: "go" });
+    expect(fake.sessions[0].flow_data).toEqual({
+      type: "subscription_cancel",
+      subscription_cancel: { subscription: PLAN },
+      after_completion: { type: "redirect", redirect: { return_url: RETURN_URL } },
+    });
+
+    // Cancelled there, Stripe sets it to end with its period: the stored end is the first payment's moment, and the
+    // button then opens the front page, where Stripe's own button takes the plan back.
+    const cancelled = paidFactsFrom({ ...waiting, cancel_at_period_end: true }, null, context);
+    expect(cancelled.cancelAt).toEqual(freeMonthEnds);
+    const after = fakePortal();
+    expect(await ask(after, "cancel", { ...stored, paidCancelAt: cancelled.cancelAt })).toMatchObject({ kind: "go" });
+    expect(after.sessions).toEqual([{ customer: CUSTOMER, configuration: MANAGE, return_url: RETURN_URL }]);
   });
 
   it("cancelling a plan that is already cancelled opens the front page, where Stripe's own button keeps the plan", async () => {

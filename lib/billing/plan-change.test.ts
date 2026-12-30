@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
-import { planChangesOf, type PlanSnapshot } from "./plan-change";
+import { CARD_GRACE_DAYS } from "@/lib/entitlements/reader";
+import { FIRST_PAYMENT_FAILED_WITHIN_DAYS, planChangesOf, storedFirstPayment, type FirstPaymentFacts, type PlanSnapshot } from "./plan-change";
 
 /**
  * What one write of a plan's copy changed, as the founder would want to hear it (Phase 29, plan 29-04, D-09). Pure:
@@ -253,6 +254,133 @@ describe("a plan at the early user's price on an account that is not an early us
     expect(planChangesOf(NOTHING, plan({ tier: "platinum", amountCents: 1 }))).toEqual([]);
     expect(kinds(NOTHING, plan({ interval: "week", amountCents: 1 }))).toEqual(["new-plan"]);
     expect(kinds(NOTHING, plan({ amountCents: 1.5 }))).toEqual(["new-plan"]);
+  });
+});
+
+describe("a plan bought in the free month, before its first payment (plan 30-12, D-24)", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  /** The account became an early user here, and its free month ends here: any two moments a month apart will do. */
+  const LAUNCHED = new Date("2027-01-05T17:00:00.000Z");
+  const ENDS = new Date("2027-02-05T17:00:00.000Z");
+  const DATES = { launchAt: LAUNCHED, freeUntil: ENDS };
+  /** A stored plan that waits: paid up to the free month's end, on an early user's account, at half the table's price. */
+  const waiting = (overrides: Partial<PlanSnapshot> = {}): PlanSnapshot => plan({ early: true, amountCents: HALF, firstPaymentAt: ENDS, ...overrides });
+
+  describe("the moment a stored plan's first payment is set for, from the record alone", () => {
+    const stored = (overrides: Partial<{ status: string | null; periodEnd: Date | null }> = {}) => ({ status: "active", periodEnd: ENDS, ...overrides });
+
+    it("paid up to the free month's end, and renewing or on trial: that end", () => {
+      expect(storedFirstPayment(stored(), DATES)).toEqual(ENDS);
+      expect(storedFirstPayment(stored({ status: "trialing" }), DATES)).toEqual(ENDS);
+      // Stripe counts in whole seconds, and is told the free month's end rounded up to one.
+      const odd = { launchAt: LAUNCHED, freeUntil: new Date(ENDS.getTime() + 400) };
+      expect(storedFirstPayment(stored({ periodEnd: new Date(ENDS.getTime() + 1000) }), odd)).toEqual(new Date(ENDS.getTime() + 1000));
+    });
+
+    it.each([
+      ["paid up to a moment after the free month's end: it was charged when it was bought", stored({ periodEnd: new Date(ENDS.getTime() + 1000) }), DATES],
+      ["paid up to the launch moment or before it", stored({ periodEnd: LAUNCHED }), DATES],
+      ["no paid time stored", stored({ periodEnd: null }), DATES],
+      ["a paid time that is not a time", stored({ periodEnd: new Date(Number.NaN) }), DATES],
+      ["an account that is not an early user's", stored(), null],
+      ["dates that are not times", stored(), { launchAt: new Date(Number.NaN), freeUntil: ENDS }],
+      ...["past_due", "canceled", "incomplete", "unpaid", "paused", null].map((status) => [`a plan whose state is ${String(status)}`, stored({ status }), DATES] as const),
+    ] as const)("%s: none", (_name, copy, dates) => {
+      expect(storedFirstPayment(copy, dates)).toBeNull();
+    });
+  });
+
+  it("a new plan that waits carries the moment of its first payment, beside its price", () => {
+    expect(planChangesOf(NOTHING, waiting())).toEqual([{ kind: "new-plan", tier: "low", interval: "month", amountCents: HALF, firstPaymentAt: ENDS }]);
+    // A plan charged the day it was bought carries none: its change is the change it always was.
+    expect(planChangesOf(NOTHING, plan({ early: true, amountCents: HALF }))).toEqual([{ kind: "new-plan", tier: "low", interval: "month", amountCents: HALF }]);
+    expect(planChangesOf(NOTHING, waiting({ firstPaymentAt: null }))).toEqual([{ kind: "new-plan", tier: "low", interval: "month", amountCents: HALF }]);
+    expect(planChangesOf(NOTHING, waiting({ firstPaymentAt: new Date(Number.NaN) }))).toEqual([{ kind: "new-plan", tier: "low", interval: "month", amountCents: HALF }]);
+  });
+
+  it("the lower plan to the top one, neither charged: one move up, with the first payment's moment, and nothing else", () => {
+    const top = TIER_PRICE_CENTS.high.month / 2;
+    expect(planChangesOf(waiting(), waiting({ tier: "high", amountCents: top }))).toEqual([{ kind: "moved-up", tier: "high", interval: "month", amountCents: top, firstPaymentAt: ENDS }]);
+    // The lower plan had been cancelled first: still one move up, and no cancellation, since the plan now in force is not set to stop.
+    expect(kinds(waiting({ cancelAt: ENDS }), waiting({ tier: "high", amountCents: top }))).toEqual(["moved-up"]);
+    // Two plans are told only where two are still counted after the read.
+    expect(kinds(waiting(), waiting({ tier: "high", amountCents: top, liveCount: 2 }))).toEqual(["moved-up", "two-plans"]);
+  });
+
+  it("a cancellation before the first payment says so, and only when the plan stops no later than that payment", () => {
+    expect(planChangesOf(waiting(), waiting({ cancelAt: ENDS }))).toEqual([{ kind: "cancelled", tier: "low", interval: "month", endsAt: ENDS, amountCents: HALF, beforeFirstPayment: true }]);
+    const sooner = new Date(ENDS.getTime() - DAY_MS);
+    expect(planChangesOf(waiting(), waiting({ cancelAt: sooner }))[0]).toMatchObject({ kind: "cancelled", endsAt: sooner, beforeFirstPayment: true });
+    // Set to stop after the first payment would be taken: nothing is promised about a charge.
+    const later = planChangesOf(waiting(), waiting({ cancelAt: new Date(ENDS.getTime() + 1000) }));
+    expect(later).toEqual([{ kind: "cancelled", tier: "low", interval: "month", endsAt: new Date(ENDS.getTime() + 1000), amountCents: HALF }]);
+    // A plan that has been charged: the cancellation it always was.
+    expect(planChangesOf(plan({ amountCents: HALF, early: true }), plan({ amountCents: HALF, early: true, cancelAt: AT }))).toEqual([
+      { kind: "cancelled", tier: "low", interval: "month", endsAt: AT, amountCents: HALF },
+    ]);
+  });
+
+  it("the first payment arriving is told like a renewal: not at all", () => {
+    expect(planChangesOf(waiting(), waiting({ firstPaymentAt: null }))).toEqual([]);
+  });
+
+  describe("a first payment that fails", () => {
+    const FACTS: FirstPaymentFacts = { launchAt: LAUNCHED, freeMonthEnds: ENDS, planStartedAt: new Date(LAUNCHED.getTime() + 10 * DAY_MS) };
+    const WEEK = FIRST_PAYMENT_FAILED_WITHIN_DAYS * DAY_MS;
+    const failed = (at: Date | null, overrides: Partial<PlanSnapshot> = {}): PlanSnapshot => waiting({ status: "past_due", firstPaymentAt: null, pastDueSince: at, ...overrides });
+    const told = (before: PlanSnapshot, after: PlanSnapshot, facts: FirstPaymentFacts | null | undefined = FACTS) => planChangesOf(before, after, facts).map((change) => change.kind);
+
+    it("a week is the window, and it is one named number", () => {
+      expect(FIRST_PAYMENT_FAILED_WITHIN_DAYS).toBe(7);
+      // Shorter than the time a failed card keeps a plan open, and far shorter than a month to the first renewal.
+      expect(FIRST_PAYMENT_FAILED_WITHIN_DAYS).toBeLessThan(CARD_GRACE_DAYS);
+    });
+
+    it("is told once, on the read that first puts a failed-card time on the record, with the plan and its price", () => {
+      expect(planChangesOf(waiting(), failed(ENDS), FACTS)).toEqual([{ kind: "first-payment-failed", tier: "low", interval: "month", amountCents: HALF }]);
+      // Read again with the failure already stored: nothing more.
+      expect(told(failed(ENDS), failed(ENDS))).toEqual([]);
+      // Fixed in time, it renews as ever, and nothing is told of that either.
+      expect(told(failed(ENDS), waiting({ firstPaymentAt: null }))).toEqual([]);
+    });
+
+    it("never asks whether the record just before still showed the plan as waiting", () => {
+      // A read landed between the free month's end and the failed bill: the record already shows the new period.
+      const between = waiting({ firstPaymentAt: null });
+      expect(told(between, failed(ENDS))).toEqual(["first-payment-failed"]);
+      expect(told(failed(ENDS), failed(ENDS))).toEqual([]);
+    });
+
+    it("by the failed bill's own time alone: at the free month's end or after it, and less than a week after it", () => {
+      expect(told(waiting(), failed(ENDS))).toEqual(["first-payment-failed"]);
+      expect(told(waiting(), failed(new Date(ENDS.getTime() + WEEK - 1)))).toEqual(["first-payment-failed"]);
+      expect(told(waiting(), failed(new Date(ENDS.getTime() - 1)))).toEqual([]);
+      expect(told(waiting(), failed(new Date(ENDS.getTime() + WEEK)))).toEqual([]);
+      // A card that fails at a later renewal, a month on.
+      expect(told(waiting({ firstPaymentAt: null }), failed(new Date(ENDS.getTime() + 30 * DAY_MS)))).toEqual([]);
+      expect(told(waiting(), failed(null))).toEqual([]);
+      expect(told(waiting(), failed(new Date(Number.NaN)))).toEqual([]);
+    });
+
+    it("a plan charged at purchase in the free month's last two hours fails as unfinished, never as a failed card, and its first renewal is a month away", () => {
+      const lastHours = { ...FACTS, planStartedAt: new Date(ENDS.getTime() - 60 * 60 * 1000) };
+      expect(told(NOTHING, plan({ early: true, tier: null, status: "incomplete" }), lastHours)).toEqual([]);
+      const renewal = new Date(lastHours.planStartedAt!.getTime() + 28 * DAY_MS);
+      expect(told(plan({ early: true }), failed(renewal), lastHours)).toEqual([]);
+    });
+
+    it("never on an account that is not an early user's, on a plan that began before the launch moment, or with nothing known of either", () => {
+      expect(told(plan({ amountCents: NORMAL }), failed(ENDS, { early: false, amountCents: NORMAL }))).toEqual([]);
+      expect(told(waiting(), failed(ENDS), { ...FACTS, planStartedAt: new Date(LAUNCHED.getTime() - 1) })).toEqual([]);
+      expect(told(waiting(), failed(ENDS), { ...FACTS, planStartedAt: LAUNCHED })).toEqual(["first-payment-failed"]);
+      for (const facts of [null, undefined, { ...FACTS, planStartedAt: null }, { ...FACTS, freeMonthEnds: null }, { ...FACTS, launchAt: null }, { ...FACTS, freeMonthEnds: new Date(Number.NaN) }]) {
+        expect(told(waiting(), failed(ENDS), facts)).toEqual([]);
+      }
+    });
+
+    it("a plan that is not in force is not told", () => {
+      for (const status of ["canceled", "unpaid", "incomplete", null]) expect(told(waiting(), failed(ENDS, { status }))).toEqual([]);
+    });
   });
 });
 
