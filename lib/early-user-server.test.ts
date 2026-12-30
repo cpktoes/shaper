@@ -32,7 +32,7 @@ const SHAPER = "user_shaper_30_02";
  * The one choice whose pretend shaper is on the top tier because they bought it (plan 30-13): an early user whose own
  * plan, bought in the free month, is the top one. Drawn on the top tier, it is no account held for good.
  */
-const BOUGHT_TOP = "early-waiting-epic" satisfies BillingStandInChoice;
+const BOUGHT_TOP = "early-paid-epic" satisfies BillingStandInChoice;
 const NOW = new Date("2027-02-01T18:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
 const daysFromNow = (days: number) => new Date(NOW.getTime() + days * DAY_MS);
@@ -259,11 +259,13 @@ describe("the view a standing is worth", () => {
 
   it("which plan a first payment is for rides along only beside that payment: the page words the top plan as taking the lower one's place by it (plan 30-12)", () => {
     const ends = foundingDates(daysFromNow(-10))!.freeUntil;
-    for (const paidTier of ["low", "high"] as const) {
-      const bought = earlyUserViewOf(at(10, { paidTier, paidStatus: "active", paidPeriodEnd: ends, paidAmountCents: TIER_PRICE_CENTS[paidTier].month / 2 }))!;
-      expect(bought.firstPaymentTier).toBe(paidTier);
-      expect(Object.keys(bought).sort()).toEqual(["cents", "firstPaymentAt", "firstPaymentTier", "freeMonthEnds", "freeUntil", "halfPriceUntil"]);
-    }
+    const bought = earlyUserViewOf(at(10, { paidTier: "low", paidStatus: "active", paidPeriodEnd: ends, paidAmountCents: TIER_PRICE_CENTS.low.month / 2 }))!;
+    expect(bought.firstPaymentTier).toBe("low");
+    expect(Object.keys(bought).sort()).toEqual(["cents", "firstPaymentAt", "firstPaymentTier", "freeMonthEnds", "freeUntil", "halfPriceUntil"]);
+    // The top plan never waits for a first payment (32-CONTEXT D-14): the same record on that plan names none.
+    const top = earlyUserViewOf(at(10, { paidTier: "high", paidStatus: "active", paidPeriodEnd: ends, paidAmountCents: TIER_PRICE_CENTS.high.month / 2 }))!;
+    expect(top.firstPaymentAt ?? null).toBeNull();
+    expect(Object.keys(top)).not.toContain("firstPaymentTier");
     // Nothing paid for, and a plan that was charged the day it was bought: no such name at all.
     expect(Object.keys(earlyUserViewOf(at(10))!)).not.toContain("firstPaymentTier");
     expect(Object.keys(earlyUserViewOf(at(10, { paidTier: "low", paidStatus: "active", paidPeriodEnd: new Date(ends.getTime() + 30 * 24 * 60 * 60 * 1000) }))!)).not.toContain("firstPaymentTier");
@@ -340,7 +342,7 @@ describe("signed out", () => {
     }
   });
 
-  it("the early user who bought the top plan in the free month is drawn on the top tier and is no account held for good: the 60 days and the first payment's moment are theirs (plan 30-13)", async () => {
+  it("the early user who bought the top plan in the free month, and paid for it that day, is drawn on the top tier and is no account held for good: the 60 days are theirs, and no first payment is ahead (plan 30-13; plan 32-10)", async () => {
     pretend(BOUGHT_TOP, "high");
     const dates = foundingDates(billingStandInLaunch(BOUGHT_TOP, NOW))!;
     expect(await resolveEarlyUserNow()).toEqual({
@@ -349,8 +351,7 @@ describe("signed out", () => {
       halfPriceUntil: dates.halfPriceUntil.toISOString(),
       cents: ALL_FOUR,
       freeMonthEnds: dates.freeUntil.toISOString(),
-      firstPaymentAt: dates.freeUntil.toISOString(),
-      firstPaymentTier: "high",
+      firstPaymentAt: null,
     });
   });
 
@@ -439,16 +440,18 @@ describe("what the stand-in hands Your plan (plan 30-04)", () => {
   const opens = (choice: BillingStandInChoice, tier: "free" | "low" | "high") =>
     entitlementsFor({ record: standInEarlyRecord(choice, tier, NOW), mode: "on", signedIn: true, view: null, now: NOW }).tier;
 
-  it("early-waiting-epic is the higher plan by the year at half price, bought in the free month and not yet charged: open now, first paid for the moment the free month ends, with nothing above it to move to (plan 30-13)", () => {
-    const ends = foundingDates(billingStandInLaunch("early-waiting-epic", NOW))!.freeUntil;
+  it("early-paid-epic is the higher plan by the year at half price, bought in the free month and paid for that day: open, renewing a year on, no first payment ahead, with nothing above it to move to (plan 30-13; plan 32-10, 32-CONTEXT D-14)", () => {
+    const ends = foundingDates(billingStandInLaunch("early-paid-epic", NOW))!.freeUntil;
     // Drawn on the top tier, as the suite draws it, and on any other: the same, with no grant.
     for (const tier of ["high", "low"] as const) {
-      const facts = standInPlanFacts("early-waiting-epic", tier, NOW);
+      const facts = standInPlanFacts("early-paid-epic", tier, NOW);
       expect(facts.grant, tier).toBeNull();
-      expect(facts.row, tier).toEqual({ ...billingStandInFacts("early-waiting-epic", NOW), paidAmountCents: cents("high", "year") });
-      expect(facts.early, tier).toMatchObject({ freeUntil: null, freeMonthEnds: ends, firstPaymentAt: ends, firstPaymentTier: "high" });
-      expect(opens("early-waiting-epic", tier), tier).toBe("high");
-      const view = viewOf("early-waiting-epic", tier);
+      expect(facts.row, tier).toEqual({ ...billingStandInFacts("early-paid-epic", NOW), paidAmountCents: cents("high", "year") });
+      expect(facts.early, tier).toMatchObject({ freeUntil: null, freeMonthEnds: ends, firstPaymentAt: null });
+      expect(facts.early?.firstPaymentTier ?? null, tier).toBeNull();
+      expect(facts.row?.paidPeriodEnd!.getTime(), tier).toBeGreaterThan(ends.getTime());
+      expect(opens("early-paid-epic", tier), tier).toBe("high");
+      const view = viewOf("early-paid-epic", tier);
       expect(view, tier).toMatchObject({
         kind: "paid",
         tier: "high",
@@ -456,9 +459,11 @@ describe("what the stand-in hands Your plan (plan 30-04)", () => {
         priceText: priceText(cents("high", "year")),
         halfPrice: true,
         canMoveUp: false,
-        firstPaymentAt: ends.toISOString(),
+        day: facts.row!.paidPeriodEnd!.toISOString(),
       });
-      expect(firstPaymentLine(view, "UTC"), tier).toBe(EARLY_USER_COPY.yourPlan.firstPayment(planDayText(ends, "UTC")!));
+      // It renews like any paid plan: Your plan names no first payment.
+      expect(view.firstPaymentAt ?? null, tier).toBeNull();
+      expect(firstPaymentLine(view, "UTC"), tier).toBeNull();
       expect(moveUpHowLine(view, "UTC"), tier).toBeNull();
     }
   });

@@ -18,9 +18,11 @@
  * - **A tier only goes up on a paid invoice.** When Stripe's plan is on a higher tier than the stored one, the higher
  *   tier is written only if the plan's latest invoice is paid. Otherwise the stored tier stays. This is what stops a
  *   declined card from handing out a plan, on a first purchase and on a move up alike.
- * - **One exception: a plan an early user bought in their free month** (Phase 30, plan 30-11; the founder's ruling
- *   D-24). Its card was taken and nothing is charged until the free month ends, so there is no paid bill to wait for.
- *   `opensBeforeFirstCharge` is the one rule that says a plan is such a plan. `paidFactsFrom` calls it here; three
+ * - **One exception: the GOOD plan an early user bought in their free month** (Phase 30, plan 30-11; the founder's
+ *   ruling D-24). Its card was taken and nothing is charged until the free month ends, so there is no paid bill to wait
+ *   for. It is the plan the free month already gives, so storing it opens nothing new. **The EPIC plan is never such a
+ *   plan** (Phase 32, plan 32-10; 32-CONTEXT D-14): it is paid for the day it is bought and opens on that paid bill,
+ *   like any plan. `opensBeforeFirstCharge` is the one rule that says a plan is such a plan. `paidFactsFrom` calls it here; three
  *   doors each call it once more (plan 30-12): the checkout's look at the one live plan (`checkout.ts`), the read's
  *   ending of the plan that gives way (`sync.ts`) and the move up's standing (`move-up.ts`). A test names all four.
  *   Where it holds, the tier Stripe has is written though no bill is paid, and the paid time is written as ending at
@@ -145,6 +147,13 @@ export const NO_PAID_FACTS: PaidFacts = Object.freeze({
 
 const TIERS: readonly Tier[] = ["low", "high"];
 const INTERVALS: readonly BillingInterval[] = ["month", "year"];
+
+/**
+ * The one plan that can wait for its first payment: the plan an early user's free month already gives (D-24, D-14).
+ * This file may read nothing but the price list, so it is typed here; `FREE_MONTH_TIER` in
+ * `lib/entitlements/founding.ts` is the rule, and a test holds this to it.
+ */
+export const WAITING_TIER: Tier = "low";
 
 /** How high a tier stands: none is 0, then the tiers in the table's order. */
 function rank(tier: Tier | null): number {
@@ -292,17 +301,19 @@ function timeOfDate(value: unknown): number | null {
 }
 
 /**
- * True for a plan an early user bought in their free month whose first payment is still ahead (plan 30-11, D-24): the
- * one plan that is stored, and opens, before any bill is paid. True only when ALL of these hold:
+ * True for the GOOD plan an early user bought in their free month whose first payment is still ahead (plan 30-11,
+ * D-24; plan 32-10, D-14): the one plan that is stored before any bill is paid. True only when ALL of these hold:
  *
+ * - the plan is on the plan the free month already gives, and on no other: the EPIC plan is paid for when it is
+ *   bought, so one with no paid bill opens nothing, whatever moment its first payment is set for;
  * - the context carries the account's launch moment, its free month's end and the time of the read;
  * - Stripe's word for the plan is `active` or `trialing`;
  * - the plan's first payment moment (Stripe's `billing_cycle_anchor`) is a whole number of seconds, later than the
  *   time of the read;
  * - that moment is later than the launch moment and no later than the free month's end, rounded up to the whole
  *   second Stripe was told;
- * - the plan has exactly one item, on one of our two products, and what it charges is the early user's price for that
- *   plan and interval, from the price list.
+ * - the plan has exactly one item, and what it charges is the early user's price for that plan and interval, from
+ *   the price list.
  *
  * Anything else is false, and the plan is then read by the paid-invoice rule like any other. So a plan at the normal
  * price, a plan of an account that is not an early user, a first payment set for after the free month, and a plan
@@ -329,7 +340,7 @@ export function opensBeforeFirstCharge(subscription: FirstChargePlanLike | null,
   const [item] = subscription.items.data;
   const tier = tierOfSubscription(subscription);
   const interval = INTERVALS.find((each) => each === item.price.recurring?.interval) ?? null;
-  if (tier === null || interval === null) return false;
+  if (tier !== WAITING_TIER || interval === null) return false;
   return isEarlyPrice(tier, interval, item.price.unit_amount);
 }
 
@@ -342,6 +353,16 @@ export function hasNoPaidBill(subscription: Pick<StripeSubscriptionLike, "latest
   const bill = subscription.latest_invoice;
   if (bill === null) return true;
   return typeof bill === "object" && bill.status !== "paid";
+}
+
+/**
+ * True only when a plan's latest bill is known to be paid: Stripe sent the bill itself, and its word for it is `paid`.
+ * No bill, an unpaid one and one named only by its id are each not known to be paid. It is the other side of
+ * `hasNoPaidBill`, and the two are never each other's opposite: a bill that was not read is neither (plan 32-10).
+ */
+export function hasPaidBill(subscription: Pick<StripeSubscriptionLike, "latest_invoice">): boolean {
+  const bill = subscription.latest_invoice;
+  return typeof bill === "object" && bill !== null && bill.status === "paid";
 }
 
 /**
@@ -358,7 +379,7 @@ export function paidFactsFrom(subscription: StripeSubscriptionLike | null, store
   const invoice = typeof subscription.latest_invoice === "object" ? subscription.latest_invoice : null;
   const live = isLiveStatus(subscription.status);
 
-  // A tier only goes up on a paid invoice, or for a plan bought in the free month whose first payment is still ahead.
+  // A tier only goes up on a paid invoice, or for the GOOD plan bought in the free month whose first payment is still ahead.
   // At or below the stored tier it is written as Stripe has it.
   const held = storedTier(stored, subscription.id);
   const atStripe = tierOfSubscription(subscription);

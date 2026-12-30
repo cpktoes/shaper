@@ -9,21 +9,27 @@
  * are the normal window's own, read from it and never typed a second time, so a change made there is made here too. That is how these words carry the terms line and
  * the renewing sentence beside the box (D-17, D-18): the day the Terms are dated arrives with the prices.
  *
- * **A plan bought in the free month is first paid for the day the free month ends (plan 30-11, D-24).** While that day
- * is far enough ahead for Stripe to be told it (`firstPaymentLaterAt` in `lib/billing/first-payment.ts`, which the
- * window and the server each ask with their own clock), the window says that nothing is paid today and names the day. What else it says turns on the plan. The lower plan is the one the free month already
- * gives, so nothing changes for the shaper until that day: the window says the plan starts then, and the words beside
- * the box ask for it to start on that day, not now. The top plan opens the day it is bought: the window says it opens
- * now and names the day of the first payment, and the words beside the box are the normal window's own, asking for it
- * to start now. The day arrives already written out for where the shaper is (`firstPaymentDay`). In the free month's
- * last two hours there is no such day to hand in, and the window says what it said before this ruling, for either
- * plan: they pay today, and the free month ends today. Without the free month, none of it is said.
+ * **The GOOD plan bought in the free month is first paid for the day the free month ends (plan 30-11, D-24).** While
+ * that day is far enough ahead for Stripe to be told it (`firstPaymentLaterAt` in `lib/billing/first-payment.ts`,
+ * which the window and the server each ask with their own clock), the window for the plan the free month already gives
+ * says that nothing is paid today and names the day. Nothing changes for the shaper until that day: the window says
+ * the plan starts then, and the words beside the box ask for it to start on that day, not now. The day arrives already
+ * written out for where the shaper is (`firstPaymentDay`), and only that plan's words can name one.
+ *
+ * **The EPIC plan is paid for the day it is bought (Phase 32, plan 32-10; 32-CONTEXT D-14).** In the free month,
+ * while its end is that same lead away, the window for the plan above the free month's own says they pay today and
+ * the plan opens right away (`paysToday`), and the words beside the box are the normal window's own, asking for it to
+ * start now. No words here say that plan opens with nothing paid, and none can be built that name a first payment's
+ * day for it.
+ *
+ * In the free month's last two hours neither is handed in, and the window says what it always said, for either plan:
+ * they pay today, and the free month ends today. Without the free month, none of it is said.
  *
  * **The top plan in place of the lower one (plan 30-12).** A shaper who bought the lower plan in the free month and
  * has not been charged for it may buy the top plan before that first payment. Their window says one sentence more,
- * straight after the line that the top plan opens now: that it takes the lower plan's place, and that nothing was
- * charged for that plan (`replacesLowerPlan`). It can be said only of the top plan and only with a first payment's
- * day; asked of anything else, no words are built and nothing is sold. The sentence is in the stored text and in the
+ * straight after the line that they pay today and the top plan opens right away: that it takes the lower plan's
+ * place, and that nothing was charged for that plan (`replacesLowerPlan`). It can be said only of the top plan and
+ * only with that pay-today line; asked of anything else, no words are built and nothing is sold. The sentence is in the stored text and in the
  * version, so the server knows from a yes whether it was shown.
  *
  * **Built from the normal window's parts, by name (D-23).** The early price is said with the normal window's own price
@@ -99,8 +105,14 @@ export interface EarlyAgreementInput {
    */
   firstPaymentDay?: string | null;
   /**
+   * True for the plan above the one the free month gives, bought while the free month's end is still at least the lead
+   * away (plan 32-10, D-14): it is paid for today and opens right away, and the words say so. Only exactly true says
+   * so, and only of that plan with no first payment's day: anything else builds no words.
+   */
+  paysToday?: boolean;
+  /**
    * True when this plan takes the place of the lower plan, bought in the free month and not yet charged (plan 30-12).
-   * Only exactly true says so, and only of the top plan with a first payment's day: anything else builds no words.
+   * Only exactly true says so, and only of the top plan with the pay-today line: anything else builds no words.
    */
   replacesLowerPlan?: boolean;
 }
@@ -127,10 +139,10 @@ export const EARLY_COPY = Object.freeze({
    */
   payNothingToday: (day: string): string => `You pay nothing today. Your plan starts ${day}, when your free month ends.`,
   /**
-   * The same, for the plan above the one the free month gives: it opens the day it is bought, and `day` is the day of
-   * its first payment. `name` is the plan's, from the tier table.
+   * In the free month, in that line's place, for the plan above the one the free month gives (plan 32-10, D-14): it is
+   * paid for the day it is bought, and opens when that payment goes through. `name` is the plan's, from the tier table.
    */
-  payNothingOpensNow: (name: string, day: string): string => `You pay nothing today. The ${name} plan opens now. Your first payment is ${day}, when your free month ends.`,
+  payTodayOpens: (name: string): string => `You pay today, and the ${name} plan opens right away.`,
   /**
    * Straight after that line, for a shaper whose lower plan was bought in the free month and not yet charged (plan
    * 30-12): the plan being bought takes its place. `lower` is the lower plan's name, from the tier table.
@@ -153,14 +165,25 @@ export const EARLY_COPY = Object.freeze({
 });
 
 /**
- * True when a plan bought now takes the place of a lower plan that was bought in the free month and not yet charged
- * (plan 30-12): the press is for the plan above the one the free month gives, its own first payment waits for the free
- * month's end, and the first payment this shaper already has ahead is for the lower plan. The server asks it of its own
- * record and the window of what the page was handed, so the two can only differ where the page is out of date, and
- * then the server's words come back unticked.
+ * True when a plan bought now, in the free month, is paid for today and opens right away (plan 32-10, D-14): the plan
+ * above the one the free month gives, while the free month's end is still at least the lead away (`monthEndAhead`,
+ * `freeMonthEndAhead` in `first-payment.ts`). The server asks it with its own clock and record, and the window with
+ * its own clock and what the page was handed.
  */
-export function replacesLowerPlanOf(tier: OfferedPlan["tier"], firstPaymentWaits: boolean, heldFirstPaymentTier: unknown): boolean {
-  return firstPaymentWaits === true && tier !== FREE_MONTH_TIER && heldFirstPaymentTier === FREE_MONTH_TIER;
+export function paysTodayOf(tier: OfferedPlan["tier"], monthEndAhead: boolean): boolean {
+  return monthEndAhead === true && tier !== FREE_MONTH_TIER;
+}
+
+/**
+ * True when a plan bought now takes the place of a lower plan that was bought in the free month and not yet charged
+ * (plan 30-12): the press is for the plan above the one the free month gives, the free month's end is still at least
+ * the lead away (inside it the lower plan's own payment is minutes off, and nothing is bought in its place), and the
+ * first payment this shaper already has ahead is for the lower plan. The server asks it of its own record and the
+ * window of what the page was handed, so the two can only differ where the page is out of date, and then the server's
+ * words come back unticked.
+ */
+export function replacesLowerPlanOf(tier: OfferedPlan["tier"], monthEndAhead: boolean, heldFirstPaymentTier: unknown): boolean {
+  return paysTodayOf(tier, monthEndAhead) && heldFirstPaymentTier === FREE_MONTH_TIER;
 }
 
 /** A price in cents that can be written: a whole number of cents above nothing. */
@@ -174,11 +197,12 @@ function isPrice(cents: unknown): cents is number {
  * of cents, or the early price is not exactly half the usual one (the price line says "half", so it is only ever
  * written when that is so).
  *
- * In order: the title, the early price with the usual one beside it, when the first payment is (that nothing is paid
- * today, with the day, for a plan bought in the free month; the pay-today line in the free month's last two hours;
- * nothing without the free month), then that it renews and where to cancel, and the refund; under them the normal
- * window's own terms line. The words beside the box are the normal window's own, except that the plan the free month
- * already gives, when its first payment waits, is asked to start on that day.
+ * In order: the title, the early price with the usual one beside it, when the first payment is (for the plan the free
+ * month gives, that nothing is paid today, with the day; for the plan above it, that they pay today and it opens right
+ * away, and then that it takes the lower plan's place where it does; the charged-today line in the free month's last
+ * two hours; nothing without the free month), then that it renews and where to cancel, and the refund; under them the
+ * normal window's own terms line. The words beside the box are the normal window's own, except that the plan the free
+ * month already gives, when its first payment waits, is asked to start on that day.
  */
 export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords | null {
   const plan = offeredPlanOf(input.lookupKey);
@@ -194,22 +218,25 @@ export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords 
   // that very sentence; every line after it is carried over as it stands.
   const [usualPrice, ...rest] = normal.lines;
   if (usualPrice !== priceWords(plan.cents, plan.interval) || rest.length === 0) return null;
-  // The plan the free month already gives starts when its first payment is taken. The plan above it opens now.
-  const startsLater = later !== null && plan.tier === FREE_MONTH_TIER;
-  // Taking the lower plan's place is said only of the plan above it, and only where a first payment waits.
+  // Only the plan the free month already gives waits for a first payment, and starts when it is taken (D-14). A
+  // day handed in for any other plan, and nothing is said.
+  const startsLater = later !== null;
+  if (startsLater && plan.tier !== FREE_MONTH_TIER) return null;
+  // The plan above it is paid for today and opens right away. Said only of that plan, and never beside a day.
+  const paysToday = input.paysToday === true;
+  if (paysToday && (startsLater || plan.tier === FREE_MONTH_TIER)) return null;
+  // Taking the lower plan's place is said only straight after that line.
   const replaces = input.replacesLowerPlan === true;
-  if (replaces && (later === null || startsLater)) return null;
+  if (replaces && !paysToday) return null;
   // The words beside the box are replaced only when they are the normal window's own sentence that the plan starts now.
   if (startsLater && normal.tick !== tickWords(START_NOW)) return null;
-  const whenPaid =
-    later === null
-      ? input.freeMonth === true
+  const whenPaid = startsLater
+    ? [EARLY_COPY.payNothingToday(later)]
+    : paysToday
+      ? [EARLY_COPY.payTodayOpens(planNameOf(plan.tier)), ...(replaces ? [EARLY_COPY.takesPlaceOf(planNameOf(FREE_MONTH_TIER))] : [])]
+      : input.freeMonth === true
         ? [EARLY_COPY.chargedToday]
-        : []
-      : [
-          startsLater ? EARLY_COPY.payNothingToday(later) : EARLY_COPY.payNothingOpensNow(planNameOf(plan.tier), later),
-          ...(replaces ? [EARLY_COPY.takesPlaceOf(planNameOf(FREE_MONTH_TIER))] : []),
-        ];
+        : [];
   return {
     title: normal.title,
     lines: [`${priceWords(input.earlyCents, plan.interval)} ${EARLY_COPY.halfTheUsual(priceText(input.usualCents))}`, ...whenPaid, ...rest],

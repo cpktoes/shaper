@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { FIRST_PAYMENT_LEAD_MS, firstPaymentLaterAt } from "@/lib/billing/first-payment";
+import { FIRST_PAYMENT_LEAD_MS, freeMonthEndAhead } from "@/lib/billing/first-payment";
 import { LIMITS, TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import { FORBIDDEN_PHRASES, SLOTS, WORDS_PAGE_NAME, forbiddenPhrasesIn, phase31Words, planNameRuleBreaks, wordsOf } from "./__fixtures__/words-page";
@@ -141,8 +141,8 @@ describe("the founder's words page", () => {
     const HOUR = 60 * 60 * 1000;
     expect(FIRST_PAYMENT_LEAD_MS).toBe(2 * HOUR);
     const ends = new Date("2027-02-12T20:00:00Z");
-    expect(firstPaymentLaterAt(ends, ends.getTime() - 2 * HOUR)).toEqual(ends);
-    expect(firstPaymentLaterAt(ends, ends.getTime() - 2 * HOUR + 1)).toBeNull();
+    expect(freeMonthEndAhead(ends, ends.getTime() - 2 * HOUR)).toEqual(ends);
+    expect(freeMonthEndAhead(ends, ends.getTime() - 2 * HOUR + 1)).toBeNull();
     for (const key of ["T3", "F6", "F8"]) expect(wordsOf(key), key).toContain("in its last two hours.");
     expect(wordsOf("T3")).toContain("Then you pay when you buy.");
     // Wherever a page says nothing is charged, or nothing is to pay, until the free month ends, the exception follows.

@@ -14,7 +14,7 @@ import { cancelledNotChargedLine, firstPaymentLine, freeMonthLines } from "./ear
 import { firstPaymentLaterAt, firstPaymentSeconds, freeMonthEndAhead } from "./first-payment";
 import { foundersCents } from "./founders-guard";
 import { storedFirstPayment } from "./plan-change";
-import { opensBeforeFirstCharge, paidFactsFrom, type StripeInvoiceLike, type StripeSubscriptionLike } from "./plan-state";
+import { WAITING_TIER, opensBeforeFirstCharge, paidFactsFrom, type StripeInvoiceLike, type StripeSubscriptionLike } from "./plan-state";
 import { planViewOf } from "./plan-view";
 import { lookupKeyFor } from "./stripe-catalog";
 import { standingOf as paidStandingOf, syncFromStripe } from "./sync";
@@ -78,6 +78,8 @@ const WAITING_GOOD: AccountRecord = { ...BARE, paidTier: "low", paidStatus: "act
 describe("the one rule: only the plan the free month already gives waits for the free month's end", () => {
   it("that plan is the GOOD plan", () => {
     expect(FREE_MONTH_TIER).toBe("low");
+    // The file that reads Stripe's plans may import nothing but the price list, so it holds its own copy of the rule.
+    expect(WAITING_TIER).toBe(FREE_MONTH_TIER);
     expect(TIER_NAMES[FREE_MONTH_TIER]).toBe("GOOD");
   });
 

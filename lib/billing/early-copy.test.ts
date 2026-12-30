@@ -479,7 +479,7 @@ describe("an early user's move up (plan 30-04, D-10)", () => {
   });
 });
 
-describe("when the first payment is, by plan: a plan bought in the free month (plan 30-11, D-24)", () => {
+describe("when the first payment is, by plan: a plan bought in the free month (plan 30-11, D-24; plan 32-10, 32-CONTEXT D-14)", () => {
   const { low: LOWER, high: TOP } = TIER_NAMES;
   const FIRST_DAY = "Feb 5, 2027";
   const OTHER_DAY = "Feb 6, 2027";
@@ -487,8 +487,12 @@ describe("when the first payment is, by plan: a plan bought in the free month (p
   const TOP_PLANS = OFFERED_PLANS.filter((plan) => plan.tier === "high");
   /** The words beside the box in the normal window: that the plan starts now. */
   const START_NOW_TICK = "I agree that my plan renews until I cancel, and I ask for it to start now.";
-  /** Bought with the first payment waiting for the free month's end; in the free month's last two hours; after it. */
-  const waiting = (plan: OfferedPlan, day: string = FIRST_DAY) => input(plan, true, { firstPaymentDay: day });
+  /**
+   * Bought in the free month with its end well ahead; in the free month's last two hours; after it. Well ahead, the
+   * plan the free month gives waits for that end and its words name the day; the plan above it is paid for today and
+   * its words name no day (32-CONTEXT D-14).
+   */
+  const waiting = (plan: OfferedPlan, day: string = FIRST_DAY) => (plan.tier === "low" ? input(plan, true, { firstPaymentDay: day }) : input(plan, true, { paysToday: true }));
   const lastHours = (plan: OfferedPlan) => input(plan, true);
   const after = (plan: OfferedPlan) => input(plan, false);
 
@@ -510,10 +514,15 @@ describe("when the first payment is, by plan: a plan bought in the free month (p
     expect(words.lines).not.toContain(EARLY_COPY.chargedToday);
   });
 
-  it.each(TOP_PLANS.map((plan) => [plan.lookupKey, plan] as const))("W2 and W4, %s: nothing is paid today, the plan opens now, the first payment is on the day, and the box still asks for it to start now", (_key, plan) => {
+  it.each(TOP_PLANS.map((plan) => [plan.lookupKey, plan] as const))("W2 and W4, %s: they pay today, the plan opens right away, no day is named, and the box still asks for it to start now", (_key, plan) => {
     const words = earlyAgreementWords(waiting(plan))!;
-    expect(words.lines[1]).toBe(`You pay nothing today. The ${TOP} plan opens now. Your first payment is Feb 5, 2027, when your free month ends.`);
-    expect(words.lines[1]).toBe(EARLY_COPY.payNothingOpensNow(TOP, FIRST_DAY));
+    expect(words.lines[1]).toBe(`You pay today, and the ${TOP} plan opens right away.`);
+    expect(words.lines[1]).toBe(EARLY_COPY.payTodayOpens(TOP));
+    expect(agreementTextOf(words)).not.toMatch(/nothing today|first payment is|Feb 5, 2027/i);
+    // A day can't be handed in for this plan: it never waits, so no words are built at all.
+    for (const freeMonth of [true, false]) expect(earlyAgreementWords(input(plan, freeMonth, { firstPaymentDay: FIRST_DAY }))).toBeNull();
+    // Only exactly true says it.
+    for (const paysToday of [false, undefined, "yes", 1]) expect(earlyAgreementWords(input(plan, true, { paysToday: paysToday as never }))).toEqual(earlyAgreementWords(lastHours(plan)));
     expect(words.tick).toBe(START_NOW_TICK);
     expect(words.tick).toBe(agreementWords(plan.lookupKey, TERMS_DAY)!.tick);
     const today = earlyAgreementWords(lastHours(plan))!;
@@ -540,16 +549,16 @@ describe("when the first payment is, by plan: a plan bought in the free month (p
 
   it("the two sentences are functions of what they are handed: they type no day and no plan's name", () => {
     expect(EARLY_COPY.payNothingToday("the day")).toBe("You pay nothing today. Your plan starts the day, when your free month ends.");
-    expect(EARLY_COPY.payNothingOpensNow("Any", "the day")).toBe("You pay nothing today. The Any plan opens now. Your first payment is the day, when your free month ends.");
+    expect(EARLY_COPY.payTodayOpens("Any")).toBe("You pay today, and the Any plan opens right away.");
     expect(EARLY_COPY.startOnDay("the day")).toBe("I agree that my plan renews until I cancel, and I ask for it to start on the day.");
-    for (const line of [EARLY_COPY.payNothingToday(""), EARLY_COPY.payNothingOpensNow("", ""), EARLY_COPY.startOnDay("")]) {
+    for (const line of [EARLY_COPY.payNothingToday(""), EARLY_COPY.payTodayOpens(""), EARLY_COPY.startOnDay("")]) {
       expect(line).not.toMatch(/\b20\d\d\b/);
       for (const name of Object.values(TIER_NAMES)) expect(line).not.toContain(name);
     }
   });
 
   it("the day is written as it is handed in, so the server writes it for where the shaper is", () => {
-    for (const plan of OFFERED_PLANS) {
+    for (const plan of LOWER_PLANS) {
       const words = earlyAgreementWords(waiting(plan, OTHER_DAY))!;
       expect(words.lines[1]).toContain(OTHER_DAY);
       expect(agreementTextOf(words)).not.toContain(FIRST_DAY);
@@ -558,7 +567,9 @@ describe("when the first payment is, by plan: a plan bought in the free month (p
 
   it("a day handed in is the only thing that says the first payment waits: with one, the pay-today line is never said", () => {
     for (const plan of OFFERED_PLANS) {
-      for (const freeMonth of [true, false]) expect(earlyAgreementWords(input(plan, freeMonth, { firstPaymentDay: FIRST_DAY }))!.lines, plan.lookupKey).not.toContain(EARLY_COPY.chargedToday);
+      if (plan.tier === "low") for (const freeMonth of [true, false]) expect(earlyAgreementWords(input(plan, freeMonth, { firstPaymentDay: FIRST_DAY }))!.lines, plan.lookupKey).not.toContain(EARLY_COPY.chargedToday);
+      // The pay-today line of the plan above it stands in the charged-today line's place too.
+      else for (const freeMonth of [true, false]) expect(earlyAgreementWords(input(plan, freeMonth, { paysToday: true }))!.lines, plan.lookupKey).not.toContain(EARLY_COPY.chargedToday);
       // Left out and null are the same: no first payment waits.
       expect(earlyAgreementWords(input(plan, true, { firstPaymentDay: null }))).toEqual(earlyAgreementWords(lastHours(plan)));
       expect(earlyAgreementWords(input(plan, true, { firstPaymentDay: undefined }))).toEqual(earlyAgreementWords(lastHours(plan)));
@@ -574,8 +585,13 @@ describe("when the first payment is, by plan: a plan bought in the free month (p
     }
   });
 
-  it("the version differs between every pair of states: after the free month, its last two hours, a first payment on one day and on another, for each of the four plans", () => {
-    const states = OFFERED_PLANS.flatMap((plan) => [after(plan), lastHours(plan), waiting(plan), waiting(plan, OTHER_DAY)]);
+  it("the version differs between every pair of states: after the free month, its last two hours, and in the month (a first payment on one day and on another for the lower plan; paid today, with and without taking a lower plan's place, for the top one), for each of the four plans", () => {
+    const states = OFFERED_PLANS.flatMap((plan) => [
+      after(plan),
+      lastHours(plan),
+      waiting(plan),
+      plan.tier === "low" ? waiting(plan, OTHER_DAY) : input(plan, true, { paysToday: true, replacesLowerPlan: true }),
+    ]);
     const versions = states.map((said) => earlyAgreementVersion(said)!);
     expect(versions).toHaveLength(16);
     expect(new Set(versions).size).toBe(16);
@@ -607,23 +623,24 @@ describe("when the first payment is, by plan: a plan bought in the free month (p
   });
 });
 
-describe("the top plan takes the lower plan's place, when the lower one was bought in the free month and not yet charged (plan 30-12, D-24)", () => {
+describe("the top plan takes the lower plan's place, when the lower one was bought in the free month and not yet charged (plan 30-12; plan 32-10, D-14)", () => {
   const { low: LOWER, high: TOP } = TIER_NAMES;
   const FIRST_DAY = "Feb 5, 2027";
   const LOWER_PLANS = OFFERED_PLANS.filter((plan) => plan.tier === "low");
   const TOP_PLANS = OFFERED_PLANS.filter((plan) => plan.tier === "high");
   /** The sentence as the founder's page writes it. */
   const W6 = `This takes the place of your ${LOWER} plan. Nothing was charged for it.`;
-  const waiting = (plan: OfferedPlan, over: Partial<EarlyAgreementInput> = {}) => input(plan, false, { firstPaymentDay: FIRST_DAY, ...over });
+  /** In the free month with its end well ahead: the top plan is paid for today, and the lower plan's first payment waits. */
+  const waiting = (plan: OfferedPlan, over: Partial<EarlyAgreementInput> = {}) => input(plan, false, plan.tier === "high" ? { paysToday: true, ...over } : { firstPaymentDay: FIRST_DAY, ...over });
 
   it("the sentence is built from the lower plan's name, from the tier table", () => {
     expect(EARLY_COPY.takesPlaceOf(LOWER)).toBe(W6);
   });
 
-  it.each(TOP_PLANS.map((plan) => [plan.lookupKey, plan] as const))("W6, %s: it goes straight after the line that says the plan opens now, and nothing else moves", (_key, plan) => {
+  it.each(TOP_PLANS.map((plan) => [plan.lookupKey, plan] as const))("W6, %s: it goes straight after the line that says they pay today and the plan opens right away, and nothing else moves", (_key, plan) => {
     const without = earlyAgreementWords(waiting(plan))!;
     const words = earlyAgreementWords(waiting(plan, { replacesLowerPlan: true }))!;
-    expect(words.lines[1]).toBe(EARLY_COPY.payNothingOpensNow(TOP, FIRST_DAY));
+    expect(words.lines[1]).toBe(EARLY_COPY.payTodayOpens(TOP));
     expect(words.lines[2]).toBe(W6);
     expect([...words.lines.slice(0, 2), ...words.lines.slice(3)]).toEqual(without.lines);
     expect({ ...words, lines: [] }).toEqual({ ...without, lines: [] });
@@ -638,7 +655,7 @@ describe("the top plan takes the lower plan's place, when the lower one was boug
     expect(earlyAgreementVersion(waiting(plan, { replacesLowerPlan: true }))).toBeNull();
   });
 
-  it.each(TOP_PLANS.map((plan) => [plan.lookupKey, plan] as const))("%s with no day for a first payment: it is charged today, so nothing was held back to say this of, and no words are built", (_key, plan) => {
+  it.each(TOP_PLANS.map((plan) => [plan.lookupKey, plan] as const))("%s without the line that they pay today and it opens right away (the free month's last two hours, or no free month): no words are built", (_key, plan) => {
     for (const freeMonth of [true, false]) {
       expect(earlyAgreementWords(input(plan, freeMonth, { replacesLowerPlan: true }))).toBeNull();
       expect(earlyAgreementWords(input(plan, freeMonth, { replacesLowerPlan: true, firstPaymentDay: null }))).toBeNull();

@@ -260,14 +260,16 @@ function earlyMove(place: string, interval: PlanInterval, late: boolean): Window
 const WINDOWS: readonly Window[] = [
   ...OFFERED_PLANS.flatMap((plan): Window[] => [
     { place: `${plan.lookupKey}, not an early user`, words: agreementWords(plan.lookupKey, TERMS_DAY), version: wordsMark(agreementTextOf(agreementWords(plan.lookupKey, TERMS_DAY)!)) },
-    earlyWindow(`${plan.lookupKey}, an early user in the free month`, plan.lookupKey, plan.cents, { freeMonth: true, firstPaymentDay: FIRST_PAYMENT_DAY }),
+    // In the free month the lower plan's first payment waits and its words name the day; the top plan is paid for
+    // that day and its words say so (plan 32-10, 32-CONTEXT D-14).
+    earlyWindow(`${plan.lookupKey}, an early user in the free month`, plan.lookupKey, plan.cents, plan.tier === "high" ? { freeMonth: true, paysToday: true } : { freeMonth: true, firstPaymentDay: FIRST_PAYMENT_DAY }),
     earlyWindow(`${plan.lookupKey}, an early user in the free month's last two hours`, plan.lookupKey, plan.cents, { freeMonth: true }),
     earlyWindow(`${plan.lookupKey}, an early user after the free month`, plan.lookupKey, plan.cents, {}),
     ...(plan.tier === "high"
       ? [
           earlyWindow(`${plan.lookupKey}, in place of the lower plan not yet charged`, plan.lookupKey, plan.cents, {
             freeMonth: true,
-            firstPaymentDay: FIRST_PAYMENT_DAY,
+            paysToday: true,
             replacesLowerPlan: true,
           }),
         ]

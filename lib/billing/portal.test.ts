@@ -236,7 +236,8 @@ describe("whose customer and whose plan (T-29-24)", () => {
   // Plan 30-12 (D-24): proved, not changed. The row a button's press reads holds a customer, a plan's id, Stripe's word
   // for its state and a cancel time, and nothing about a bill or a first payment: a plan not yet charged can't be
   // told apart here, so its Cancel Plan button opens Stripe's cancel page as any plan's does.
-  it.each(["low", "high"] as const)("the %s plan bought in the free month and not yet charged is cancelled on Stripe's own cancel page, as any plan is", async (tier) => {
+  // Only the plan the free month gives is ever bought and not yet charged (32-CONTEXT D-14).
+  it.each(["low"] as const)("the %s plan bought in the free month and not yet charged is cancelled on Stripe's own cancel page, as any plan is", async (tier) => {
     const launchAt = new Date("2027-01-05T17:00:00.000Z");
     const now = new Date("2027-01-15T17:00:00.000Z");
     const freeMonthEnds = foundingDates(launchAt)!.freeUntil;

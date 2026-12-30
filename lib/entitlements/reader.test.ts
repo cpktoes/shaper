@@ -1064,7 +1064,8 @@ describe("a plan bought in the free month: the two moments an early standing car
    * end, and charging the early user's price of whichever plan the record names (unless a case says another figure).
    */
   const bought = (over: Partial<AccountRecord> = {}): AccountRecord => {
-    const account = record({ paidTier: "high", paidStatus: "active", paidPeriodEnd: ENDS, paidCancelAt: null, pastDueSince: null, ...over });
+    // The plan the free month already gives: the one plan that waits for its first payment (32-CONTEXT D-14).
+    const account = record({ paidTier: "low", paidStatus: "active", paidPeriodEnd: ENDS, paidCancelAt: null, pastDueSince: null, ...over });
     return "paidAmountCents" in over ? account : { ...account, paidAmountCents: earlyCents(account.paidTier) };
   };
 
@@ -1100,11 +1101,12 @@ describe("a plan bought in the free month: the two moments an early standing car
   describe("the first payment still ahead", () => {
     const firstPayment = (account: AccountRecord, now: Date = TEN_DAYS_IN) => earlyStanding(account, now)?.firstPaymentAt;
 
-    it.each(["active", "trialing"])("a plan in force (%s) and paid up to the free month's end: that end, for either plan", (paidStatus) => {
+    it.each(["active", "trialing"])("a plan in force (%s) and paid up to the free month's end: that end for the plan the free month gives, and none for the plan above it, which is paid for when it is bought (32-CONTEXT D-14)", (paidStatus) => {
       for (const paidTier of ["low", "high"]) {
-        expect(firstPayment(bought({ paidStatus, paidTier }))).toEqual(ENDS);
-        expect(firstPayment(bought({ paidStatus, paidTier }), LAUNCHED)).toEqual(ENDS);
-        expect(firstPayment(bought({ paidStatus, paidTier }), new Date(ENDS.getTime() - SECOND_MS))).toEqual(ENDS);
+        const expected = paidTier === "low" ? ENDS : null;
+        expect(firstPayment(bought({ paidStatus, paidTier })) ?? null).toEqual(expected);
+        expect(firstPayment(bought({ paidStatus, paidTier }), LAUNCHED) ?? null).toEqual(expected);
+        expect(firstPayment(bought({ paidStatus, paidTier }), new Date(ENDS.getTime() - SECOND_MS)) ?? null).toEqual(expected);
       }
     });
 
@@ -1167,9 +1169,13 @@ describe("a plan bought in the free month: the two moments an early standing car
       expect(earlyStanding(paidBeforeLaunch({ paidAmountCents: earlyCents("low") }), TEN_DAYS_IN)).toMatchObject({ firstPaymentAt: RENEWS, firstPaymentTier: "low" });
     });
 
-    it.each(["low", "high"] as const)("the %s plan: half the tier table's price by the month or by the year is a first payment ahead, and the table's own prices are not", (paidTier) => {
+    it.each(["low", "high"] as const)("the %s plan: half the tier table's price by the month or by the year is a first payment ahead for the plan the free month gives and for no other, and the table's own prices are not", (paidTier) => {
       const { month, year } = TIER_PRICE_CENTS[paidTier];
-      for (const cents of [month / 2, year / 2]) expect(earlyStanding(bought({ paidTier, paidAmountCents: cents }), TEN_DAYS_IN)).toMatchObject({ firstPaymentAt: ENDS, firstPaymentTier: paidTier });
+      for (const cents of [month / 2, year / 2]) {
+        const standing = earlyStanding(bought({ paidTier, paidAmountCents: cents }), TEN_DAYS_IN)!;
+        if (paidTier === "low") expect(standing).toMatchObject({ firstPaymentAt: ENDS, firstPaymentTier: "low" });
+        else expect([standing.firstPaymentAt ?? null, standing.firstPaymentTier ?? null]).toEqual([null, null]);
+      }
       for (const cents of [month, year, month / 2 + 1, month / 2 - 1, year * 2]) {
         expect(earlyStanding(bought({ paidTier, paidAmountCents: cents }), TEN_DAYS_IN)?.firstPaymentAt ?? null, String(cents)).toBeNull();
       }
@@ -1223,11 +1229,12 @@ describe("a plan bought in the free month: the two moments an early standing car
   describe("which stored plan that first payment is for (plan 30-12)", () => {
     const tierOf = (account: AccountRecord, now: Date = TEN_DAYS_IN) => earlyStanding(account, now)?.firstPaymentTier ?? null;
 
-    it.each(["low", "high"] as const)("the %s plan, bought in the free month and not yet charged: that plan, cancelled or not", (paidTier) => {
-      expect(tierOf(bought({ paidTier }))).toBe(paidTier);
-      expect(tierOf(bought({ paidTier, paidStatus: "trialing" }))).toBe(paidTier);
-      expect(tierOf(bought({ paidTier, paidCancelAt: ENDS }))).toBe(paidTier);
-      expect(tierOf(bought({ paidTier }), new Date(ENDS.getTime() - SECOND_MS))).toBe(paidTier);
+    it.each(["low", "high"] as const)("the %s plan, paid up to the free month's end at its early price: the plan the free month gives is named, cancelled or not, and the plan above it never is", (paidTier) => {
+      const named = paidTier === "low" ? "low" : null;
+      expect(tierOf(bought({ paidTier }))).toBe(named);
+      expect(tierOf(bought({ paidTier, paidStatus: "trialing" }))).toBe(named);
+      expect(tierOf(bought({ paidTier, paidCancelAt: ENDS }))).toBe(named);
+      expect(tierOf(bought({ paidTier }), new Date(ENDS.getTime() - SECOND_MS))).toBe(named);
     });
 
     it.each([

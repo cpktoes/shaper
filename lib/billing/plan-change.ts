@@ -70,7 +70,7 @@
  */
 
 import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
-import { isEarlyPrice, isLiveStatus } from "./plan-state";
+import { WAITING_TIER, isEarlyPrice, isLiveStatus } from "./plan-state";
 import type { BillingInterval, Tier } from "./stripe-catalog";
 
 /** What happened to a plan that the founder is told about. */
@@ -194,6 +194,9 @@ export function storedFirstPayment(
   dates: { launchAt: Date; freeUntil: Date } | null,
 ): Date | null {
   if (dates === null) return null;
+  // Only the plan the free month already gives waits for its first payment: EPIC is paid for the day it is bought
+  // (Phase 32, plan 32-10; 32-CONTEXT D-14).
+  if (copy.tier !== WAITING_TIER) return null;
   if (copy.status !== "active" && copy.status !== "trialing") return null;
   if (!isEarlyPrice(copy.tier, copy.interval, copy.amountCents)) return null;
   const paidUntil = timeOf(copy.periodEnd);

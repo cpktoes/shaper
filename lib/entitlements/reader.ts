@@ -262,8 +262,9 @@ export interface EarlyStanding {
  *
  * - `freeMonthEnds` is the free month's end for as long as the month is open by the calendar, whatever the account
  *   holds. It is what a checkout sets a first payment by (plan 30-11, D-24).
- * - `firstPaymentAt` is the stored paid time's end while a plan bought in the free month waits for its first payment:
- *   the month is open, Stripe's word for the stored plan is `active` or `trialing`, that end is still ahead and no
+ * - `firstPaymentAt` is the stored paid time's end while the GOOD plan bought in the free month waits for its first
+ *   payment: the stored plan is the one the free month gives (the EPIC plan is paid for the day it is bought and
+ *   never waits; Phase 32, D-14), the month is open, Stripe's word for the stored plan is `active` or `trialing`, that end is still ahead and no
  *   later than the free month's end, counted in the whole seconds Stripe counts in, and what the stored plan charges
  *   is an early user's price for that plan (`chargesEarlyPrice`). Cancelled or not. A plan that renews later than the free
  *   month ends was charged the day it was bought, and has no first payment ahead. Neither has a plan paid for before
@@ -324,6 +325,8 @@ function chargesEarlyPrice(record: AccountRecord): boolean {
  */
 function firstPaymentAhead(record: AccountRecord, freeMonthEnds: Date | null, now: Date): Date | null {
   if (freeMonthEnds === null) return null;
+  // Only the plan the free month already gives waits for its first payment (D-14).
+  if (record.paidTier !== FREE_MONTH_TIER) return null;
   if (!chargesEarlyPrice(record)) return null;
   if (record.paidStatus !== "active" && record.paidStatus !== "trialing") return null;
   const paidUntil = timeOf(record.paidPeriodEnd);

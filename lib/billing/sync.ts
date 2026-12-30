@@ -12,18 +12,23 @@
  * 2. Ask Stripe for every plan the customer has ever had, each with its latest invoice.
  * 3. Pick the plan that governs, and turn it into the facts to store (`plan-state.ts` holds both rules). What the plan
  *    really charges is one of them (Phase 30): the figure on the plan's own price at Stripe, written beside the rest in
- *    the one guarded write of step 4, so an early user's half price is stored as it is charged. A plan an early user
- *    bought in their free month is the one plan stored before any bill is paid (plan 30-11, D-24): the rule for it is
- *    `opensBeforeFirstCharge`, and it is handed the account's own launch moment and this read's stamp.
+ *    the one guarded write of step 4, so an early user's half price is stored as it is charged. The GOOD plan an
+ *    early user bought in their free month is the one plan stored before any bill is paid (plan 30-11, D-24): the rule
+ *    for it is `opensBeforeFirstCharge`, and it is handed the account's own launch moment and this read's stamp.
  *
- *    **The lower plan gives way to the top one (plan 30-12, D-24).** An early user who bought the lower plan in the
- *    free month, was charged nothing, and then bought the top plan holds two plans for a moment. Before step 3, when
- *    Stripe lists exactly two live plans, one on the top plan and one on the lower, each a plan bought in the free
- *    month whose first payment is still ahead by that same rule, and the lower one's latest bill is not paid, the
- *    lower one is ended (`deps.ending`) and the list is asked for again. Nothing was charged for it, so nothing is
- *    refunded and no bill is voided. A plan Stripe had already ended is no failure. No other shape of plans is ever
- *    ended by a read: not a plan with a paid bill, not one at the usual price, not one whose first payment's moment
- *    has come, not three plans.
+ *    **The GOOD plan gives way to an EPIC plan that is PAID (plan 30-12; plan 32-10, 32-CONTEXT D-14).** An early user
+ *    who bought the GOOD plan in the free month, was charged nothing, and then bought the EPIC plan and paid for it
+ *    holds two plans for a moment. Before step 3, when Stripe lists exactly two plans that got further than an
+ *    unfinished first payment, one of them the GOOD plan bought in the free month whose first payment is still ahead
+ *    by that same rule and whose latest bill is not paid, and the other an EPIC plan in force (`active`) whose latest
+ *    bill is known to be paid (`hasPaidBill`), the GOOD plan is ended (`deps.ending`) and the list is asked for again.
+ *    Nothing was charged for it, so nothing is refunded and no bill is voided. A plan Stripe had already ended is no
+ *    failure. **The order is the point: EPIC paid first, then GOOD ended.** An EPIC plan that is unfinished, refused,
+ *    unpaid, or whose bill was not read ends nothing, so a payment that fails or is left half done leaves the GOOD plan
+ *    as it was. An unfinished first payment (`incomplete`) beside the two is not counted: nobody was charged for it and
+ *    Stripe drops it within a day, and it must not keep a GOOD plan alive to be charged beside a paid EPIC. No other
+ *    shape of plans is ever ended by a read: not a plan with a paid bill, not one at the usual price, not one whose
+ *    first payment's moment has come, not three plans that got further.
  *
  *    **When the lower plan could not be ended (30-REVIEW CR-01).** Whether it was ended is judged by the list asked
  *    for after the attempt, never by the request's own answer or error: gone from that list or no longer live, all is
@@ -32,7 +37,7 @@
  *    Three things are added. One fixed line is logged. The answer says so (`lowerPlanNotEnded`), which is how Stripe's
  *    message comes to be answered 500 and sent again (`webhook.ts`): the retry matters because once the first
  *    payment's moment has come no read ends that plan, and both would be charged for good. And the founder's
- *    two-plans note carries the moment both plans will be charged, the lower plan's own first payment, so it can name
+ *    two-plans note carries the moment the lower plan will be charged too, its own first payment, so it can name
  *    the day and say to end that plan in Stripe. That note is sent with the two plans, once, however many reads try
  *    again. Every other caller of this function reads nothing new and does exactly what it did.
  * 4. Write them, only where the record was last written from an earlier read (`lib/db/billing-writes.ts`). So two
@@ -42,6 +47,7 @@
  *    user's. A new plan, a move up and a cancellation carry the price the plan really charges. For a plan bought in
  *    the free month (plan 30-12, D-24) a new plan and a move up also carry the moment of the first payment, a
  *    cancellation says it came before that payment, and a first payment that fails is a note of its own, told once.
+ *    Only a GOOD plan has such a first payment (D-14): a move up to EPIC is paid for that day and carries none.
  *    A second plan found because the lower plan could not be ended carries the day both will be charged (step 3).
  *    The write itself answers the plan as it was and as it is, `plan-change.ts` says what the
  *    difference is worth telling, and `deps.notify` is called once for each. Because every road runs this same
@@ -69,6 +75,7 @@ import {
   countedPlans,
   governingSubscription,
   hasNoPaidBill,
+  hasPaidBill,
   isLiveStatus,
   opensBeforeFirstCharge,
   paidFactsFrom,
@@ -218,19 +225,27 @@ function snapshotOf(copy: PlanCopy): PlanSnapshot {
   };
 }
 
+/** Stripe's word for a plan whose first payment was never finished. Nobody was charged for it. */
+const UNFINISHED_STATUS = "incomplete";
+
 /**
- * The lower plan that gives way to the top one (plan 30-12), or null. Only this exact shape: two live plans, each one
- * bought in the free month with its first payment still ahead by the one rule for that, one on the top plan and one on
- * the lower, and nothing paid on the lower one's latest bill.
+ * The GOOD plan that gives way to a paid EPIC plan (plan 30-12; plan 32-10, D-14), or null. Only this exact shape,
+ * among the live plans that got further than an unfinished first payment: exactly two; one on the plan the free month
+ * gives, bought in the free month with its first payment still ahead by the one rule for that and nothing paid on its
+ * latest bill; the other on a plan above it, in force, with a latest bill that is known to be paid.
  */
 function planThatGivesWay(subscriptions: readonly StripeSubscriptionLike[], firstCharge: FirstChargeContext): StripeSubscriptionLike | null {
-  const live = subscriptions.filter((subscription) => isLiveStatus(subscription.status));
+  const live = subscriptions.filter((subscription) => isLiveStatus(subscription.status) && subscription.status !== UNFINISHED_STATUS);
   if (live.length !== 2) return null;
-  if (!live.every((subscription) => opensBeforeFirstCharge(subscription, firstCharge))) return null;
   const lower = live.find((subscription) => tierOfSubscription(subscription) === FREE_MONTH_TIER);
-  const top = live.find((subscription) => tierOfSubscription(subscription) !== FREE_MONTH_TIER);
+  const top = live.find((subscription) => {
+    const tier = tierOfSubscription(subscription);
+    return tier !== null && tier !== FREE_MONTH_TIER;
+  });
   if (lower === undefined || top === undefined) return null;
-  return hasNoPaidBill(lower) ? lower : null;
+  // The EPIC plan first: in force, and paid for. Anything less, and the GOOD plan stays exactly as it is.
+  if (top.status !== "active" || !hasPaidBill(top)) return null;
+  return opensBeforeFirstCharge(lower, firstCharge) && hasNoPaidBill(lower) ? lower : null;
 }
 
 /** What a set of facts is worth at a moment, asked of the reader's own rule. */
@@ -267,8 +282,8 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
   const dates = foundingDates(before.foundingLaunchAt);
   const firstCharge: FirstChargeContext = { launchAt: dates?.launchAt ?? null, freeMonthEnds: dates?.freeUntil ?? null, now: fetchedAt };
 
-  // The lower plan gives way to the top one, when neither has been charged. Ended before anything is written, and the
-  // list asked for again, so what is stored is what Stripe holds after it.
+  // The GOOD plan nobody was charged for gives way to an EPIC plan that is paid. Ended before anything is written, and
+  // the list asked for again, so what is stored is what Stripe holds after it.
   const givesWay = deps.ending === undefined ? null : planThatGivesWay(subscriptions, firstCharge);
   // The moment the lower plan will be charged, only where this read tried to end it and it is still live.
   let lowerPlanChargesAt: Date | null = null;
@@ -290,7 +305,7 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
       // One fixed line. The read goes on with both plans, and the next read tries again.
       console.error("billing: the lower plan that gives way to the top plan could not be ended; the next read tries again");
       // The lower plan's own first payment: the rule that picked it has already held this to be a whole number of
-      // seconds, ahead of this read. Both plans were set for the free month's end, so it is the day both are charged.
+      // seconds, ahead of this read. It is the day that plan is charged too, on top of the EPIC plan already paid for.
       const anchor = givesWay.billing_cycle_anchor;
       lowerPlanChargesAt = typeof anchor === "number" && Number.isFinite(anchor) ? new Date(anchor * 1000) : null;
     }

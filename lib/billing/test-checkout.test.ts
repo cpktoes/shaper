@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { dollars, isCatalogueLookupKey, isFoundersLookupKey, LOOKUP_KEYS, PRICES, STRIPE_TAX_BEHAVIOR, STRIPE_TAX_CODE } from "./stripe-catalog";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { buildCheckoutParams } from "./checkout";
-import { FIRST_PAYMENT_LEAD_MS, firstPaymentLaterAt, firstPaymentSeconds } from "./first-payment";
+import { FIRST_PAYMENT_LEAD_MS, freeMonthEndAhead, firstPaymentSeconds } from "./first-payment";
 import { offeredLookupKey } from "./founders-guard";
 import { MOVE_UP_SETUP_NAMES, PORTAL_SETUP_NAMES, RETIRED_PORTAL_MARKS } from "./portal-configs";
 import {
@@ -553,8 +553,8 @@ describe("the early-user case is bought as the app sells a plan in the free mont
       const clock = Date.UTC(2027, 0, 5, 17, 0, 0, 250);
       const moment = firstPaymentMomentIn(clock, LEAST_FIRST_PAYMENT_MINUTES);
       // The app, asked at the tool's clock and for four minutes after, would also make this plan wait.
-      expect(firstPaymentLaterAt(moment, clock)).toEqual(moment);
-      expect(firstPaymentLaterAt(moment, clock + 4 * 60 * 1000)).toEqual(moment);
+      expect(freeMonthEndAhead(moment, clock)).toEqual(moment);
+      expect(freeMonthEndAhead(moment, clock + 4 * 60 * 1000)).toEqual(moment);
     });
 
     it("the moment is the tool's clock and the minutes asked for, to the millisecond", () => {

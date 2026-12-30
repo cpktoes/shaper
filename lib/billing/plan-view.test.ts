@@ -584,12 +584,13 @@ describe("the free month, and half price after it (Phase 30)", () => {
   it("a paid plan in force is the view, with the free month given up and no day of half price on it (D-11)", () => {
     // A plan at the early user's price whose paid time ends inside the free month is one bought in it and not yet
     // charged (plan 30-11, D-24): its view carries the moment of that first payment, read from the standing, and is
-    // otherwise the very same view. A plan whose card has failed has been billed, so it carries none.
+    // otherwise the very same view. A plan whose card has failed has been billed, so it carries none. Nor does the
+    // top plan, ever: it is paid for the day it is bought (plan 32-10, 32-CONTEXT D-14).
     for (const [row, firstPaymentAt] of [
       [atEarlyPrice(renewing()), at(20)],
       [atEarlyPrice(cancelled()), at(10)],
       [atEarlyPrice(failing()), null],
-      [atEarlyPrice(renewing({ paidTier: "high", paidInterval: "year" })), at(20)],
+      [atEarlyPrice(renewing({ paidTier: "high", paidInterval: "year" })), null],
     ] as const) {
       const found = planViewOf(row, null, NOW, early(NOW, row));
       expect(found).toEqual({ ...planViewOf(row, null, NOW), firstPaymentAt: firstPaymentAt?.toISOString() ?? null });
@@ -642,8 +643,8 @@ describe("the free month, and half price after it (Phase 30)", () => {
         expect(seen(charged, now), now.toISOString()).toMatchObject({ kind: "paid", canMoveUp: true, firstPaymentAt: null, halfPrice: false });
       }
     }
-    // The top plan, waiting the same way, has nothing above it.
-    expect(seen(atEarlyPrice(renewing({ paidTier: "high", paidPeriodEnd: ends })), NOW)).toMatchObject({ kind: "paid", canMoveUp: false, firstPaymentAt: ends.toISOString() });
+    // The top plan has nothing above it, and never a first payment ahead: it was paid for the day it was bought.
+    expect(seen(atEarlyPrice(renewing({ paidTier: "high", paidPeriodEnd: ends })), NOW)).toMatchObject({ kind: "paid", canMoveUp: false, firstPaymentAt: null });
     // The first payment taken: the plan renews a month on, and moves up as any paid plan does, at any hour.
     const charged = renewing({ paidPeriodEnd: at(31, ends) });
     for (const now of [new Date(ends.getTime() - 1000), new Date(ends.getTime() + 1000)]) {

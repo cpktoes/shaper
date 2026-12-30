@@ -68,7 +68,7 @@ import { moveUpText, moveUpWords, moveUpWordsVersion, offeredPlanOf, type Agreem
 import type { BillingStandInFacts } from "./billing-stand-in";
 import { MAX_CONSENTS_AN_HOUR, priceForPlan } from "./checkout";
 import { earlyMoveUpText, earlyMoveUpVersion, earlyMoveUpWords, type EarlyMoveUpInput } from "./early-copy";
-import { firstPaymentLaterAt } from "./first-payment";
+import { freeMonthEndAhead } from "./first-payment";
 import { foundersCents, foundersOfferAt, offeredLookupKey } from "./founders-guard";
 import { isLiveStatus, opensBeforeFirstCharge, tierOfProduct, type FirstChargeContext } from "./plan-state";
 import { planDayText } from "./plan-view";
@@ -320,7 +320,7 @@ export function moveUpOfferOf(
 
   const [plan] = live;
   const standing = moveUpStanding(plan, priceIdByLookupKey, early, firstCharge);
-  if (standing === "not-charged" && firstCharge !== null && firstPaymentLaterAt(early?.freeMonthEnds, firstCharge.now.getTime()) !== null) {
+  if (standing === "not-charged" && firstCharge !== null && freeMonthEndAhead(early?.freeMonthEnds, firstCharge.now.getTime()) !== null) {
     // The top plan is bought as a plan of its own, first paid for when the free month ends.
     return { kind: "buy", beforeFirstCharge: true };
   }
