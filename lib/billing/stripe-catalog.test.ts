@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type Stripe from "stripe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1242,5 +1244,92 @@ describe("the command, with a made-up Stripe: a live price is never replaced (WR
     expect(await run()).toBe(0);
     expect(said).toContain("replaced price low_month (was $5.00), because the old one was: 500 cents instead of 600");
     expect(made.writes().slice(before, before + 2)).toEqual(["MAKE a price", "CHANGE a price"]);
+  });
+});
+
+describe("the live run, whole, with a made-up Stripe and a made-up key file (Phase 32, D-03, D-08)", () => {
+  const LIVE_KEY = ["sk", "live", "madeup"].join("_");
+  const said: string[] = [];
+  let folder = "";
+  let file = "";
+  beforeEach(() => {
+    said.length = 0;
+    folder = mkdtempSync(join(tmpdir(), "catalogue-live-"));
+    file = join(folder, "stripe-live-key.txt");
+    writeFileSync(file, `${STRIPE_KEY_ENV}=${LIVE_KEY}\n`);
+    vi.spyOn(console, "log").mockImplementation((line: string) => void said.push(line));
+    vi.spyOn(console, "error").mockImplementation((line: string) => void said.push(line));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  const live = (args: string[], made: ReturnType<typeof madeUpStripe>) =>
+    catalogueCommand(["--live", ...args], { HOME: folder, CATALOG_ENV_FILE: file }, async () => made.client);
+
+  it("the look at an empty account changes nothing, says what is missing, and keeps the file", async () => {
+    const made = madeUpStripe(true);
+    expect(await live(["--check", "--account", OWN_ACCOUNT], made)).toBe(1);
+    expect(made.calls[0]).toBe("read the account");
+    expect(made.writes()).toEqual([]);
+    expect(said.slice(0, 6)).toEqual([
+      "key: sk_live (live mode)",
+      ACCOUNT_LINE,
+      "LIVE MODE: reading the real catalogue; nothing is changed",
+      "products: 0 of 2 as expected",
+      "prices: 0 of 8 as expected",
+      "portal setups: 0 of 7 as expected",
+    ]);
+    expect(said.at(-1)).toBe("The key file is still there for the next run. To delete it: rm ~/stripe-live-key.txt");
+    expect(existsSync(file)).toBe(true);
+  });
+
+  it("the run makes two products, eight prices and seven portal setups, and the file is gone", async () => {
+    const made = madeUpStripe(true);
+    expect(await live(["--account", OWN_ACCOUNT], made)).toBe(0);
+    expect(made.writes()).toEqual([...Array(2).fill("MAKE a product"), ...Array(8).fill("MAKE a price"), ...Array(7).fill("MAKE a portal setup")]);
+    expect(said.slice(-5)).toEqual([
+      "products: 2 of 2 as expected",
+      "prices: 8 of 8 as expected",
+      "portal setups: 7 of 7 as expected",
+      "catalogue as expected: 2 products, 8 prices, 7 portal setups; livemode true on every object",
+      "The key file ~/stripe-live-key.txt is deleted.",
+    ]);
+    expect(existsSync(file)).toBe(false);
+    expect(said.join("\n")).not.toContain("madeup");
+  });
+
+  it.each([
+    ["no account typed", [], "A live run needs --account and then the account's id, copied from the live Stripe dashboard. Nothing was changed."],
+    ["another account typed", ["--account", "acct_1Other"], `This key belongs to the Stripe account ${OWN_ACCOUNT}, not acct_1Other. Nothing was changed.`],
+  ])("%s: stopped after the one read of the account, for the look and the run alike", async (_name, typed, sentence) => {
+    for (const look of [[], ["--check"]]) {
+      said.length = 0;
+      const made = madeUpStripe(true);
+      expect(await live([...look, ...typed], made)).toBe(1);
+      expect(made.calls).toEqual(["read the account"]);
+      expect(said.slice(0, 3)).toEqual(["key: sk_live (live mode)", ACCOUNT_LINE, sentence]);
+      expect(existsSync(file)).toBe(true);
+    }
+  });
+
+  it("a live price at another amount stops the run before anything is made or changed, and the look names it", async () => {
+    const made = madeUpStripe(true);
+    await live(["--account", OWN_ACCOUNT], made);
+    writeFileSync(file, `${STRIPE_KEY_ENV}=${LIVE_KEY}\n`);
+    made.prices[0].unit_amount = 500;
+    const before = made.writes().length;
+    const sentence = "differs: price low_month (price_1) is 500 cents instead of 600. A live price is never replaced by this command, because shapers may be paying it. Nothing was changed.";
+
+    said.length = 0;
+    expect(await live(["--account", OWN_ACCOUNT], made)).toBe(1);
+    expect(said.slice(2)).toEqual(["LIVE MODE: this makes real products and prices", sentence, "The key file is still there for the next run. To delete it: rm ~/stripe-live-key.txt"]);
+
+    said.length = 0;
+    expect(await live(["--check", "--account", OWN_ACCOUNT], made)).toBe(1);
+    expect(said).toContain("prices: 7 of 8 as expected");
+    expect(said).toContain(sentence);
+    expect(made.writes()).toHaveLength(before);
+    expect(existsSync(file)).toBe(true);
   });
 });
