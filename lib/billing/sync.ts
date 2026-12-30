@@ -29,7 +29,10 @@
  *    reads that cross can only end with the newer one stored.
  * 5. Tell the founder what that write changed (plan 29-04, D-09): a new plan, a move up, a cancellation, a second
  *    plan on one account, and (Phase 30) a plan found at the early user's price on an account that is not an early
- *    user's. A new plan, a move up and a cancellation carry the price the plan really charges. The write itself answers the plan as it was and as it is, `plan-change.ts` says what the
+ *    user's. A new plan, a move up and a cancellation carry the price the plan really charges. For a plan bought in
+ *    the free month (plan 30-12, D-24) a new plan and a move up also carry the moment of the first payment, a
+ *    cancellation says it came before that payment, and a first payment that fails is a note of its own, told once.
+ *    The write itself answers the plan as it was and as it is, `plan-change.ts` says what the
  *    difference is worth telling, and `deps.notify` is called once for each. Because every road runs this same
  *    function, the note is sent by whichever read makes the change: the shaper coming back from Stripe's page, a
  *    press on Choose, or Stripe's own message. The others find nothing changed and send nothing.
@@ -50,7 +53,7 @@ import type { BillingRow, BillingStore, PlanCopy } from "@/lib/db/billing-writes
 import { FREE_MONTH_TIER, foundingDates } from "@/lib/entitlements/founding";
 import { paidStanding, type PaidStanding } from "@/lib/entitlements/reader";
 import type { PlanEndingStripe } from "./end-plan";
-import { planChangesOf, type PlanChange, type PlanSnapshot } from "./plan-change";
+import { planChangesOf, storedFirstPayment, type FirstPaymentFacts, type PlanChange, type PlanSnapshot } from "./plan-change";
 import {
   countedPlans,
   governingSubscription,
@@ -191,6 +194,10 @@ function snapshotOf(copy: PlanCopy): PlanSnapshot {
     liveCount: copy.liveCount,
     amountCents: copy.amountCents,
     early: copy.foundingLaunchAt !== null,
+    // A plan bought in the free month and not yet charged: the moment of its first payment, from the record's own
+    // launch moment and paid time (plan 30-12). And the failed-card time, by which a failed first payment is told.
+    firstPaymentAt: storedFirstPayment(copy, foundingDates(copy.foundingLaunchAt)),
+    pastDueSince: copy.pastDueSince,
   };
 }
 
@@ -258,8 +265,9 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
     subscriptions = await deps.stripe.listSubscriptions(stripeCustomerId);
   }
 
+  const governing = governingSubscription(subscriptions);
   const facts = paidFactsFrom(
-    governingSubscription(subscriptions),
+    governing,
     {
       subscriptionId: before.stripeSubscriptionId,
       paidTier: before.paidTier,
@@ -279,7 +287,13 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
 
   // What this write changed, judged by the copy the write itself found under its lock, never by the read above: two
   // reads that began at the same moment both saw the same record then, and only one of them changed it.
-  const changes = wrote === null ? [] : planChangesOf(snapshotOf(wrote.before), snapshotOf(wrote.after));
+  // A failed first payment is judged by the account's own free month and by when Stripe made the plan that governs.
+  const firstPayment: FirstPaymentFacts = {
+    launchAt: firstCharge.launchAt,
+    freeMonthEnds: firstCharge.freeMonthEnds,
+    planStartedAt: governing === null || !Number.isFinite(governing.created) ? null : new Date(governing.created * 1000),
+  };
+  const changes = wrote === null ? [] : planChangesOf(snapshotOf(wrote.before), snapshotOf(wrote.after), firstPayment);
   for (const change of changes) {
     try {
       await deps.notify(change, stripeCustomerId);

@@ -36,6 +36,14 @@
  * note is there in case a price is ever changed somewhere the app does not see. It says nothing was changed and sends
  * the founder to look at the plan in Stripe.
  *
+ * **A plan bought in the free month (plan 30-12, D-24)** is charged nothing until the free month ends, so three notes
+ * say so. A new plan and a move up whose first payment is still ahead gain one line under the price: "First payment:"
+ * with the moment, written as every time in a note is, and that nothing is charged until then. A cancellation that
+ * came before that payment gains one line under the day it ends: that nothing was charged. And there is an eighth
+ * kind, for a first payment that does not go through: the shaper keeps the plan while Stripe tries again, for as many
+ * days as any failed card does (`CARD_GRACE_DAYS` in the reader; a test holds the sentence to it). The two lines are
+ * fixed words and a time; nothing a shaper typed is in them.
+ *
  * A plan's name is read from the tier table, never typed here (`lib/entitlements/names-source.test.ts`), and so is the
  * normal price a plan's own is held against. The figure is written by `priceText`, like every price on the site.
  *
@@ -69,6 +77,11 @@ export const PLAN_NOTICE_COPY = {
   priceLead: "Price:",
   priceIntervals: { month: "a month", year: "a year" },
   earlyPrice: "(the early user's price)",
+  /** For a plan bought in the free month: "First payment: <when>. Nothing is charged until then." under the price. */
+  firstPaymentLead: "First payment:",
+  firstPaymentAfter: "Nothing is charged until then.",
+  /** Under the day a plan ends, when it was cancelled before its first payment. */
+  cancelledBeforeFirstPayment: "Cancelled before its first payment. Nothing was charged.",
   whoUnknown: "(not known)",
   refundedBefore: "Refunded before: YES. This account has been refunded before.",
   refundedFirst: "Refunded before: no. This is the first refund on this account.",
@@ -90,6 +103,10 @@ export const PLAN_NOTICE_COPY = {
     "unearned-price": {
       subject: "a plan is at the early user's price on an account that is not an early user's",
       intro: "A plan is at the early user's price on an account that is not an early user's. Nothing was changed. Look at this plan in Stripe.",
+    },
+    "first-payment-failed": {
+      subject: "first payment failed",
+      intro: "A shaper's first payment didn't go through on Shaper Assistant. They bought the plan in their free month. They keep it for 14 days while Stripe tries again.",
     },
   },
   /**
@@ -152,6 +169,18 @@ function priceLine(change: PlanChange): string | null {
 }
 
 /**
+ * "First payment: <when>. Nothing is charged until then.", or null: only for a new plan or a move up that carries a
+ * first payment's moment as a real time.
+ */
+function firstPaymentLineOf(change: PlanChange): string | null {
+  const copy = PLAN_NOTICE_COPY;
+  if (change.kind !== "new-plan" && change.kind !== "moved-up") return null;
+  const at = change.firstPaymentAt;
+  if (!(at instanceof Date) || Number.isNaN(at.getTime())) return null;
+  return `${copy.firstPaymentLead} ${formatSignUpTime(at.getTime())}. ${copy.firstPaymentAfter}`;
+}
+
+/**
  * The subject word and first line for a change. A refund or a dispute says the plan was ended only when the message
  * ended it. Any other answer, and a change that does not say, gets the words that claim no ending: for one that does
  * not say, the cautious ones that send the founder to look.
@@ -179,7 +208,10 @@ export function buildPlanNotice(change: PlanChange, who: PlanNoticeWho, nowMs: n
   const lines: string[] = [words.intro, "", `Plan: ${plan ?? copy.planUnknown}`];
   const price = priceLine(change);
   if (price !== null) lines.push(price);
+  const firstPayment = firstPaymentLineOf(change);
+  if (firstPayment !== null) lines.push(firstPayment);
   if (change.kind === "cancelled" && change.endsAt instanceof Date) lines.push(`Ends: ${formatSignUpTime(change.endsAt.getTime())}`);
+  if (change.kind === "cancelled" && change.beforeFirstPayment === true) lines.push(copy.cancelledBeforeFirstPayment);
   if (change.kind === "refunded") lines.push(change.refundedBefore === true ? copy.refundedBefore : copy.refundedFirst);
   lines.push(`Name: ${name !== "" ? name : copy.whoUnknown}`, `Email: ${email !== "" ? email : copy.whoUnknown}`);
   if (customer !== null) lines.push(`Stripe customer: ${customer}`);

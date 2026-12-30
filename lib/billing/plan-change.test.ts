@@ -328,7 +328,9 @@ describe("a plan bought in the free month, before its first payment (plan 30-12,
     const FACTS: FirstPaymentFacts = { launchAt: LAUNCHED, freeMonthEnds: ENDS, planStartedAt: new Date(LAUNCHED.getTime() + 10 * DAY_MS) };
     const WEEK = FIRST_PAYMENT_FAILED_WITHIN_DAYS * DAY_MS;
     const failed = (at: Date | null, overrides: Partial<PlanSnapshot> = {}): PlanSnapshot => waiting({ status: "past_due", firstPaymentAt: null, pastDueSince: at, ...overrides });
-    const told = (before: PlanSnapshot, after: PlanSnapshot, facts: FirstPaymentFacts | null | undefined = FACTS) => planChangesOf(before, after, facts).map((change) => change.kind);
+    /** What is told, with the facts above unless others are handed in. Handing in `undefined` is handing in none. */
+    const told = (before: PlanSnapshot, after: PlanSnapshot, ...facts: [] | [FirstPaymentFacts | null | undefined]) =>
+      planChangesOf(before, after, facts.length === 0 ? FACTS : facts[0]).map((change) => change.kind);
 
     it("a week is the window, and it is one named number", () => {
       expect(FIRST_PAYMENT_FAILED_WITHIN_DAYS).toBe(7);

@@ -105,7 +105,12 @@ const NOTE_ENDS = new Date(Date.UTC(2027, 0, 28, 20, 0));
  * is word for word what Phase 29 shipped.
  */
 const NOT_ON_THIS_PAGE = "unearned-price" satisfies PlanChangeKind;
-type Phase29Kind = Exclude<PlanChangeKind, typeof NOT_ON_THIS_PAGE>;
+/**
+ * And the second kind Phase 30 added (plan 30-12, D-24): the first payment of a plan bought in the free month that
+ * does not go through. Left out here for the same reason, and on Phase 30's page with the first.
+ */
+const NOT_ON_THIS_PAGE_EITHER = "first-payment-failed" satisfies PlanChangeKind;
+type Phase29Kind = Exclude<PlanChangeKind, typeof NOT_ON_THIS_PAGE | typeof NOT_ON_THIS_PAGE_EITHER>;
 
 /** One change of each of Phase 29's kinds, and the row's words for when its note is sent. */
 const NOTES: Record<Phase29Kind, { change: PlanChange; when: string }> = {
@@ -519,9 +524,10 @@ describe("the list leaves nothing out", () => {
   it("every kind of note the founder gets is there, with its subject, its first line and every other line it can hold", () => {
     // Every kind the code has words for, but the one Phase 30 added, whose note is on Phase 30's page (plan 30-08).
     // Any other kind added later still fails here until somebody decides which page it belongs on.
-    const kinds = (Object.keys(PLAN_NOTICE_COPY.kinds) as PlanChangeKind[]).filter((kind): kind is Phase29Kind => kind !== NOT_ON_THIS_PAGE);
+    const kinds = (Object.keys(PLAN_NOTICE_COPY.kinds) as PlanChangeKind[]).filter((kind): kind is Phase29Kind => kind !== NOT_ON_THIS_PAGE && kind !== NOT_ON_THIS_PAGE_EITHER);
     expect([...kinds].sort()).toEqual(Object.keys(NOTES).sort());
     expect(Object.keys(PLAN_NOTICE_COPY.kinds)).toContain(NOT_ON_THIS_PAGE);
+    expect(Object.keys(PLAN_NOTICE_COPY.kinds)).toContain(NOT_ON_THIS_PAGE_EITHER);
     for (const kind of kinds) {
       const { subject, text } = buildPlanNotice(NOTES[kind].change, JANE, NOTE_AT);
       expect(said).toContain(subject);
