@@ -118,6 +118,36 @@ describe("two plans on one account", () => {
   it("two plans found on an account whose record had none: a new plan and two plans", () => {
     expect(kinds(NOTHING, plan({ liveCount: 2 }))).toEqual(["new-plan", "two-plans"]);
   });
+
+  // 30-REVIEW CR-01: the read tried to end the lower plan for the top one bought in the free month, and it is still live.
+  describe("the lower plan that gives way to the top one could not be ended", () => {
+    const CHARGED = new Date("2027-02-05T17:00:00.000Z");
+    const facts = (lowerPlanChargesAt: unknown): FirstPaymentFacts => ({ launchAt: null, freeMonthEnds: null, planStartedAt: null, lowerPlanChargesAt: lowerPlanChargesAt as Date });
+
+    it("the two-plans change carries the day both plans will be charged", () => {
+      expect(planChangesOf(plan({ tier: "high" }), plan({ tier: "high", liveCount: 2 }), facts(CHARGED))).toEqual([{ kind: "two-plans", tier: "high", interval: "month", lowerPlanChargesAt: CHARGED }]);
+    });
+
+    it("only that change carries it: a new plan or a move up told beside it does not", () => {
+      const told = planChangesOf(plan({ tier: "low" }), plan({ tier: "high", liveCount: 2 }), facts(CHARGED));
+      expect(told).toEqual([
+        { kind: "moved-up", tier: "high", interval: "month" },
+        { kind: "two-plans", tier: "high", interval: "month", lowerPlanChargesAt: CHARGED },
+      ]);
+    });
+
+    it("it is told once, with the two plans: still two on the next read tells nothing, however often the ending is refused", () => {
+      expect(planChangesOf(plan({ tier: "high", liveCount: 2 }), plan({ tier: "high", liveCount: 2 }), facts(CHARGED))).toEqual([]);
+    });
+
+    it.each([[null], [undefined], [new Date(Number.NaN)], ["2027-02-05T17:00:00.000Z"], [1_801_000_000]])("a day that is not a real time (%s) is left off: the change is the two plans it always was", (day) => {
+      expect(planChangesOf(plan({ tier: "high" }), plan({ tier: "high", liveCount: 2 }), facts(day))).toEqual([{ kind: "two-plans", tier: "high", interval: "month" }]);
+    });
+
+    it("with nothing said of it, two plans are the change they always were", () => {
+      expect(planChangesOf(plan({ tier: "high" }), plan({ tier: "high", liveCount: 2 }), { launchAt: null, freeMonthEnds: null, planStartedAt: null })).toEqual([{ kind: "two-plans", tier: "high", interval: "month" }]);
+    });
+  });
 });
 
 describe("what is not told", () => {

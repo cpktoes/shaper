@@ -1245,6 +1245,169 @@ describe("the lower plan gives way to the top one, when both wait for their firs
     });
   });
 
+  // 30-REVIEW CR-01. The ending used to be caught and forgotten: the read answered as if it had worked, Stripe's
+  // message was answered 200, and after the first payment's day both plans were charged for good.
+  describe("the lower plan could not be ended (30-REVIEW CR-01)", () => {
+    const NOT_ENDED_LINE = "billing: the lower plan that gives way to the top plan could not be ended; the next read tries again";
+    const kindsTold = (fake: FakeBilling) => fake.notes.map((note) => note.change.kind);
+    const twoPlansNotes = (fake: FakeBilling) => fake.notes.filter((note) => note.change.kind === "two-plans");
+    /** A shaper who holds the lower plan, stored, and has just bought the top one. */
+    async function boughtTheTopPlan() {
+      const account = earlyAccount();
+      const lower = waitingPlan(account.fake, account.customerId, "low");
+      await syncFromStripe(account.fake.deps, account.customerId);
+      const top = waitingPlan(account.fake, account.customerId, "high");
+      return { ...account, lower, top };
+    }
+
+    it("Stripe refuses the request and the plan is still live: both are stored as Stripe holds them, the founder is told, and the answer says the lower plan was not ended", async () => {
+      const { fake, customerId, row, lower, top } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        fake.stripe.failNext("cancelSubscriptionNow", new Error("Stripe is not answering for cus_secret_name"));
+        const outcome = await syncFromStripe(fake.deps, customerId);
+
+        expect(lower.status).toBe("active");
+        expect(outcome).toMatchObject({ kind: "synced", written: true, liveCount: 2, lowerPlanNotEnded: true });
+        expect(row()).toMatchObject({ stripeSubscriptionId: top.id, paidTier: "high", paidAmountCents: 750, paidPlanCount: 2 });
+        // A new plan when the lower one was bought, then the move up and the two plans, as before.
+        expect(kindsTold(fake)).toEqual(["new-plan", "moved-up", "two-plans"]);
+        // One fixed line, with nothing of what Stripe said in it.
+        expect(logged.mock.calls).toEqual([[NOT_ENDED_LINE]]);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("the founder's two-plans note then carries the day both plans will be charged: the lower plan's own first payment", async () => {
+      const { fake, customerId } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        fake.stripe.failNext("cancelSubscriptionNow", new Error("refused"));
+        await syncFromStripe(fake.deps, customerId);
+        expect(twoPlansNotes(fake).map((note) => note.change)).toEqual([{ kind: "two-plans", tier: "high", interval: "month", lowerPlanChargesAt: new Date(ANCHOR * 1000) }]);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("refused on every read: each answer says not ended, and the founder is told of the two plans once, never once per read", async () => {
+      const { fake, customerId } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        for (let read = 0; read < 3; read += 1) {
+          fake.clock.set(new Date(FAKE_START.getTime() + (read + 1) * 60_000));
+          fake.stripe.failNext("cancelSubscriptionNow", new Error("refused"));
+          expect(await syncFromStripe(fake.deps, customerId)).toMatchObject({ kind: "synced", liveCount: 2, lowerPlanNotEnded: true });
+        }
+        expect(cancels(fake)).toBe(3);
+        expect(kindsTold(fake)).toEqual(["new-plan", "moved-up", "two-plans"]);
+        expect(logged).toHaveBeenCalledTimes(3);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("the read after a refusal ends it: one plan is stored, and that answer does not say not ended", async () => {
+      const { fake, customerId, row, lower, top } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        fake.stripe.failNext("cancelSubscriptionNow", new Error("refused"));
+        await syncFromStripe(fake.deps, customerId);
+        fake.clock.set(new Date(FAKE_START.getTime() + 60_000));
+        const outcome = await syncFromStripe(fake.deps, customerId);
+        expect(lower.status).toBe("canceled");
+        expect(outcome).toMatchObject({ kind: "synced", liveCount: 1 });
+        expect(outcome).not.toHaveProperty("lowerPlanNotEnded");
+        expect(row()).toMatchObject({ stripeSubscriptionId: top.id, paidTier: "high", paidPlanCount: 1 });
+        expect(logged).toHaveBeenCalledTimes(1);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("the request fails but the plan is gone by the list read after it: all is well, nothing is logged and nobody is told of two plans", async () => {
+      const { fake, customerId, row, lower } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        // Stripe ended the plan and the answer was lost on the way back.
+        const ending = {
+          cancelSubscriptionNow: async (id: string) => {
+            await fake.deps.ending!.cancelSubscriptionNow(id);
+            throw new Error("the connection dropped");
+          },
+        };
+        const outcome = await syncFromStripe({ ...fake.deps, ending }, customerId);
+        expect(lower.status).toBe("canceled");
+        expect(outcome).toMatchObject({ kind: "synced", liveCount: 1 });
+        expect(outcome).not.toHaveProperty("lowerPlanNotEnded");
+        expect(row().paidPlanCount).toBe(1);
+        expect(twoPlansNotes(fake)).toEqual([]);
+        expect(logged).not.toHaveBeenCalled();
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it.each([
+      ["answers that it ended the plan", true],
+      ["answers that the plan had already ended", false],
+    ])("the request %s but the plan is still live in the list read after it: that is not ended", async (_name, answer) => {
+      const { fake, customerId, lower } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const outcome = await syncFromStripe({ ...fake.deps, ending: { cancelSubscriptionNow: async () => answer } }, customerId);
+        expect(lower.status).toBe("active");
+        expect(outcome).toMatchObject({ kind: "synced", liveCount: 2, lowerPlanNotEnded: true });
+        expect(twoPlansNotes(fake).map((note) => note.change.lowerPlanChargesAt)).toEqual([new Date(ANCHOR * 1000)]);
+        expect(logged.mock.calls).toEqual([[NOT_ENDED_LINE]]);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("the list read after the attempt is the one that is judged: it is asked for whether the request worked or not", async () => {
+      const { fake, customerId } = await boughtTheTopPlan();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const from = fake.calls.length;
+        fake.stripe.failNext("cancelSubscriptionNow", new Error("refused"));
+        await syncFromStripe(fake.deps, customerId);
+        expect(fake.calls.slice(from).filter((call) => /listSubscriptions|cancelSubscriptionNow|writePaidFacts/.test(call))).toEqual([
+          "stripe.listSubscriptions",
+          "stripe.cancelSubscriptionNow",
+          "stripe.listSubscriptions",
+          "store.writePaidFacts",
+        ]);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it("a read that ends nothing never says so: two plans of any other shape, a read handed no way to end a plan, and one plan alone", async () => {
+      // Two plans once the first payment's moment has come: no read ends either, and nothing was attempted.
+      const late = earlyAccount();
+      waitingPlan(late.fake, late.customerId, "low");
+      waitingPlan(late.fake, late.customerId, "high");
+      late.fake.clock.set(ENDS);
+      const afterTheDay = await syncFromStripe(late.fake.deps, late.customerId);
+      expect(afterTheDay).toMatchObject({ kind: "synced", liveCount: 2 });
+      expect(afterTheDay).not.toHaveProperty("lowerPlanNotEnded");
+      expect(twoPlansNotes(late.fake).map((note) => note.change)).toEqual([{ kind: "two-plans", tier: "high", interval: "month" }]);
+
+      const unarmed = earlyAccount();
+      waitingPlan(unarmed.fake, unarmed.customerId, "low");
+      waitingPlan(unarmed.fake, unarmed.customerId, "high");
+      const noWayToEnd = await syncFromStripe({ ...unarmed.fake.deps, ending: undefined }, unarmed.customerId);
+      expect(noWayToEnd).not.toHaveProperty("lowerPlanNotEnded");
+      expect(twoPlansNotes(unarmed.fake).map((note) => note.change)).toEqual([{ kind: "two-plans", tier: "high", interval: "month" }]);
+
+      const alone = earlyAccount();
+      waitingPlan(alone.fake, alone.customerId, "low");
+      expect(await syncFromStripe(alone.fake.deps, alone.customerId)).not.toHaveProperty("lowerPlanNotEnded");
+    });
+  });
+
   it("the read's file ends a plan in one place, and never voids a bill or refunds anything", () => {
     const code = readFileSync(resolve(process.cwd(), "lib/billing/sync.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
     expect(code.match(/cancelSubscriptionNow\(/g)).toHaveLength(1);
