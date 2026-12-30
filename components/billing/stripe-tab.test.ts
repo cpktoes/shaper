@@ -190,8 +190,12 @@ describe("who opens a tab", () => {
     expect(page).not.toMatch(/window\.open|location\.(assign|replace|href)/);
   });
 
-  it("buying a plan and moving up stay in the one tab", () => {
-    expect(code("components/billing/agreement-window.tsx")).not.toMatch(/stripe-tab|window\.open|_blank/);
+  it("buying a plan and moving up stay in the one tab: the only new tab the window opens is the Terms page (Phase 30, D-17)", () => {
+    const window = code("components/billing/agreement-window.tsx");
+    expect(window).not.toMatch(/stripe-tab|window\.open/);
+    // One link, to the Terms, cut loose from this page. Nothing else in the window opens a tab.
+    expect(window.match(/<a\s[^>]*>/g)).toEqual([expect.stringMatching(/^<a href=\{TERMS_LINE_ROUTE\} target="_blank" rel="noopener noreferrer"/)]);
+    expect(window.match(/_blank/g)).toHaveLength(1);
   });
 
   it("a tab is opened by a script in two files only: this one, and the one that prints", () => {
