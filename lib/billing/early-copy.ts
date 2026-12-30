@@ -16,7 +16,15 @@
  * server only takes a yes whose version is the one it would show this account now, so a press can never be charged a
  * price it did not read (`lib/billing/checkout.ts`).
  *
- * No sentence a shaper agrees to carries a date, so the words and their version are the same in every time zone.
+ * No sentence a shaper agrees to at a first purchase carries a date, so those words and their version are the same in
+ * every time zone.
+ *
+ * **Moving up (plan 30-04, D-10).** An early user whose lower plan is at half price moves up through the same window
+ * every move up uses, with one line said differently (`earlyMoveUpWords`). Inside the 60 days the higher plan is at
+ * half price too, and its price line says so with the usual price beside it. After them it is at its usual price, and
+ * one sentence goes before the price to say on which day half price could last be started. Every other sentence is the
+ * normal move's own, read from it. A move up's words name the plan's renewal day, as the normal ones do, and the late
+ * move's name that last day, so these do differ by time zone; the server writes both days for where the shaper is.
  *
  * **No price is known here.** This file is loaded by the browser (the window draws from it), so it imports no price
  * list: each price arrives as a number. The server hands an early user's own page what the plans cost that one account
@@ -30,7 +38,7 @@
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
-import { agreementWords, offeredPlanOf, wordsMark, type AgreementWords, type PlanInterval } from "./billing-copy";
+import { agreementWords, moveUpWords, offeredPlanOf, wordsMark, type AgreementWords, type PlanInterval } from "./billing-copy";
 
 /** What the early user's words for one plan are made from. One object, so a later line needs no new parameter. */
 export interface EarlyAgreementInput {
@@ -47,11 +55,22 @@ export interface EarlyAgreementInput {
 /** After a price: how often it is paid. The pricing page's own two words, typed once there. */
 const A: Record<PlanInterval, string> = { month: PRICING_COPY.aMonth, year: PRICING_COPY.aYear };
 
+/** After a price that is the early user's: how it stands beside the usual one. `usual` is already written out. */
+const halfTheUsual = (usual: string): string => `That is the early user's price, half the usual ${usual}.`;
+
 /** The sentences only an early user reads. Each is a function of what it is handed, or a plain sentence. */
 export const EARLY_COPY = Object.freeze({
   /** The price line. `price` and `usual` are already written out; `period` is "a month" or "a year". */
   price: (name: string, price: string, period: string, usual: string): string =>
-    `The ${name} plan is ${price} ${period} for you, plus tax where it applies. That is the early user's price, half the usual ${usual}.`,
+    `The ${name} plan is ${price} ${period} for you, plus tax where it applies. ${halfTheUsual(usual)}`,
+  /** In a move up at half price, after the sentence that names the price. `usual` is already written out. */
+  moveUpHalf: halfTheUsual,
+  /**
+   * In a move up after the 60 days, before the sentence that names the price. `name` is the plan moved up to; `day` is
+   * the last whole day half price could be started, already written out in the shaper's own time zone.
+   */
+  moveUpLate: (name: string, day: string): string =>
+    `Half price for the ${name} plan could be started until ${day}. That day has passed, so the ${name} plan is at its usual price.`,
   /** How long half price lasts. It promises nothing about what the usual price will be. */
   keepingIt: "You keep half price for as long as your plan keeps running. A plan that ends and is started again later may be at the usual price.",
   /** Only while the free month is in force (D-11). */
@@ -120,5 +139,94 @@ export function earlyAgreementText(input: EarlyAgreementInput): string | null {
  */
 export function earlyAgreementVersion(input: EarlyAgreementInput): string | null {
   const text = earlyAgreementText(input);
+  return text === null ? null : wordsMark(text);
+}
+
+/** What an early user's words for a move up are made from. One object, so a later line needs no new parameter. */
+export interface EarlyMoveUpInput {
+  /** The plan's own period, which a move up never changes. */
+  interval: PlanInterval;
+  /** The day the plan renews, already written out for where the shaper is. */
+  renewsOn: string;
+  /** What the higher plan costs this early user each period from that day, in US cents. */
+  cents: number;
+  /** What the higher plan usually costs each period, in US cents. */
+  usualCents: number;
+  /**
+   * Null for a move inside the 60 days, at half price. For a move after them, at the usual price: the last whole day
+   * half price could be started, already written out in the shaper's own time zone.
+   */
+  halfPriceLastDay: string | null;
+}
+
+/** A day that can be written into a sentence: some text, not only spaces. */
+function isDayText(day: unknown): day is string {
+  return typeof day === "string" && day.trim() !== "";
+}
+
+/**
+ * The move-up window's words for an early user whose lower plan is at half price, in the shape every move up's are, or
+ * null when they can't be said truthfully. Two moves can be said, and nothing else:
+ *
+ * - inside the 60 days (`halfPriceLastDay` null, and `cents` exactly half of `usualCents`): the normal move's price
+ *   sentence with the half price in it and "for you" after it, then that it is the early user's price beside the usual
+ *   one, then the rest of that sentence as it stood;
+ * - after them (`halfPriceLastDay` a day, and `cents` exactly `usualCents`): the normal move's words whole, with one
+ *   sentence before the price that says on which day half price could last be started.
+ *
+ * Every other line, the title, the words beside the box and both buttons are the normal move's own (`moveUpWords`),
+ * read from it. The price sentence is found in those words by the usual price it names, so `usualCents` must be the
+ * price the normal move names for that period: with any other figure there is no such sentence and nothing is said.
+ */
+export function earlyMoveUpWords(input: EarlyMoveUpInput): AgreementWords | null {
+  if (!isDayText(input.renewsOn) || !isPrice(input.cents) || !isPrice(input.usualCents)) return null;
+  const period = A[input.interval];
+  if (period === undefined) return null;
+
+  const normal = moveUpWords(input.interval, input.renewsOn);
+  // The one sentence that names what the plan costs from the renewal day on: "... is <usual> <period>, plus tax ...".
+  const usualSaid = `${priceText(input.usualCents)} ${period},`;
+  const priceLines = normal.lines.filter((line) => line.includes(usualSaid));
+  if (priceLines.length !== 1 || priceLines[0].split(usualSaid).length !== 2) return null;
+  const at = normal.lines.indexOf(priceLines[0]);
+  const before = normal.lines.slice(0, at);
+  const after = normal.lines.slice(at + 1);
+  const said = { title: normal.title, tick: normal.tick, go: normal.go, cancel: normal.cancel };
+
+  if (input.halfPriceLastDay !== null) {
+    // After the 60 days: the usual price is the price, and the day half price ended is said first.
+    if (!isDayText(input.halfPriceLastDay) || input.cents !== input.usualCents) return null;
+    return { ...said, lines: [...before, EARLY_COPY.moveUpLate(TIER_NAMES.high, input.halfPriceLastDay), priceLines[0], ...after] };
+  }
+
+  // Inside the 60 days: the price line says "half", so it is only ever written when that is so.
+  if (input.cents * 2 !== input.usualCents) return null;
+  const forYou = `${priceText(input.cents)} ${period} for you,`;
+  const withHalfPrice = priceLines[0].replace(usualSaid, forYou);
+  // The sentence that names the price ends at the first full stop after it; what follows it stands as it stood.
+  const sentenceEnd = withHalfPrice.indexOf(". ", withHalfPrice.indexOf(forYou) + forYou.length);
+  if (sentenceEnd === -1) return null;
+  const priceSentence = withHalfPrice.slice(0, sentenceEnd + 1);
+  const rest = withHalfPrice.slice(sentenceEnd + 2);
+  return { ...said, lines: [...before, `${priceSentence} ${EARLY_COPY.moveUpHalf(priceText(input.usualCents))} ${rest}`, ...after] };
+}
+
+/**
+ * The words an early user agreed to for a move up, as one text: the title, each line and the tick box's label, a line
+ * each. This is what is stored with their yes. Null when the words can't be said (see `earlyMoveUpWords`).
+ */
+export function earlyMoveUpText(input: EarlyMoveUpInput): string | null {
+  const words = earlyMoveUpWords(input);
+  return words === null ? null : [words.title, ...words.lines, words.tick].join("\n");
+}
+
+/**
+ * The version of one set of an early user's move-up words: the mark of that very text, worked out as the normal move's
+ * version is. It changes with a word, either price, the period, the renewal day and the day half price ended, so a yes
+ * can only ever be given to the words the server would show that account at that moment. Null when the words can't be
+ * said.
+ */
+export function earlyMoveUpVersion(input: EarlyMoveUpInput): string | null {
+  const text = earlyMoveUpText(input);
   return text === null ? null : wordsMark(text);
 }

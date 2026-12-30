@@ -1,7 +1,7 @@
 /**
  * THE SANDBOX TEST TOOL for Phase 24, for the California run that is repeated on or after 2027-01-01, and for Phase 29's
  * sandbox sittings. It opens each of the four test checkouts (`lib/billing/test-checkout.ts`), reads a finished one back with
- * its tax and the bank's extra check, opens Stripe's Customer Portal with any of the four setups (on its own page, straight
+ * its tax and the bank's extra check, opens Stripe's Customer Portal with any of the seven setups (on its own page, straight
  * on a new card, straight on cancelling, or straight on confirming a move up), makes Stripe bill a plan today, and reads a
  * plan back with its last bill and that bill's charges.
  *
@@ -28,10 +28,13 @@
  *   read a checkout back once it has been paid: tax, its share of the price, the buyer's country, the plan, the bank's check:
  *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts read <session id>
  *
- *   make a Customer Portal link with one of the four setups: manage, move-up-month, move-up-year or founders. With nothing
- *   more the link opens the portal's own page. `--flow card` opens straight on a new card and `--flow cancel` straight on
- *   cancelling the customer's one plan (manage and founders only). `--to` opens straight on "confirm this change" to the
- *   price named (the two move-up setups only), and is refused unless the plan's own price moves up in the setup named.
+ *   make a Customer Portal link with one of the seven setups: manage, move-up-month, move-up-year, founders-move-up-month,
+ *   founders-move-up-year, founders-late-move-up-month or founders-late-move-up-year. With nothing more the link opens
+ *   the portal's own page. `--flow card` opens straight on a new card and `--flow cancel` straight on cancelling the
+ *   customer's one plan (manage only: a plan on any price, a founders' one included, is looked after there). `--to` opens
+ *   straight on "confirm this change" to the price named (the six move-up setups only), and is refused unless the plan's
+ *   own price moves up in the setup named. The old `normal` and `founders` setups are retired, and a link for either is
+ *   refused by name.
  *   A link is printed once and is good for five minutes if it is not opened:
  *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts portal <customer id> <setup> [--to <lookup key> | --flow card|cancel]
  *
@@ -68,13 +71,12 @@
 // A type only: it is erased when the script runs, so Stripe's SDK is still loaded only after the key guard has passed.
 import type Stripe from "stripe";
 // Pure and SDK-free, so the command and the key are judged before Stripe's SDK is loaded or any client is made.
-import { classifyStripeKey, redactStripeKeys } from "../lib/billing/stripe-catalog";
+import { classifyStripeKey, isCatalogueLookupKey, redactStripeKeys } from "../lib/billing/stripe-catalog";
 import {
   type ObservedPortalSetup,
   type PortalSetupName,
   findPortalSetupId,
-  manageSetupFor,
-  moveUpSetupFor,
+  moveUpSetupsFrom,
   observedPortalSetup,
   portalSetupLists,
   portalSetupsListParams,
@@ -162,15 +164,24 @@ function when(seconds: number): string {
   return `${local} (${date.toISOString().slice(0, 16).replace("T", " ")} UTC)`;
 }
 
+/** The one setup a plan's card, bills and cancelling are looked after in, whatever catalogue price it is on. */
+const MANAGE_SETUP: PortalSetupName = "manage";
+
 /**
- * The portal setups a plan on one price is opened with, in a few words: the one its card and cancelling are looked after
- * in, and the one it is moved up in where there is one.
+ * The portal setups a plan on one price is opened with, in a few words: manage, where its card and cancelling are
+ * looked after, and the setups it can be moved up in where there are any. A founders' price of the lower tier has two:
+ * one for a move inside the 60 days and one for a move after them, and the app picks between them by the account's dates.
  */
 function ownSetupsInWords(lookupKey: string | null): string {
-  const manage = manageSetupFor(lookupKey);
-  if (manage === null) return "none (the price is not in the catalogue)";
-  const moveUp = moveUpSetupFor(lookupKey);
-  return moveUp === null ? `${manage}; no move up from this price` : `${manage}; moves up in ${moveUp}`;
+  if (!isCatalogueLookupKey(lookupKey)) return "none (the price is not in the catalogue)";
+  const moveUps = moveUpSetupsFrom(lookupKey);
+  return moveUps.length === 0 ? `${MANAGE_SETUP}; no move up from this price` : `${MANAGE_SETUP}; moves up in ${moveUps.join(" or ")}`;
+}
+
+/** Is this one of the setups a plan on one price is opened with? Never, for a price that is not in the catalogue. */
+function isOwnSetup(lookupKey: string | null, setup: PortalSetupName): boolean {
+  if (!isCatalogueLookupKey(lookupKey)) return false;
+  return setup === MANAGE_SETUP || moveUpSetupsFrom(lookupKey).some((name) => name === setup);
 }
 
 function yesNo(value: boolean): string {
@@ -500,10 +511,11 @@ async function openPortal(stripe: Stripe, customerId: string, setup: PortalSetup
     if (plan.items.data.length !== 1) {
       throw new Error(`--to needs a plan with exactly one item, and ${plan.id} has ${plan.items.data.length}. No link was made.`);
     }
-    // The setup must be the one the plan's own price moves up in, exactly as the app will choose it: never the other period's.
-    const own = moveUpSetupFor(planKey);
-    if (own !== setup) {
-      const why = own === null ? "has no move up" : `moves up in ${own}`;
+    // The setup must be one the plan's own price moves up in, as the app would choose it: never the other period's, and
+    // never another price list's.
+    const own = moveUpSetupsFrom(planKey);
+    if (!own.some((name) => name === setup)) {
+      const why = own.length === 0 ? "has no move up" : `moves up in ${own.join(" or ")}`;
       throw new Error(
         `--to with the ${setup} setup needs a plan that moves up there, and ${plan.id} is on ${planKey ?? "a price with no lookup key"}, which ${why}. No link was made.`,
       );
@@ -521,7 +533,7 @@ async function openPortal(stripe: Stripe, customerId: string, setup: PortalSetup
   if (plan === null) console.log(`plan now: ${noPlan}`);
   else console.log(`plan now: ${planKey ?? "a price with no lookup key"} on ${plan.id}, ${plan.status} (its own portal setups: ${ownSetupsInWords(planKey)})`);
   console.log(`portal setup: ${setup} (${configuration})`);
-  if (plan !== null && manageSetupFor(planKey) !== setup && moveUpSetupFor(planKey) !== setup) {
+  if (plan !== null && !isOwnSetup(planKey, setup)) {
     console.log("note: this is not one of the plan's own setups. The app never does this; here it is done on purpose, to see what Stripe shows.");
   }
   console.log(`opens on: ${opensOn}`);

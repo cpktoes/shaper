@@ -9,17 +9,35 @@
  * one price and Stripe does the sum and shows it before anything is charged.
  *
  * **Who may move up.** `moveUpStanding` answers one of five words for a plan Stripe holds. Only `can` moves up: the
- * lower paid plan, paid up and renewing, on today's own price for its period. A plan that is ending, a card that has
- * failed, the higher plan, a founders' price and anything else the app never sold are each their own word, and each is
- * sent to Your plan, where the page says how things stand.
+ * lower paid plan, paid up and renewing, on today's own price for its period, or, for an early user alone, on the
+ * early user's half price for it (Phase 30). A plan that is ending, a card that has failed, the higher plan, a half
+ * price on an account that is not an early user's and anything else the app never sold are each their own word, and
+ * each is sent to Your plan, where the page says how things stand. An account held on the top plan for good (the site
+ * owner's own, or a plan given with no end date) is sold nothing here either: it is answered with Your plan before
+ * anything is read (Phase 30, D-21).
  *
- * **The one move.** `moveUpTarget` answers the higher plan for the same period, and nothing else: there is no move
- * down, no change of month for year, and no founders' price that can be named here. Stripe's page is opened in the
- * move-up setup for that period (`lib/billing/portal-configs.ts`), which lists that one price and no other.
+ * **The one move, at the price the account is owed (Phase 30, D-10).** `moveUpTarget` answers the higher plan for the
+ * same period, and nothing else: there is no move down and no change of month for year. Which of the higher plan's
+ * two prices it is follows the price the plan is on and where the account's own record stands, never anything a
+ * browser sends:
+ *
+ * - from the normal price of the lower plan: the normal price of the higher one;
+ * - from the early user's half price, while that account's 60 days are open: the higher plan at half price too;
+ * - from the early user's half price, once the 60 days are over: the higher plan at its normal price.
+ *
+ * Stripe's page is opened in the one setup that lists exactly the price left and the price moved to
+ * (`moveUpSetupForMove` in `lib/billing/portal-configs.ts`), so the page can make that one move and no other.
+ *
+ * **The words name the price really charged.** A move from the normal price reads the words every such move reads. A
+ * move at half price says so, with the usual price beside it; a move after the 60 days names the usual price and says
+ * on which day half price could last be started (`lib/billing/early-copy.ts`). Each set of words has a version of its
+ * own, and the server takes a yes only to the version it would show that account at that moment. A press whose words
+ * were the half-price ones, on a plan whose 60 days have since ended, is answered with the normal-price words and with
+ * `why: "price"` and the moment the 60 days ended, so the window can say that it is the price that changed.
  *
  * **The yes is kept first.** `startMoveUpFor` writes the shaper's agreement (the words they were shown, their version,
- * and the price the plan will renew at) before the one request that can lead to a charge, and that request carries a
- * key made from the agreement's own id, so a press sent twice opens one page.
+ * and the price the plan will renew at, which is the target's own) before the one request that can lead to a charge,
+ * and that request carries a key made from the agreement's own id, so a press sent twice opens one page.
  *
  * **Unlocking is not done here.** Nothing in this file raises a plan or tells the founder anything. The higher plan
  * unlocks when the one sync reads a paid bill from Stripe (`lib/billing/sync.ts`, `paidFactsFrom`), and the founder's
@@ -28,15 +46,18 @@
  * Pure apart from what it is handed: no Stripe library, no database connection, no setting, no clock of its own.
  */
 
-import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
-import { moveUpText, moveUpWords, moveUpWordsVersion, offeredPlanOf, type AgreementWords, type PlanInterval } from "./billing-copy";
+import { lastWholeDayText } from "@/lib/entitlements/founding";
+import type { EarlyStanding } from "@/lib/entitlements/reader";
+import { moveUpText, moveUpWords, moveUpWordsVersion, offeredPlanOf, type AgreementWords, type OfferedPlan, type PlanInterval } from "./billing-copy";
 import type { BillingStandInFacts } from "./billing-stand-in";
 import { MAX_CONSENTS_AN_HOUR, priceForPlan } from "./checkout";
+import { earlyMoveUpText, earlyMoveUpVersion, earlyMoveUpWords, type EarlyMoveUpInput } from "./early-copy";
+import { foundersCents, foundersOfferAt, offeredLookupKey } from "./founders-guard";
 import { isLiveStatus, tierOfProduct } from "./plan-state";
 import { planDayText } from "./plan-view";
-import { findPortalSetupId, moveUpSetupFor, type ObservedPortalSetup } from "./portal-configs";
+import { findPortalSetupId, moveUpSetupForMove, type ObservedPortalSetup } from "./portal-configs";
 import { PLAN_MARK_CHANGED, PLAN_MARK_WELCOME, withPlanMark, type ReturnPath } from "./return-path";
-import { PRODUCTS, STRIPE_CURRENCY, lookupKeyFor } from "./stripe-catalog";
+import { PRICES, PRODUCTS, STRIPE_CURRENCY, isFoundersLookupKey, lookupKeyFor, type CatalogueSet } from "./stripe-catalog";
 import type { SyncDeps } from "./sync";
 
 /** What a plan's standing is, for moving up. Only `can` moves up. */
@@ -98,11 +119,30 @@ const INTERVALS: readonly PlanInterval[] = ["month", "year"];
 
 const intervalOf = (value: unknown): PlanInterval | null => INTERVALS.find((interval) => interval === value) ?? null;
 
+/** No price is known: what a question that needs none is asked with. */
+const NO_PRICES: ReadonlyMap<string, string> = new Map();
+
+/**
+ * Is this the id Stripe has today for the early user's half price of the lower plan, on an early user's own account?
+ * `early` is where the account's own record stands, and null for an account that is not an early user's: a half-price
+ * plan on such an account was never sold by the app, and is never this.
+ */
+function onEarlyPrice(priceId: string, interval: PlanInterval, early: EarlyStanding | null | undefined, priceIdByLookupKey: ReadonlyMap<string, string>): boolean {
+  if (early === null || early === undefined) return false;
+  const today = priceIdByLookupKey.get(lookupKeyFor("founders", "low", interval));
+  return today !== undefined && today === priceId;
+}
+
 /**
  * A plan's standing for moving up. `priceIdByLookupKey` holds the id Stripe has today for each lookup key that was
- * asked for; a plan on any other price is on another price.
+ * asked for; a plan on any other price is on another price. `early` is where the account's own record stands as an
+ * early user, or null: only an early user's plan moves up from the early user's half price.
  */
-export function moveUpStanding(subscription: MoveUpPlanLike | null, priceIdByLookupKey: ReadonlyMap<string, string>): MoveUpStanding {
+export function moveUpStanding(
+  subscription: MoveUpPlanLike | null,
+  priceIdByLookupKey: ReadonlyMap<string, string>,
+  early: EarlyStanding | null = null,
+): MoveUpStanding {
   if (subscription === null) return "not-good";
   const item = subscription.items.data[0];
   if (item === undefined || !isLiveStatus(subscription.status) || tierOfProduct(item.price.product) !== "low") return "not-good";
@@ -116,19 +156,74 @@ export function moveUpStanding(subscription: MoveUpPlanLike | null, priceIdByLoo
   const interval = intervalOf(item.price.recurring?.interval);
   if (interval === null) return "other-price";
   const today = priceIdByLookupKey.get(lookupKeyFor("normal", "low", interval));
-  return today !== undefined && today === item.price.id ? "can" : "other-price";
+  if (today !== undefined && today === item.price.id) return "can";
+  // The early user's half price moves up too, on an early user's own account and on no other.
+  return onEarlyPrice(item.price.id, interval, early, priceIdByLookupKey) ? "can" : "other-price";
 }
 
 /**
  * The lookup key of the price a plan moves up to: the higher plan for the same period. Null for anything that is not
  * the lower paid plan with one item by the month or the year.
+ *
+ * Which of the higher plan's two prices it is (Phase 30, D-10): the normal one from the normal price of the lower plan;
+ * from an early user's half price, the guard's one rule for that account's own standing (`offeredLookupKey` for what
+ * `foundersOfferAt` answers), which is half price while the 60 days are open and the normal price once they are over.
+ * A plan is known to be on the half price only by the id Stripe has for it today, in `priceIdByLookupKey`; with no
+ * standing or no such id, the answer is the normal price.
+ *
+ * The target alone does not say a plan may move: `moveUpStanding` says that.
  */
-export function moveUpTarget(subscription: MoveUpPlanLike | null): string | null {
+export function moveUpTarget(
+  subscription: MoveUpPlanLike | null,
+  early: EarlyStanding | null = null,
+  priceIdByLookupKey: ReadonlyMap<string, string> = NO_PRICES,
+): string | null {
   if (subscription === null || subscription.items.data.length !== 1) return null;
   const item = subscription.items.data[0];
   if (tierOfProduct(item.price.product) !== "low") return null;
   const interval = intervalOf(item.price.recurring?.interval);
-  return interval === null ? null : lookupKeyFor("normal", "high", interval);
+  if (interval === null) return null;
+  if (!onEarlyPrice(item.price.id, interval, early, priceIdByLookupKey)) return lookupKeyFor("normal", "high", interval);
+  const offered = offeredLookupKey({ foundersOffer: foundersOfferAt(early), tier: "high", interval });
+  return offered.status === "ok" ? offered.lookupKey : null;
+}
+
+/**
+ * The plan a catalogue price stands for, with what that price must be at Stripe: the tier table's figure for a normal
+ * price, the price list's own for an early user's half price. Null for a key that is neither.
+ */
+function pricedPlanOf(lookupKey: string): Pick<OfferedPlan, "tier" | "interval" | "cents"> | null {
+  const normal = offeredPlanOf(lookupKey);
+  if (normal !== null) return { tier: normal.tier, interval: normal.interval, cents: normal.cents };
+  const price = PRICES.find((one) => one.set === "founders" && one.lookupKey === lookupKey);
+  if (price === undefined) return null;
+  const cents = foundersCents(price.tier, price.interval);
+  return cents === null ? null : { tier: price.tier, interval: price.interval, cents };
+}
+
+/** The words of one move, the text stored with a yes to them, and their version. */
+interface MoveUpSaid {
+  words: AgreementWords;
+  text: string;
+  version: string;
+}
+
+/** The words every move from the normal price reads. */
+function normalSaid(interval: PlanInterval, renewsOn: string): MoveUpSaid {
+  return { words: moveUpWords(interval, renewsOn), text: moveUpText(interval, renewsOn), version: moveUpWordsVersion(interval, renewsOn) };
+}
+
+/** An early user's words for one move, or null when they can't be said truthfully. */
+function earlySaid(input: EarlyMoveUpInput): MoveUpSaid | null {
+  const words = earlyMoveUpWords(input);
+  const text = earlyMoveUpText(input);
+  const version = earlyMoveUpVersion(input);
+  return words === null || text === null || version === null ? null : { words, text, version };
+}
+
+/** What the higher plan usually costs for a period, from the tier table by way of the plans on offer. Null for none. */
+function usualHighCents(interval: PlanInterval): number | null {
+  return offeredPlanOf(lookupKeyFor("normal", "high", interval))?.cents ?? null;
 }
 
 /** What a shaper who presses the higher plan's button is offered. */
@@ -137,38 +232,96 @@ export type MoveUpOffer =
   | { kind: "buy" }
   /** A live plan that cannot move up. Your plan says how it stands. */
   | { kind: "your-plan"; standing: Exclude<MoveUpStanding, "can"> }
-  /** The move, with the words to agree to. `text` is what is stored with the yes. */
-  | { kind: "move-up"; plan: MoveUpPlanLike; interval: PlanInterval; target: string; words: AgreementWords; wordsVersion: string; text: string };
+  /**
+   * The move, with the words to agree to. `text` is what is stored with the yes. `from` and `target` are the names of
+   * the price the plan is on and the price it moves to; `cents` is what the target must be at Stripe and what the yes
+   * is stored at; `renewsOn` is the renewal day as the words write it.
+   */
+  | {
+      kind: "move-up";
+      plan: MoveUpPlanLike;
+      interval: PlanInterval;
+      from: string;
+      target: string;
+      cents: number;
+      renewsOn: string;
+      words: AgreementWords;
+      wordsVersion: string;
+      text: string;
+    };
 
 /**
  * What the plans Stripe holds for one customer come to. `timeZone` is where the shaper is, for the calendar day their
- * plan renews; with none, or one nobody knows, the server's own.
+ * plan renews and the day half price could last be started; with none, or one nobody knows, the server's own. `early`
+ * is where the account's own record stands as an early user, or null.
  */
-export function moveUpOfferOf(plans: readonly MoveUpPlanLike[], priceIdByLookupKey: ReadonlyMap<string, string>, timeZone?: string): MoveUpOffer {
+export function moveUpOfferOf(
+  plans: readonly MoveUpPlanLike[],
+  priceIdByLookupKey: ReadonlyMap<string, string>,
+  timeZone?: string,
+  early: EarlyStanding | null = null,
+): MoveUpOffer {
   const live = plans.filter((plan) => isLiveStatus(plan.status));
   if (live.length === 0) return { kind: "buy" };
   // Two live plans on one account is the founder's to sort out, never a thing to move.
   if (live.length > 1) return { kind: "your-plan", standing: "other-price" };
 
   const [plan] = live;
-  const standing = moveUpStanding(plan, priceIdByLookupKey);
+  const standing = moveUpStanding(plan, priceIdByLookupKey, early);
   if (standing !== "can") return { kind: "your-plan", standing };
 
   const item = plan.items.data[0];
   const interval = intervalOf(item.price.recurring?.interval);
-  const target = moveUpTarget(plan);
+  const target = moveUpTarget(plan, early, priceIdByLookupKey);
   const renewsOn = planDayText(new Date(item.current_period_end * 1000), timeZone);
-  if (interval === null || target === null || renewsOn === null) return { kind: "your-plan", standing: "other-price" };
+  const priced = target === null ? null : pricedPlanOf(target);
+  if (interval === null || target === null || renewsOn === null || priced === null) return { kind: "your-plan", standing: "other-price" };
 
-  return {
-    kind: "move-up",
-    plan,
-    interval,
-    target,
-    words: moveUpWords(interval, renewsOn),
-    wordsVersion: moveUpWordsVersion(interval, renewsOn),
-    text: moveUpText(interval, renewsOn),
-  };
+  const atHalfPrice = onEarlyPrice(item.price.id, interval, early, priceIdByLookupKey);
+  const from = lookupKeyFor(atHalfPrice ? "founders" : "normal", "low", interval);
+
+  let said: MoveUpSaid | null = normalSaid(interval, renewsOn);
+  if (atHalfPrice) {
+    const usualCents = usualHighCents(interval);
+    if (usualCents === null) return { kind: "your-plan", standing: "other-price" };
+    if (isFoundersLookupKey(target)) {
+      // Inside the 60 days: the higher plan at half price, said so, with the usual price beside it.
+      said = earlySaid({ interval, renewsOn, cents: priced.cents, usualCents, halfPriceLastDay: null });
+    } else {
+      // After them: the usual price, and the day half price could last be started. With no such day on the record the
+      // normal words stand as they are: they name the same price, which is the one charged.
+      const lastDay = lastWholeDayText(early?.halfPriceEndedAt ?? null, timeZone);
+      if (lastDay !== null) said = earlySaid({ interval, renewsOn, cents: priced.cents, usualCents, halfPriceLastDay: lastDay });
+    }
+  }
+  // Words that can't be said truthfully are never shown, and nothing is sold without words.
+  if (said === null) return { kind: "your-plan", standing: "other-price" };
+
+  return { kind: "move-up", plan, interval, from, target, cents: priced.cents, renewsOn, words: said.words, wordsVersion: said.version, text: said.text };
+}
+
+/**
+ * Why a press's words are not the server's own, for a move up (Phase 30). The price is what changed only when all of
+ * these hold: the plan is on the early user's half price, the server's offer is now the higher plan's normal price,
+ * the account's own record says its 60 days have ended, and what was sent is the version of the half-price words for
+ * this same move. Then the moment they ended rides along, for the window to name the day. Everything else (a word
+ * changed, a renewal day moved, a version nobody knows) is a change of words, with no day.
+ */
+function whyWordsChanged(
+  offer: Extract<MoveUpOffer, { kind: "move-up" }>,
+  early: EarlyStanding | null,
+  sentVersion: unknown,
+): { why: "price" | "words"; halfPriceEndedAt: string | null } {
+  const words = { why: "words", halfPriceEndedAt: null } as const;
+  const ended = early?.halfPriceEndedAt;
+  if (!(ended instanceof Date) || Number.isNaN(ended.getTime())) return words;
+  if (!isFoundersLookupKey(offer.from) || isFoundersLookupKey(offer.target) || typeof sentVersion !== "string") return words;
+
+  const halfCents = foundersCents("high", offer.interval);
+  const usualCents = usualHighCents(offer.interval);
+  if (halfCents === null || usualCents === null) return words;
+  const halfVersion = earlyMoveUpVersion({ interval: offer.interval, renewsOn: offer.renewsOn, cents: halfCents, usualCents, halfPriceLastDay: null });
+  return halfVersion !== null && halfVersion === sentVersion ? { why: "price", halfPriceEndedAt: ended.toISOString() } : words;
 }
 
 /**
@@ -197,8 +350,23 @@ export function moveUpSessionParams(input: {
   };
 }
 
-/** What asking the server for the offer answers: the offer, or that Stripe's price is not the tier table's. */
+/** What asking the server for the offer answers: the offer, or that Stripe's price is not the app's own figure for it. */
 export type MoveUpOfferOutcome = MoveUpOffer | { kind: "price-mismatch" };
+
+/** What the server itself read about the account, for a move up. Never from the browser's request. */
+export interface MoveUpOnRecord {
+  /**
+   * Where the account's own record stands as an early user (`resolveEntitlements().early`), or null. Decides whether
+   * a plan on the early user's half price may move up, and to which of the higher plan's two prices.
+   */
+  early?: EarlyStanding | null;
+  /**
+   * True when the account is held on the top plan for good (`resolveEntitlements().heldForGood`): the site owner's
+   * own, or a plan given with no end date. Such an account is sold nothing (D-21): a plan it pays for is never moved
+   * up. Only exactly true counts.
+   */
+  heldForGood?: boolean;
+}
 
 /** The offer as read from Stripe, with the two ids only a request needs: the customer, and the higher plan's price. */
 interface ReadOffer {
@@ -208,44 +376,66 @@ interface ReadOffer {
 }
 
 /**
- * Reads the account's own stored customer, that customer's plans, and today's two prices for the plan's period, each
- * held against the tier table before anything is shown.
+ * Reads the account's own stored customer, that customer's plans, and today's prices for the plan's period (the one
+ * the plan is on and the one it moves to), each held against the app's own figure before anything is shown: the tier
+ * table's for a normal price, the price list's for an early user's half price.
  */
-async function readOffer(deps: MoveUpDeps, input: { clerkUserId: string; timeZone?: string }): Promise<ReadOffer> {
+async function readOffer(deps: MoveUpDeps, input: { clerkUserId: string; timeZone?: string } & MoveUpOnRecord): Promise<ReadOffer> {
+  const early = input.early ?? null;
+
   const customerId = (await deps.billing.store.rowOfOwner(input.clerkUserId))?.stripeCustomerId ?? null;
   const answer = (outcome: MoveUpOfferOutcome, targetPriceId: string | null = null): ReadOffer => ({ outcome, customerId, targetPriceId });
   if (customerId === null) return answer({ kind: "buy" });
 
   const live = (await deps.moveUp.plansOf(customerId)).filter((plan) => isLiveStatus(plan.status));
-  if (live.length !== 1) return answer(moveUpOfferOf(live, new Map(), input.timeZone));
+  // An account held on the top plan for good is sold nothing (D-21): a plan Stripe holds for it is never moved, and no
+  // price is asked for. With no plan there is nothing to move, and it is answered as anyone with no plan is.
+  if (input.heldForGood === true && live.length > 0) return answer({ kind: "your-plan", standing: "not-good" });
+  if (live.length !== 1) return answer(moveUpOfferOf(live, NO_PRICES, input.timeZone, early));
   const [plan] = live;
 
   // Everything that needs no price is answered before a price is asked for.
-  const early = moveUpStanding(plan, new Map());
-  if (early === "not-good" || early === "ending" || early === "card-failed") return answer({ kind: "your-plan", standing: early });
-  const interval = intervalOf(plan.items.data[0]?.price.recurring?.interval);
-  const target = moveUpTarget(plan);
-  if (target === null || interval === null) return answer({ kind: "your-plan", standing: "other-price" });
+  const needsNoPrice = moveUpStanding(plan, NO_PRICES, early);
+  if (needsNoPrice === "not-good" || needsNoPrice === "ending" || needsNoPrice === "card-failed") {
+    return answer({ kind: "your-plan", standing: needsNoPrice });
+  }
+  const item = plan.items.data[0];
+  const interval = intervalOf(item?.price.recurring?.interval);
+  if (item === undefined || interval === null || moveUpTarget(plan) === null) return answer({ kind: "your-plan", standing: "other-price" });
 
-  // Today's two prices, each exactly the tier table's own, or nothing is offered.
+  // Each price is asked for by name and must be exactly the app's own figure for it, or nothing is offered.
   const prices = new Map<string, string>();
-  for (const lookupKey of [lookupKeyFor("normal", "low", interval), target]) {
-    const offered = offeredPlanOf(lookupKey);
-    const price = offered === null ? null : priceForPlan(await deps.billing.stripe.activePrices(lookupKey), offered);
-    if (price === null) return answer({ kind: "price-mismatch" });
+  const held = async (lookupKey: string): Promise<boolean> => {
+    const priced = pricedPlanOf(lookupKey);
+    const price = priced === null ? null : priceForPlan(await deps.billing.stripe.activePrices(lookupKey), priced);
+    if (price === null) return false;
     prices.set(lookupKey, price.id);
+    return true;
+  };
+
+  const normalLow = lookupKeyFor("normal", "low", interval);
+  if (!(await held(normalLow))) return answer({ kind: "price-mismatch" });
+  // The early user's half price for the lower plan is asked for only where it could be this plan's: on an early user's
+  // own account, for a plan that is not on the normal price.
+  if (early !== null && prices.get(normalLow) !== item.price.id && !(await held(lookupKeyFor("founders", "low", interval)))) {
+    return answer({ kind: "price-mismatch" });
   }
 
-  return answer(moveUpOfferOf([plan], prices, input.timeZone), prices.get(target) ?? null);
+  // The target follows the price the plan is on, as Stripe holds it at this moment, and the account's own standing.
+  const target = moveUpTarget(plan, early, prices);
+  if (target === null) return answer({ kind: "your-plan", standing: "other-price" });
+  if (!(await held(target))) return answer({ kind: "price-mismatch" });
+
+  return answer(moveUpOfferOf([plan], prices, input.timeZone, early), prices.get(target) ?? null);
 }
 
 /** The offer for an account, read from Stripe. Nothing is written and no page is opened by asking. */
-export async function moveUpOfferFor(deps: MoveUpDeps, input: { clerkUserId: string; timeZone?: string }): Promise<MoveUpOfferOutcome> {
+export async function moveUpOfferFor(deps: MoveUpDeps, input: { clerkUserId: string; timeZone?: string } & MoveUpOnRecord): Promise<MoveUpOfferOutcome> {
   return (await readOffer(deps, input)).outcome;
 }
 
-/** What the shaper's press on the window's button brings, all of it checked on the server. */
-export interface MoveUpInput {
+/** What the shaper's press on the window's button brings, all of it checked on the server, and what the server read. */
+export interface MoveUpInput extends MoveUpOnRecord {
   /** The signed-in account. Always from the session, never from the browser. */
   clerkUserId: string;
   /** The tick, as the browser sent it. Only exactly `true` counts. */
@@ -264,14 +454,18 @@ export type MoveUpOutcome =
   /** Send the browser to this address: Stripe's page, opened on confirming the change. */
   | { kind: "go"; url: string }
   | { kind: "not-agreed" }
-  /** The words the window showed are not the ones the server would show now. Its own come back, to be agreed to. */
-  | { kind: "words-changed"; words: AgreementWords; wordsVersion: string }
+  /**
+   * The words the window showed are not the ones the server would show now. Its own come back, to be agreed to.
+   * `why` is `price` only when the press was for the half-price move and the 60 days have since ended;
+   * `halfPriceEndedAt` is then the moment they ended, as text.
+   */
+  | { kind: "words-changed"; words: AgreementWords; wordsVersion: string; why: "price" | "words"; halfPriceEndedAt: string | null }
   /** No live plan to move. */
   | { kind: "buy" }
   | { kind: "your-plan"; standing: Exclude<MoveUpStanding, "can"> }
   | { kind: "too-many" }
   | { kind: "price-mismatch" }
-  /** The move-up setup for the plan's period is not at Stripe, or two claim to be it. */
+  /** The setup for this one move is not at Stripe, or two claim to be it. */
   | { kind: "no-setup" }
   /** Stripe made the page and gave no address for it. */
   | { kind: "no-address" };
@@ -283,27 +477,36 @@ export type MoveUpOutcome =
 export async function startMoveUpFor(deps: MoveUpDeps, input: MoveUpInput): Promise<MoveUpOutcome> {
   if (input.agreed !== true) return { kind: "not-agreed" };
 
-  const { outcome: offer, customerId, targetPriceId } = await readOffer(deps, { clerkUserId: input.clerkUserId, timeZone: input.timeZone });
+  const { outcome: offer, customerId, targetPriceId } = await readOffer(deps, {
+    clerkUserId: input.clerkUserId,
+    timeZone: input.timeZone,
+    early: input.early,
+    heldForGood: input.heldForGood,
+  });
   if (offer.kind !== "move-up") return offer;
-  if (input.wordsVersion !== offer.wordsVersion) return { kind: "words-changed", words: offer.words, wordsVersion: offer.wordsVersion };
+  if (input.wordsVersion !== offer.wordsVersion) {
+    return { kind: "words-changed", words: offer.words, wordsVersion: offer.wordsVersion, ...whyWordsChanged(offer, input.early ?? null, input.wordsVersion) };
+  }
 
-  const targetPlan = offeredPlanOf(offer.target);
-  if (customerId === null || targetPriceId === null || targetPlan === null) return { kind: "price-mismatch" };
+  const targetPlan = pricedPlanOf(offer.target);
+  if (customerId === null || targetPriceId === null || targetPlan === null || targetPlan.cents !== offer.cents) return { kind: "price-mismatch" };
 
   if ((await deps.billing.store.recentConsentCount(input.clerkUserId, deps.billing.now())) >= MAX_CONSENTS_AN_HOUR) return { kind: "too-many" };
 
-  // The setup follows the price the plan is on as Stripe holds it: the lower paid plan's own, for its own period.
-  const setupName = moveUpSetupFor(lookupKeyFor("normal", "low", offer.interval));
+  // The setup is the one for this very move: the price the plan is on as Stripe holds it at this moment, and the price
+  // the server chose. It lists those two and no other.
+  const setupName = moveUpSetupForMove(offer.from, offer.target);
   const setupId = setupName === null ? null : findPortalSetupId(await deps.moveUp.portalSetups(), setupName);
   if (setupId === null) return { kind: "no-setup" };
 
-  // The yes is written before the request that can lead to a charge: the words shown and the price it will renew at.
+  // The yes is written before the request that can lead to a charge: the words shown and the price it will renew at,
+  // which is the target's own (the tier table's for a normal price, the price list's for an early user's half price).
   const consentId = await deps.billing.store.recordConsent({
     clerkUserId: input.clerkUserId,
     kind: CONSENT_KIND_MOVE_UP,
     tier: targetPlan.tier,
     interval: targetPlan.interval,
-    amountCents: TIER_PRICE_CENTS[targetPlan.tier][targetPlan.interval],
+    amountCents: targetPlan.cents,
     currency: STRIPE_CURRENCY,
     wordsVersion: offer.wordsVersion,
     words: offer.text,
@@ -326,19 +529,27 @@ export async function startMoveUpFor(deps: MoveUpDeps, input: MoveUpInput): Prom
  * The plans and prices the browser suite's stand-in stands for, in the shapes the rules above read, so the stand-in is
  * judged by `moveUpOfferOf` itself and never by a second copy of the rule. A plan paid up at today's price; the ids
  * are made up and go nowhere.
+ *
+ * `priceSet` is the price list the pretend plan is on: the normal one, or the early user's half prices for a pretend
+ * early user who pays. The prices held are the ones a move from that plan can land on: the normal four always, and
+ * the four half prices beside them for a plan on a half price. Left out, everything is exactly as it was before there
+ * were early users.
  */
-export function pretendMoveUpPlans(facts: BillingStandInFacts): { plans: MoveUpPlanLike[]; prices: Map<string, string> } {
+export function pretendMoveUpPlans(facts: BillingStandInFacts, priceSet: CatalogueSet = "normal"): { plans: MoveUpPlanLike[]; prices: Map<string, string> } {
   const prices = new Map<string, string>();
-  for (const interval of INTERVALS) {
-    for (const tier of ["low", "high"] as const) {
-      const lookupKey = lookupKeyFor("normal", tier, interval);
-      prices.set(lookupKey, `stand-in-price-${lookupKey}`);
+  const sets: readonly CatalogueSet[] = priceSet === "founders" ? ["normal", "founders"] : ["normal"];
+  for (const set of sets) {
+    for (const interval of INTERVALS) {
+      for (const tier of ["low", "high"] as const) {
+        const lookupKey = lookupKeyFor(set, tier, interval);
+        prices.set(lookupKey, `stand-in-price-${lookupKey}`);
+      }
     }
   }
   if (facts.paidTier === null || facts.paidInterval === null || facts.paidStatus === null || facts.paidPeriodEnd === null) return { plans: [], prices };
 
   const product = PRODUCTS.find((one) => one.tier === facts.paidTier)?.id ?? "";
-  const lookupKey = lookupKeyFor("normal", facts.paidTier, facts.paidInterval);
+  const lookupKey = lookupKeyFor(priceSet === "founders" ? "founders" : "normal", facts.paidTier, facts.paidInterval);
   const plan: MoveUpPlanLike = {
     id: "stand-in-plan",
     status: facts.paidStatus,

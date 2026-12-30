@@ -20,6 +20,9 @@
  * - **What a plan charges** (Phase 30, plan 30-03): a pretend plan's item carries its price's own id and figure, from
  *   the eight prices held here, as Stripe's list does. The pretend record keeps that figure with the plan's other
  *   facts, and keeps a launch moment that only a test sets (`addRow`, or the row itself): no write here touches it.
+ * - **Which prices were asked for** (Phase 30, plan 30-04): `stripe.activePricesAsked` lists the lookup key of every
+ *   price the pretend Stripe was asked for, in order, so a test can hold that a half price was never even asked about
+ *   for an account that is not owed one.
  *
  * `calls` lists everything asked of either, in order, so a test can hold that the consent row was written before the
  * checkout was made, or that Stripe was not asked at all.
@@ -105,6 +108,8 @@ export interface FakeBilling {
     prices: (StripePriceLike & { lookupKey: string })[];
     sessions: FakeSession[];
     charges: FakeCharge[];
+    /** The lookup key of every price that was asked for, in the order asked. */
+    activePricesAsked: string[];
     /**
      * Makes a charge to a customer. With a `subscription` it paid that plan's bill; with `subscription: null` it paid
      * no plan's. `paymentIntent: null` is a charge with no payment behind it that Stripe can name.
@@ -168,6 +173,7 @@ export function fakeBilling(): FakeBilling {
   const subscriptions: FakeSubscription[] = [];
   const sessions: FakeSession[] = [];
   const charges: FakeCharge[] = [];
+  const activePricesAsked: string[] = [];
   const prices = PRICES.map((price) => ({
     id: `price_fake_${price.lookupKey}`,
     lookupKey: price.lookupKey,
@@ -318,6 +324,7 @@ export function fakeBilling(): FakeBilling {
     },
     async activePrices(lookupKey) {
       asked("stripe.activePrices");
+      activePricesAsked.push(lookupKey);
       return prices.filter((price) => price.lookupKey === lookupKey && price.active).map(({ lookupKey: _lookupKey, ...price }) => (void _lookupKey, { ...price }));
     },
     async createCheckoutSession(params, idempotencyKey) {
@@ -481,6 +488,7 @@ export function fakeBilling(): FakeBilling {
       prices,
       sessions,
       charges,
+      activePricesAsked,
       addCharge,
       addCustomer: (clerkUserId) => addCustomer(clerkUserId),
       loseCustomer: (customerId) => {

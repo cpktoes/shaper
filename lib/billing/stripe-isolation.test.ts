@@ -733,9 +733,11 @@ describe("the pure billing modules import nothing from outside (D-13)", () => {
     expect(specifiersOf(catalogue?.source ?? "")).toEqual([TIER_TABLE_IMPORT]);
   });
 
-  it("the test checkouts read the price list, the founders' rule and the tier table, and nothing else", () => {
+  // Plan 30-04 shortened this list in the open: the test checkouts read the founders' rule for one thing, the portal
+  // setup a plan's price opened, and that function is gone. Which price list a plan is on is said from its lookup key.
+  it("the test checkouts read the price list and the tier table, and nothing else", () => {
     const checkouts = files.find((entry) => entry.path === "lib/billing/test-checkout.ts");
-    expect([...specifiersOf(checkouts?.source ?? "")].sort()).toEqual(["./founders-guard", "./stripe-catalog", TIER_TABLE_IMPORT].sort());
+    expect([...specifiersOf(checkouts?.source ?? "")].sort()).toEqual(["./stripe-catalog", TIER_TABLE_IMPORT].sort());
   });
 
   it("Stripe's answer turned into facts reads the price list for the two products, and nothing else (Phase 29)", () => {

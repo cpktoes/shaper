@@ -11,9 +11,10 @@ import {
   describePortalAction,
   describePortalSetup,
   findPortalSetupId,
-  manageSetupFor,
   MOVE_UP_PRORATION,
-  moveUpSetupFor,
+  MOVE_UP_SETUP_NAMES,
+  moveUpSetupForMove,
+  moveUpSetupsFrom,
   observedPortalSetup,
   planPortalSetups,
   PORTAL_HEADLINE,
@@ -36,11 +37,44 @@ import { isFoundersLookupKey, LOOKUP_KEYS, PRICES, PRODUCTS } from "./stripe-cat
 /** Every lookup key's price id in a sandbox that holds the whole catalogue: `price_<lookup key>`. */
 const PRICE_IDS: ReadonlyMap<string, string> = new Map(LOOKUP_KEYS.map((key) => [key, `price_${key}`]));
 
-/** The four names, typed out here so the test pins them and never reads them back from the code under test. */
-const NAMES: readonly PortalSetupName[] = ["manage", "move-up-month", "move-up-year", "founders"];
+/**
+ * The seven names, typed out here so the test pins them and never reads them back from the code under test. Plan 30-04
+ * made them seven on purpose: the old free-choice `founders` setup is retired, and four early move-up setups took its
+ * place. The list was manage, the two move-up ones and founders.
+ */
+const NAMES: readonly PortalSetupName[] = [
+  "manage",
+  "move-up-month",
+  "move-up-year",
+  "founders-move-up-month",
+  "founders-move-up-year",
+  "founders-late-move-up-month",
+  "founders-late-move-up-year",
+];
 
-/** The two setups a plan is moved up in. */
-const MOVE_UPS: readonly PortalSetupName[] = ["move-up-month", "move-up-year"];
+/** The two setups a plan on a normal price is moved up in. */
+const NORMAL_MOVE_UPS: readonly PortalSetupName[] = ["move-up-month", "move-up-year"];
+
+/** The four setups an early user's half-price plan is moved up in: two inside the 60 days, two after them. */
+const EARLY_MOVE_UPS: readonly PortalSetupName[] = [
+  "founders-move-up-month",
+  "founders-move-up-year",
+  "founders-late-move-up-month",
+  "founders-late-move-up-year",
+];
+
+/** The six setups a plan is moved up in. */
+const MOVE_UPS: readonly PortalSetupName[] = [...NORMAL_MOVE_UPS, ...EARLY_MOVE_UPS];
+
+/** Each move-up setup's two lookup keys, typed out: the price the plan is on, then the price it moves to. */
+const MOVE_OF: Readonly<Record<string, readonly [string, string]>> = {
+  "move-up-month": ["low_month", "high_month"],
+  "move-up-year": ["low_year", "high_year"],
+  "founders-move-up-month": ["founders_low_month", "founders_high_month"],
+  "founders-move-up-year": ["founders_low_year", "founders_high_year"],
+  "founders-late-move-up-month": ["founders_low_month", "high_month"],
+  "founders-late-move-up-year": ["founders_low_year", "high_year"],
+};
 
 /** Stripe's own eight reasons for cancelling, typed out so the test pins the words Stripe wants. */
 const ALL_REASONS = [
@@ -76,24 +110,39 @@ const ON_EVERY_SETUP = {
   invoiceHistory: true,
 };
 
+type OwnPart = Pick<
+  ObservedPortalSetup,
+  | "updateEnabled"
+  | "allowedUpdates"
+  | "products"
+  | "prorationBehavior"
+  | "scheduleConditions"
+  | "cancelEnabled"
+  | "cancelMode"
+  | "cancelReasonEnabled"
+  | "cancelReasonOptions"
+>;
+
+/** What a move-up setup's own page offers: the one change between its two prices, billed that day, and no cancelling. */
+function moveUpPart(lowPriceId: string, highPriceId: string): OwnPart {
+  return {
+    updateEnabled: true,
+    allowedUpdates: ["price"],
+    products: [
+      { productId: "shaper_low", priceIds: [lowPriceId] },
+      { productId: "shaper_high", priceIds: [highPriceId] },
+    ],
+    prorationBehavior: "always_invoice",
+    scheduleConditions: [],
+    cancelEnabled: false,
+    cancelMode: "at_period_end",
+    cancelReasonEnabled: false,
+    cancelReasonOptions: [],
+  };
+}
+
 /** What each setup's own page offers, as Stripe would show it right after the script made it. Typed out, setup by setup. */
-const OWN_PART: Readonly<
-  Record<
-    PortalSetupName,
-    Pick<
-      ObservedPortalSetup,
-      | "updateEnabled"
-      | "allowedUpdates"
-      | "products"
-      | "prorationBehavior"
-      | "scheduleConditions"
-      | "cancelEnabled"
-      | "cancelMode"
-      | "cancelReasonEnabled"
-      | "cancelReasonOptions"
-    >
-  >
-> = {
+const OWN_PART: Readonly<Record<PortalSetupName, OwnPart>> = {
   manage: {
     updateEnabled: false,
     allowedUpdates: [],
@@ -105,48 +154,12 @@ const OWN_PART: Readonly<
     cancelReasonEnabled: true,
     cancelReasonOptions: ALL_REASONS,
   },
-  "move-up-month": {
-    updateEnabled: true,
-    allowedUpdates: ["price"],
-    products: [
-      { productId: "shaper_low", priceIds: ["price_low_month"] },
-      { productId: "shaper_high", priceIds: ["price_high_month"] },
-    ],
-    prorationBehavior: "always_invoice",
-    scheduleConditions: [],
-    cancelEnabled: false,
-    cancelMode: "at_period_end",
-    cancelReasonEnabled: false,
-    cancelReasonOptions: [],
-  },
-  "move-up-year": {
-    updateEnabled: true,
-    allowedUpdates: ["price"],
-    products: [
-      { productId: "shaper_low", priceIds: ["price_low_year"] },
-      { productId: "shaper_high", priceIds: ["price_high_year"] },
-    ],
-    prorationBehavior: "always_invoice",
-    scheduleConditions: [],
-    cancelEnabled: false,
-    cancelMode: "at_period_end",
-    cancelReasonEnabled: false,
-    cancelReasonOptions: [],
-  },
-  founders: {
-    updateEnabled: true,
-    allowedUpdates: ["price"],
-    products: [
-      { productId: "shaper_low", priceIds: ["price_founders_low_month", "price_founders_low_year"] },
-      { productId: "shaper_high", priceIds: ["price_founders_high_month", "price_founders_high_year"] },
-    ],
-    prorationBehavior: "create_prorations",
-    scheduleConditions: ["decreasing_item_amount", "shortening_interval"],
-    cancelEnabled: true,
-    cancelMode: "at_period_end",
-    cancelReasonEnabled: false,
-    cancelReasonOptions: [],
-  },
+  "move-up-month": moveUpPart("price_low_month", "price_high_month"),
+  "move-up-year": moveUpPart("price_low_year", "price_high_year"),
+  "founders-move-up-month": moveUpPart("price_founders_low_month", "price_founders_high_month"),
+  "founders-move-up-year": moveUpPart("price_founders_low_year", "price_founders_high_year"),
+  "founders-late-move-up-month": moveUpPart("price_founders_low_month", "price_high_month"),
+  "founders-late-move-up-year": moveUpPart("price_founders_low_year", "price_high_year"),
 };
 
 /** A portal setup as Stripe would show it right after the script made it. */
@@ -161,14 +174,14 @@ function setup(name: PortalSetupName, overrides: Partial<ObservedPortalSetup> = 
   };
 }
 
-/** The four setups, each as Stripe would show it right after the script made it. */
-function allFour(): ObservedPortalSetup[] {
+/** The seven setups, each as Stripe would show it right after the script made it. */
+function allSeven(): ObservedPortalSetup[] {
   return NAMES.map((name) => setup(name));
 }
 
-/** The four with one of them swapped for another reading of it. */
-function fourWith(changed: ObservedPortalSetup): ObservedPortalSetup[] {
-  return allFour().map((found) => (found.mark === changed.mark ? changed : found));
+/** The seven with one of them swapped for another reading of it. */
+function sevenWith(changed: ObservedPortalSetup): ObservedPortalSetup[] {
+  return allSeven().map((found) => (found.mark === changed.mark ? changed : found));
 }
 
 /** The old setup that listed every normal price, as Phase 24's script left it in the sandbox. */
@@ -194,6 +207,32 @@ function oldNormal(overrides: Partial<ObservedPortalSetup> = {}): ObservedPortal
   };
 }
 
+/**
+ * The old setup that listed all four founders' prices, as Phase 24's script left it in the sandbox: a plan opened in it
+ * could be moved to any of the four, and it could be cancelled there. Plan 30-04 retired it.
+ */
+function oldFounders(overrides: Partial<ObservedPortalSetup> = {}): ObservedPortalSetup {
+  return {
+    id: "bpc_founders",
+    mark: "founders",
+    name: "Shaper Assistant - founders",
+    ...ON_EVERY_SETUP,
+    updateEnabled: true,
+    allowedUpdates: ["price"],
+    products: [
+      { productId: "shaper_low", priceIds: ["price_founders_low_month", "price_founders_low_year"] },
+      { productId: "shaper_high", priceIds: ["price_founders_high_month", "price_founders_high_year"] },
+    ],
+    prorationBehavior: "create_prorations",
+    scheduleConditions: ["decreasing_item_amount", "shortening_interval"],
+    cancelEnabled: true,
+    cancelMode: "at_period_end",
+    cancelReasonEnabled: false,
+    cancelReasonOptions: [],
+    ...overrides,
+  };
+}
+
 /** The old setup where Stripe made it the account's default, as the sandbox had it on 2026-12-28. */
 function oldDefault(overrides: Partial<ObservedPortalSetup> = {}): ObservedPortalSetup {
   return oldNormal({ isDefault: true, ...overrides });
@@ -204,69 +243,83 @@ function keysOf(name: PortalSetupName): string[] {
   return desiredSetup(name).products.flatMap((product) => product.lookupKeys);
 }
 
-describe("the four portal setups (Phase 24 D-19 and D-02; Phase 29 D-04 and D-05)", () => {
-  it("are manage, the two move-up ones and the founders' one, each under its own name", () => {
+describe("the seven portal setups (Phase 24 D-19 and D-02; Phase 29 D-04 and D-05; Phase 30 D-10)", () => {
+  it("are manage and the six move-up ones, each under its own name", () => {
     expect(PORTAL_SETUP_NAMES).toEqual(NAMES);
-    expect(PORTAL_SETUPS.map((entry) => [entry.name, entry.title])).toEqual([
-      ["manage", "Shaper Assistant - manage"],
-      ["move-up-month", "Shaper Assistant - move-up-month"],
-      ["move-up-year", "Shaper Assistant - move-up-year"],
-      ["founders", "Shaper Assistant - founders"],
-    ]);
+    expect(PORTAL_SETUPS).toHaveLength(7);
+    expect(PORTAL_SETUPS.map((entry) => [entry.name, entry.title])).toEqual(NAMES.map((name) => [name, `Shaper Assistant - ${name}`]));
+    expect(MOVE_UP_SETUP_NAMES).toEqual(MOVE_UPS);
   });
 
   it("manage lists no price at all: a plan can't be changed there", () => {
     expect(desiredSetup("manage").products).toEqual([]);
   });
 
-  it("each move-up setup lists exactly two keys: the lower and the higher paid tier at its own one period", () => {
-    expect(keysOf("move-up-month")).toEqual(["low_month", "high_month"]);
-    expect(keysOf("move-up-year")).toEqual(["low_year", "high_year"]);
+  it.each(MOVE_UPS.map((name) => [name, MOVE_OF[name]] as const))("%s lists exactly two keys: the price the plan is on, then the price it moves to", (name, keys) => {
+    expect(keysOf(name)).toEqual(keys);
   });
 
-  it.each(MOVE_UPS.map((name) => [name] as const))(
-    "%s lists no founders' price, no second period, and each product once with one price",
-    (name) => {
-      const listed = desiredSetup(name);
-      expect(listed.products.map((product) => product.productId)).toEqual(PRODUCTS.map((product) => product.id));
-      const prices = listed.products.flatMap((product) =>
-        product.lookupKeys.map((key) => ({ productId: product.productId, price: PRICES.find((price) => price.lookupKey === key) })),
-      );
-      expect(prices).toHaveLength(2);
-      expect(new Set(prices.map((entry) => entry.price?.interval)).size).toBe(1);
-      expect(prices.every((entry) => entry.price?.set === "normal" && entry.price.productId === entry.productId)).toBe(true);
-      expect(keysOf(name).some((key) => isFoundersLookupKey(key))).toBe(false);
-      // The higher tier's price is the dearer of the two, so the only change the list holds is a move up.
-      expect(prices[1].price?.cents ?? 0).toBeGreaterThan(prices[0].price?.cents ?? 0);
-    },
-  );
+  it.each(MOVE_UPS.map((name) => [name] as const))("%s lists two prices on two products at one period, and the only change between them is a move up", (name) => {
+    const listed = desiredSetup(name);
+    expect(listed.products.map((product) => product.productId)).toEqual(PRODUCTS.map((product) => product.id));
+    expect(listed.products.every((product) => product.lookupKeys.length === 1)).toBe(true);
+    const prices = listed.products.flatMap((product) =>
+      product.lookupKeys.map((key) => ({ productId: product.productId, price: PRICES.find((price) => price.lookupKey === key) })),
+    );
+    expect(prices).toHaveLength(2);
+    expect(new Set(prices.map((entry) => entry.price?.interval)).size).toBe(1);
+    expect(prices.every((entry) => entry.price?.productId === entry.productId)).toBe(true);
+    expect(prices.map((entry) => entry.price?.tier)).toEqual(["low", "high"]);
+    // The higher tier's price is the dearer of the two, so the only change the list holds is a move up.
+    expect(prices[1].price?.cents ?? 0).toBeGreaterThan(prices[0].price?.cents ?? 0);
+  });
 
-  it("the two move-up setups share no price, and between them list the four normal prices once", () => {
-    const all = MOVE_UPS.flatMap((name) => keysOf(name));
+  it.each(NORMAL_MOVE_UPS.map((name) => [name] as const))("%s lists no founders' price", (name) => {
+    expect(keysOf(name).some((key) => isFoundersLookupKey(key))).toBe(false);
+  });
+
+  it("the two normal move-up setups share no price, and between them list the four normal prices once", () => {
+    const all = NORMAL_MOVE_UPS.flatMap((name) => keysOf(name));
     expect([...all].sort()).toEqual(["high_month", "high_year", "low_month", "low_year"]);
   });
 
-  it("the founders' setup lists only the four founders' keys, each product with one monthly and one yearly price", () => {
-    expect(keysOf("founders")).toEqual(["founders_low_month", "founders_low_year", "founders_high_month", "founders_high_year"]);
-    expect(keysOf("founders").every((key) => isFoundersLookupKey(key))).toBe(true);
-    const listed = desiredSetup("founders");
-    expect(listed.products.map((product) => product.productId)).toEqual(PRODUCTS.map((product) => product.id));
-    for (const product of listed.products) {
-      const prices = product.lookupKeys.map((key) => PRICES.find((price) => price.lookupKey === key));
-      expect(prices.map((price) => price?.interval).sort()).toEqual(["month", "year"]);
-      expect(prices.every((price) => price?.productId === product.productId && price.set === "founders")).toBe(true);
+  it("inside the 60 days a half-price plan moves to the half price of the higher tier: both keys are founders' ones", () => {
+    for (const name of ["founders-move-up-month", "founders-move-up-year"] as const) {
+      expect(keysOf(name).every((key) => isFoundersLookupKey(key))).toBe(true);
     }
   });
 
-  it("no normal price sits beside a founders' price in any setup", () => {
+  it("after the 60 days a half-price plan moves to the normal price of the higher tier: the lower key is a founders' one and the higher is not", () => {
+    for (const name of ["founders-late-move-up-month", "founders-late-move-up-year"] as const) {
+      expect(keysOf(name).map((key) => isFoundersLookupKey(key))).toEqual([true, false]);
+    }
+  });
+
+  it("every early move-up setup starts on a founders' price of the lower tier, and no setup moves a plan from a normal price to a founders' one", () => {
+    for (const name of EARLY_MOVE_UPS) expect(isFoundersLookupKey(keysOf(name)[0])).toBe(true);
+    for (const name of MOVE_UPS) {
+      const [from, to] = keysOf(name);
+      expect(!isFoundersLookupKey(from) && isFoundersLookupKey(to), name).toBe(false);
+    }
+  });
+
+  it("no setup lists a normal and a founders' price of the same tier and period, and none lists more than one price for a product", () => {
     for (const name of NAMES) {
-      const founders = keysOf(name).filter((key) => isFoundersLookupKey(key));
-      expect(founders.length === 0 || founders.length === keysOf(name).length).toBe(true);
+      const prices = keysOf(name).map((key) => PRICES.find((price) => price.lookupKey === key)!);
+      const plans = prices.map((price) => `${price.tier} ${price.interval}`);
+      expect(new Set(plans).size, name).toBe(plans.length);
+      expect(new Set(prices.map((price) => price.productId)).size, name).toBe(prices.length);
     }
   });
 
-  it("the old normal setup is retired: its mark is remembered, and no setup carries it", () => {
-    expect(RETIRED_PORTAL_MARKS).toEqual(["normal"]);
+  it("there is no setup in which a shaper can choose among prices: none lists more than the two of one move", () => {
+    for (const name of NAMES) expect(keysOf(name).length, name).toBeLessThanOrEqual(2);
+    // The four founders' prices are never together in one setup again.
+    for (const name of NAMES) expect(keysOf(name).filter((key) => isFoundersLookupKey(key)).length, name).toBeLessThanOrEqual(2);
+  });
+
+  it("the old normal setup and the old free-choice founders' setup are retired: their marks are remembered, and no setup carries one", () => {
+    expect(RETIRED_PORTAL_MARKS).toEqual(["normal", "founders"]);
     expect(PORTAL_SETUP_NAMES.filter((name) => RETIRED_PORTAL_MARKS.includes(name))).toEqual([]);
   });
 
@@ -289,8 +342,20 @@ describe("the four portal setups (Phase 24 D-19 and D-02; Phase 29 D-04 and D-05
       "portal setup manage (Shaper Assistant - manage): a new card, the bills, and cancelling at the end of the paid time with one optional question asking why; no change of plan",
       "portal setup move-up-month (Shaper Assistant - move-up-month): a move up from low_month to high_month, charged that day; a new card and the bills; no cancelling",
       "portal setup move-up-year (Shaper Assistant - move-up-year): a move up from low_year to high_year, charged that day; a new card and the bills; no cancelling",
-      "portal setup founders (Shaper Assistant - founders): as Phase 24 made it, a change between founders_low_month, founders_low_year, founders_high_month, founders_high_year, a new card, the bills and cancelling at the end of the paid time",
+      "portal setup founders-move-up-month (Shaper Assistant - founders-move-up-month): a move up from founders_low_month to founders_high_month, charged that day; a new card and the bills; no cancelling",
+      "portal setup founders-move-up-year (Shaper Assistant - founders-move-up-year): a move up from founders_low_year to founders_high_year, charged that day; a new card and the bills; no cancelling",
+      "portal setup founders-late-move-up-month (Shaper Assistant - founders-late-move-up-month): a move up from founders_low_month to high_month, charged that day; a new card and the bills; no cancelling",
+      "portal setup founders-late-move-up-year (Shaper Assistant - founders-late-move-up-year): a move up from founders_low_year to high_year, charged that day; a new card and the bills; no cancelling",
     ]);
+  });
+
+  it("the file no longer describes the free-choice setup, its own way of charging, or a setup picked by a plan's price alone", () => {
+    const source = readFileSync(fileURLToPath(new URL("./portal-configs.ts", import.meta.url)), "utf8");
+    const code = source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+    expect(code).not.toMatch(/foundersSetup|FOUNDERS_PRORATION|FOUNDERS_SCHEDULE_CONDITIONS|manageSetupFor|create_prorations/);
+    // Which changes wait for a period's end is still read from what Stripe hands back, and is never sent.
+    expect(code.match(/schedule_at_period_end/g)).toHaveLength(2);
+    expect(code).not.toMatch(/export function moveUpSetupFor\(/);
   });
 });
 
@@ -310,10 +375,10 @@ function sharedParams(name: PortalSetupName) {
 }
 
 describe("portalSetupParams: what the script sends to Stripe for one setup", () => {
-  it("the founders' setup, whole, exactly as Phase 24 pinned it: no name more and none less", () => {
-    expect(portalSetupParams("founders", PRICE_IDS)).toStrictEqual({
-      name: "Shaper Assistant - founders",
-      metadata: { shaper_catalogue: "founders" },
+  it("an early move-up setup, whole, typed out: no name more and none less", () => {
+    expect(portalSetupParams("founders-move-up-month", PRICE_IDS)).toStrictEqual({
+      name: "Shaper Assistant - founders-move-up-month",
+      metadata: { shaper_catalogue: "founders-move-up-month" },
       business_profile: {
         headline: "Shaper Assistant",
         privacy_policy_url: "https://www.shaperassistant.com/privacy",
@@ -327,13 +392,12 @@ describe("portalSetupParams: what the script sends to Stripe for one setup", () 
           enabled: true,
           default_allowed_updates: ["price"],
           products: [
-            { product: "shaper_low", prices: ["price_founders_low_month", "price_founders_low_year"] },
-            { product: "shaper_high", prices: ["price_founders_high_month", "price_founders_high_year"] },
+            { product: "shaper_low", prices: ["price_founders_low_month"] },
+            { product: "shaper_high", prices: ["price_founders_high_month"] },
           ],
-          proration_behavior: "create_prorations",
-          schedule_at_period_end: { conditions: [{ type: "decreasing_item_amount" }, { type: "shortening_interval" }] },
+          proration_behavior: "always_invoice",
         },
-        subscription_cancel: { enabled: true, mode: "at_period_end" },
+        subscription_cancel: { enabled: false },
         payment_method_update: { enabled: true },
         invoice_history: { enabled: true },
       },
@@ -370,6 +434,10 @@ describe("portalSetupParams: what the script sends to Stripe for one setup", () 
   it.each([
     ["move-up-month", "price_low_month", "price_high_month"],
     ["move-up-year", "price_low_year", "price_high_year"],
+    ["founders-move-up-month", "price_founders_low_month", "price_founders_high_month"],
+    ["founders-move-up-year", "price_founders_low_year", "price_founders_high_year"],
+    ["founders-late-move-up-month", "price_founders_low_month", "price_high_month"],
+    ["founders-late-move-up-year", "price_founders_low_year", "price_high_year"],
   ] as const)("the %s setup, whole: a change of price between two prices, billed that day, and no cancelling", (name, low, high) => {
     expect(portalSetupParams(name, PRICE_IDS)).toStrictEqual({
       ...sharedParams(name),
@@ -391,15 +459,19 @@ describe("portalSetupParams: what the script sends to Stripe for one setup", () 
     });
   });
 
-  it.each(MOVE_UPS.map((name) => [name] as const))("%s sends exactly two price ids, none of them a founders' one (T-29-10)", (name) => {
+  it.each(MOVE_UPS.map((name) => [name] as const))("%s sends exactly two price ids, its own two and no other, at one period (T-29-10, T-30-26)", (name) => {
     const update = portalSetupParams(name, PRICE_IDS).features.subscription_update;
     if (!update.enabled) throw new Error("a move-up setup must let the price be changed");
     const sent = update.products.flatMap((product) => product.prices);
-    expect(sent).toHaveLength(2);
-    expect(sent.filter((id) => id.includes("founders"))).toEqual([]);
-    expect(new Set(sent.map((id) => id.replace(/^price_(?:low|high)_/, ""))).size).toBe(1);
+    expect(sent).toEqual(MOVE_OF[name].map((key) => `price_${key}`));
+    expect(new Set(sent.map((id) => id.replace(/^price_(?:founders_)?(?:low|high)_/, ""))).size).toBe(1);
     // Nothing in a move-up setup is a move down, so it names no change that waits for the period's end.
     expect("schedule_at_period_end" in update).toBe(false);
+    expect(update.proration_behavior).toBe("always_invoice");
+  });
+
+  it.each(NORMAL_MOVE_UPS.map((name) => [name] as const))("%s sends no founders' price id", (name) => {
+    expect(JSON.stringify(portalSetupParams(name, PRICE_IDS))).not.toContain("founders");
   });
 
   it("keeps the setup's own sign-in page and the buyer's own detail edits switched off, every setup", () => {
@@ -417,36 +489,53 @@ describe("portalSetupParams: what the script sends to Stripe for one setup", () 
     const short = new Map(PRICE_IDS);
     short.delete("founders_high_year");
     short.delete("high_month");
-    expect(() => portalSetupParams("founders", short)).toThrow("founders_high_year");
+    expect(() => portalSetupParams("founders-move-up-year", short)).toThrow("founders_high_year");
     expect(() => portalSetupParams("move-up-month", short)).toThrow("high_month");
+    expect(() => portalSetupParams("founders-late-move-up-month", short)).toThrow("high_month");
     expect(() => portalSetupParams("move-up-year", short)).not.toThrow();
+    expect(() => portalSetupParams("founders-move-up-month", short)).not.toThrow();
   });
 
   it("the manage setup needs no price, so it can be written into an empty sandbox", () => {
     expect(() => portalSetupParams("manage", new Map())).not.toThrow();
   });
 
-  it.each([["normal"], ["move-up"], ["Manage"], [""]])("refuses the name %j: it is not one of the four", (name) => {
+  it.each([["normal"], ["founders"], ["move-up"], ["founders-move-up"], ["Manage"], [""]])("refuses the name %j: it is not one of the seven", (name) => {
     expect(() => portalSetupParams(name as PortalSetupName, PRICE_IDS)).toThrow("no portal setup");
   });
 });
 
-describe("moveUpSetupFor: which setup a plan is moved up in, from the price it is on (D-04)", () => {
-  it("a plan on the lower paid tier by the month moves up in the monthly setup, and by the year in the yearly one", () => {
-    expect(moveUpSetupFor("low_month")).toBe("move-up-month");
-    expect(moveUpSetupFor("low_year")).toBe("move-up-year");
+describe("moveUpSetupForMove: which setup one move is made in, from the price the plan is on and the price it moves to (D-04, D-10)", () => {
+  it.each(MOVE_UPS.map((name) => [name, MOVE_OF[name][0], MOVE_OF[name][1]] as const))("%s is the setup for the move from %s to %s", (name, from, to) => {
+    expect(moveUpSetupForMove(from, to)).toBe(name);
   });
 
-  it.each([["high_month"], ["high_year"]])("a plan already on the higher paid tier (%s) has nowhere to move up to", (key) => {
-    expect(moveUpSetupFor(key)).toBeNull();
+  it("every other pair of catalogue prices has no setup: a move down or across, a change of period, a normal price to a founders' one, a price to itself", () => {
+    const moves = new Set(Object.values(MOVE_OF).map(([from, to]) => `${from} ${to}`));
+    let none = 0;
+    for (const from of LOOKUP_KEYS) {
+      for (const to of LOOKUP_KEYS) {
+        if (moves.has(`${from} ${to}`)) continue;
+        expect(moveUpSetupForMove(from, to), `${from} to ${to}`).toBeNull();
+        none += 1;
+      }
+    }
+    // Eight prices make sixty-four pairs, and six of them are a move.
+    expect(none).toBe(58);
   });
 
-  it.each(LOOKUP_KEYS.filter((key) => isFoundersLookupKey(key)).map((key) => [key]))(
-    "a plan on a founders' price (%s) is never moved up in a normal setup",
-    (key) => {
-      expect(moveUpSetupFor(key)).toBeNull();
-    },
-  );
+  it.each([
+    ["a normal price to the founders' price of the higher tier", "low_month", "founders_high_month"],
+    ["a move down", "high_month", "low_month"],
+    ["a move down at half price", "founders_high_month", "founders_low_month"],
+    ["a change of period", "low_month", "high_year"],
+    ["a change of period at half price", "founders_low_month", "founders_high_year"],
+    ["the same tier at the other price", "founders_low_month", "low_month"],
+    ["the higher tier's half price to its normal one", "founders_high_month", "high_month"],
+    ["a price to itself", "low_month", "low_month"],
+  ])("%s gives no setup", (_name, from, to) => {
+    expect(moveUpSetupForMove(from, to)).toBeNull();
+  });
 
   it.each([
     ["an unknown key", "low_week"],
@@ -460,34 +549,33 @@ describe("moveUpSetupFor: which setup a plan is moved up in, from the price it i
     ["a number", 600],
     ["a list", ["low_month"]],
     ["an object", { lookupKey: "low_month" }],
-  ])("%s gives no setup", (_name, value) => {
-    expect(moveUpSetupFor(value)).toBeNull();
+  ])("%s in place of either price gives no setup", (_name, value) => {
+    expect(moveUpSetupForMove(value, "high_month")).toBeNull();
+    expect(moveUpSetupForMove("low_month", value)).toBeNull();
+    expect(moveUpSetupForMove("founders_low_month", value)).toBeNull();
+    expect(moveUpSetupForMove(value, value)).toBeNull();
   });
 
-  it("the setup named always lists the price the plan is on, and one other price: the move up", () => {
-    for (const key of LOOKUP_KEYS) {
-      const name = moveUpSetupFor(key);
-      if (name === null) continue;
-      expect(keysOf(name)).toContain(key);
-      expect(keysOf(name).filter((listed) => listed !== key)).toHaveLength(1);
+  it("the setup named lists exactly the two prices of the move, and no other", () => {
+    for (const from of LOOKUP_KEYS) {
+      for (const to of LOOKUP_KEYS) {
+        const name = moveUpSetupForMove(from, to);
+        if (name === null) continue;
+        expect(keysOf(name)).toEqual([from, to]);
+      }
     }
   });
 });
 
-describe("manageSetupFor: which setup a plan's card and cancelling are looked after in", () => {
-  it.each([["low_month"], ["low_year"], ["high_month"], ["high_year"]])("a plan on the normal price %s is looked after in manage", (key) => {
-    expect(manageSetupFor(key)).toBe("manage");
-  });
-
-  it.each(LOOKUP_KEYS.filter((key) => isFoundersLookupKey(key)).map((key) => [key]))(
-    "a plan on the founders' price %s stays in the founders' setup",
-    (key) => {
-      expect(manageSetupFor(key)).toBe("founders");
-    },
-  );
-
-  it.each([["founders_low_week"], ["price_123"], [""], [null], [undefined], [7]])("%j is not a catalogue price, so it has no setup", (value) => {
-    expect(manageSetupFor(value)).toBeNull();
+describe("moveUpSetupsFrom: the setups a plan on one price can be moved up in, for the sandbox tool's own lines", () => {
+  it("one for a normal price of the lower tier, two for a founders' price of it, and none for anything else", () => {
+    expect(moveUpSetupsFrom("low_month")).toEqual(["move-up-month"]);
+    expect(moveUpSetupsFrom("low_year")).toEqual(["move-up-year"]);
+    expect(moveUpSetupsFrom("founders_low_month")).toEqual(["founders-move-up-month", "founders-late-move-up-month"]);
+    expect(moveUpSetupsFrom("founders_low_year")).toEqual(["founders-move-up-year", "founders-late-move-up-year"]);
+    for (const key of ["high_month", "high_year", "founders_high_month", "founders_high_year", "low_week", "price_low_month", "", null, undefined, 7]) {
+      expect(moveUpSetupsFrom(key)).toEqual([]);
+    }
   });
 });
 
@@ -496,73 +584,94 @@ describe("portalSetupLists: whether a setup lists a price", () => {
     expect(portalSetupLists("move-up-month", "high_month")).toBe(true);
     expect(portalSetupLists("move-up-month", "high_year")).toBe(false);
     expect(portalSetupLists("move-up-year", "high_year")).toBe(true);
-    expect(portalSetupLists("founders", "founders_low_year")).toBe(true);
-    expect(portalSetupLists("founders", "low_year")).toBe(false);
+    expect(portalSetupLists("founders-move-up-year", "founders_low_year")).toBe(true);
+    expect(portalSetupLists("founders-move-up-year", "low_year")).toBe(false);
+    expect(portalSetupLists("founders-move-up-year", "high_year")).toBe(false);
+    expect(portalSetupLists("founders-late-move-up-year", "high_year")).toBe(true);
+    expect(portalSetupLists("founders-late-move-up-year", "founders_high_year")).toBe(false);
     expect(LOOKUP_KEYS.filter((key) => portalSetupLists("manage", key))).toEqual([]);
   });
 });
 
 describe("planPortalSetups", () => {
-  it("no setup found plans the four", () => {
+  it("no setup found plans the seven", () => {
     expect(planPortalSetups([], PRICE_IDS, "test")).toEqual({
-      actions: [
-        { kind: "create-portal-setup", name: "manage" },
-        { kind: "create-portal-setup", name: "move-up-month" },
-        { kind: "create-portal-setup", name: "move-up-year" },
-        { kind: "create-portal-setup", name: "founders" },
-      ],
+      actions: NAMES.map((name) => ({ kind: "create-portal-setup", name })),
       problems: [],
       asExpected: 0,
     });
   });
 
-  it("four matching setups plan nothing", () => {
-    expect(planPortalSetups(allFour(), PRICE_IDS, "test")).toEqual({ actions: [], problems: [], asExpected: 4 });
+  it("seven matching setups plan nothing", () => {
+    expect(planPortalSetups(allSeven(), PRICE_IDS, "test")).toEqual({ actions: [], problems: [], asExpected: 7 });
   });
 
-  it("price lists are compared as sets: the same prices in another order plan nothing", () => {
-    const reordered = setup("founders", {
-      products: [
-        { productId: "shaper_high", priceIds: ["price_founders_high_year", "price_founders_high_month"] },
-        { productId: "shaper_low", priceIds: ["price_founders_low_year", "price_founders_low_month"] },
+  it("a sandbox as Phase 29 left it plans the four early move-up setups, then switches the free-choice setup off (T-30-26)", () => {
+    const before = [setup("manage"), setup("move-up-month"), setup("move-up-year"), oldFounders()];
+    expect(planPortalSetups(before, PRICE_IDS, "test")).toEqual({
+      actions: [
+        { kind: "create-portal-setup", name: "founders-move-up-month" },
+        { kind: "create-portal-setup", name: "founders-move-up-year" },
+        { kind: "create-portal-setup", name: "founders-late-move-up-month" },
+        { kind: "create-portal-setup", name: "founders-late-move-up-year" },
+        { kind: "switch-off-portal-setup", id: "bpc_founders", mark: "founders" },
       ],
-      allowedUpdates: ["price"],
-      scheduleConditions: ["shortening_interval", "decreasing_item_amount"],
-    });
-    const reasonsReordered = setup("manage", { cancelReasonOptions: [...ALL_REASONS].reverse() });
-    expect(planPortalSetups(fourWith(reordered), PRICE_IDS, "test").actions).toEqual([]);
-    expect(planPortalSetups(fourWith(reasonsReordered), PRICE_IDS, "test").actions).toEqual([]);
-  });
-
-  it("a founders' setup that lists a normal price plans one update", () => {
-    const mixed = setup("founders", {
-      products: [
-        { productId: "shaper_low", priceIds: ["price_low_month", "price_founders_low_year"] },
-        { productId: "shaper_high", priceIds: ["price_founders_high_month", "price_founders_high_year"] },
-      ],
-    });
-    expect(planPortalSetups(fourWith(mixed), PRICE_IDS, "test")).toEqual({
-      actions: [{ kind: "update-portal-setup", id: "bpc_founders", name: "founders", differences: ["the prices listed for shaper_low"] }],
       problems: [],
       asExpected: 3,
     });
   });
 
-  it("a founders' setup that lists a normal price beside its own plans one update too", () => {
-    const widened = setup("founders", {
+  it("price lists are compared as sets: the same prices in another order plan nothing", () => {
+    const reordered = setup("founders-late-move-up-month", {
       products: [
-        { productId: "shaper_low", priceIds: ["price_founders_low_month", "price_founders_low_year", "price_low_month"] },
+        { productId: "shaper_high", priceIds: ["price_high_month"] },
+        { productId: "shaper_low", priceIds: ["price_founders_low_month"] },
+      ],
+      allowedUpdates: ["price"],
+    });
+    const reasonsReordered = setup("manage", { cancelReasonOptions: [...ALL_REASONS].reverse() });
+    expect(planPortalSetups(sevenWith(reordered), PRICE_IDS, "test").actions).toEqual([]);
+    expect(planPortalSetups(sevenWith(reasonsReordered), PRICE_IDS, "test").actions).toEqual([]);
+  });
+
+  it("the setup for a move inside the 60 days that lists the normal price of the higher tier plans one update, and the late one that lists the half price does too", () => {
+    const inside = setup("founders-move-up-month", {
+      products: [
+        { productId: "shaper_low", priceIds: ["price_founders_low_month"] },
+        { productId: "shaper_high", priceIds: ["price_high_month"] },
+      ],
+    });
+    expect(planPortalSetups(sevenWith(inside), PRICE_IDS, "test")).toEqual({
+      actions: [{ kind: "update-portal-setup", id: "bpc_founders-move-up-month", name: "founders-move-up-month", differences: ["the prices listed for shaper_high"] }],
+      problems: [],
+      asExpected: 6,
+    });
+    const late = setup("founders-late-move-up-month", {
+      products: [
+        { productId: "shaper_low", priceIds: ["price_founders_low_month"] },
+        { productId: "shaper_high", priceIds: ["price_founders_high_month"] },
+      ],
+    });
+    expect(planPortalSetups(sevenWith(late), PRICE_IDS, "test").actions).toEqual([
+      { kind: "update-portal-setup", id: "bpc_founders-late-move-up-month", name: "founders-late-move-up-month", differences: ["the prices listed for shaper_high"] },
+    ]);
+  });
+
+  it("an early move-up setup that lists a second price beside its own plans one update: a choice of two is never left standing", () => {
+    const widened = setup("founders-move-up-month", {
+      products: [
+        { productId: "shaper_low", priceIds: ["price_founders_low_month"] },
         { productId: "shaper_high", priceIds: ["price_founders_high_month", "price_founders_high_year"] },
       ],
     });
-    expect(planPortalSetups(fourWith(widened), PRICE_IDS, "test").actions).toEqual([
-      { kind: "update-portal-setup", id: "bpc_founders", name: "founders", differences: ["the prices listed for shaper_low"] },
+    expect(planPortalSetups(sevenWith(widened), PRICE_IDS, "test").actions).toEqual([
+      { kind: "update-portal-setup", id: "bpc_founders-move-up-month", name: "founders-move-up-month", differences: ["the prices listed for shaper_high"] },
     ]);
   });
 
   it("a wrong headline plans one update, whichever setup carries it", () => {
     for (const name of NAMES) {
-      expect(planPortalSetups(fourWith(setup(name, { headline: "Surf Shop" })), PRICE_IDS, "test").actions).toEqual([
+      expect(planPortalSetups(sevenWith(setup(name, { headline: "Surf Shop" })), PRICE_IDS, "test").actions).toEqual([
         { kind: "update-portal-setup", id: `bpc_${name}`, name, differences: ["the headline"] },
       ]);
     }
@@ -580,38 +689,53 @@ describe("planPortalSetups", () => {
     ["plan changes switched off", { updateEnabled: false }, "plan changes are switched off"],
     ["quantity changes allowed", { allowedUpdates: ["price", "quantity"] }, "what a plan change may alter"],
     ["no proration", { prorationBehavior: "none" }, "how a change of plan is charged"],
-    ["a move up billed on the day", { prorationBehavior: "always_invoice" }, "how a change of plan is charged"],
-    ["one waiting rule missing", { scheduleConditions: ["decreasing_item_amount"] }, "which changes wait for the period's end"],
-    ["cancelling switched off", { cancelEnabled: false }, "cancelling is switched off"],
-    ["cancelling at once", { cancelMode: "immediately" }, "when a cancellation takes effect"],
+    // Plan 30-04 turned this row round on purpose: the old founders' setup set the difference aside for the next bill,
+    // and billing it on the day was the difference. An early move up is billed on the day, like any other.
+    ["a move up charged later, as the old founders' setup did", { prorationBehavior: "create_prorations" }, "how a change of plan is charged"],
+    ["cancelling switched on, as the old founders' setup had it", { cancelEnabled: true }, "cancelling is switched on"],
     ["card updates switched off", { paymentMethodUpdate: false }, "card updates are switched off"],
     ["invoice history switched off", { invoiceHistory: false }, "invoice history is switched off"],
+    ["a product missing", { products: [{ productId: "shaper_low", priceIds: ["price_founders_low_year"] }] }, "the prices listed for shaper_high"],
     [
-      "a product missing",
-      { products: [{ productId: "shaper_low", priceIds: ["price_founders_low_month", "price_founders_low_year"] }] },
-      "the prices listed for shaper_high",
+      "all four founders' prices listed, as the old free-choice setup had them",
+      {
+        products: [
+          { productId: "shaper_low", priceIds: ["price_founders_low_month", "price_founders_low_year"] },
+          { productId: "shaper_high", priceIds: ["price_founders_high_year"] },
+        ],
+      },
+      "the prices listed for shaper_low",
     ],
     [
       "a product that is not ours",
       {
         products: [
-          { productId: "shaper_low", priceIds: ["price_founders_low_month", "price_founders_low_year"] },
-          { productId: "shaper_high", priceIds: ["price_founders_high_month", "price_founders_high_year"] },
+          { productId: "shaper_low", priceIds: ["price_founders_low_year"] },
+          { productId: "shaper_high", priceIds: ["price_founders_high_year"] },
           { productId: "prod_other", priceIds: ["price_other"] },
         ],
       },
       "a product listed that is not in the catalogue (prod_other)",
     ],
-  ] as [string, Partial<ObservedPortalSetup>, string][])("a founders' setup with %s plans one update that says so", (_name, overrides, difference) => {
-    const plan = planPortalSetups(fourWith(setup("founders", overrides)), PRICE_IDS, "test");
+  ] as [string, Partial<ObservedPortalSetup>, string][])("an early move-up setup with %s plans one update that says so", (_name, overrides, difference) => {
+    const plan = planPortalSetups(sevenWith(setup("founders-move-up-year", overrides)), PRICE_IDS, "test");
     expect(plan.problems).toEqual([]);
-    expect(plan.actions).toEqual([{ kind: "update-portal-setup", id: "bpc_founders", name: "founders", differences: [difference] }]);
-    expect(plan.asExpected).toBe(3);
+    expect(plan.actions).toEqual([{ kind: "update-portal-setup", id: "bpc_founders-move-up-year", name: "founders-move-up-year", differences: [difference] }]);
+    expect(plan.asExpected).toBe(6);
   });
 
-  it("the founders' setup is compared exactly as Phase 24 compared it: the question asking why is not part of it", () => {
-    const asked = setup("founders", { cancelReasonEnabled: true, cancelReasonOptions: ALL_REASONS });
-    expect(planPortalSetups(fourWith(asked), PRICE_IDS, "test")).toEqual({ actions: [], problems: [], asExpected: 4 });
+  it("a move-up setup is not judged by what it does not state: which changes wait for a period's end, how a cancellation takes effect, the question asking why", () => {
+    // Plan 30-04: no setup states a change that waits any more, because none lists a move down or another period. The
+    // rows that held the old founders' setup to its two waiting rules and to its way of cancelling went with it.
+    for (const name of MOVE_UPS) {
+      const other = setup(name, {
+        scheduleConditions: ["decreasing_item_amount", "shortening_interval"],
+        cancelMode: "immediately",
+        cancelReasonEnabled: true,
+        cancelReasonOptions: ALL_REASONS,
+      });
+      expect(planPortalSetups(sevenWith(other), PRICE_IDS, "test"), name).toEqual({ actions: [], problems: [], asExpected: 7 });
+    }
   });
 
   it.each([
@@ -639,18 +763,18 @@ describe("planPortalSetups", () => {
     ["invoice history switched off", { invoiceHistory: false }, "invoice history is switched off"],
     ["its own sign-in page switched on", { loginPage: true }, "its own sign-in page is switched on"],
   ] as [string, Partial<ObservedPortalSetup>, string][])("a manage setup with %s plans one update that says so", (_name, overrides, difference) => {
-    const plan = planPortalSetups(fourWith(setup("manage", overrides)), PRICE_IDS, "test");
+    const plan = planPortalSetups(sevenWith(setup("manage", overrides)), PRICE_IDS, "test");
     expect(plan.problems).toEqual([]);
     expect(plan.actions).toEqual([{ kind: "update-portal-setup", id: "bpc_manage", name: "manage", differences: [difference] }]);
-    expect(plan.asExpected).toBe(3);
+    expect(plan.asExpected).toBe(6);
   });
 
   it("a manage setup is not judged by a price list: with plan changes off there is none to compare", () => {
     for (const products of [null, []]) {
-      expect(planPortalSetups(fourWith(setup("manage", { products })), PRICE_IDS, "test")).toEqual({
+      expect(planPortalSetups(sevenWith(setup("manage", { products })), PRICE_IDS, "test")).toEqual({
         actions: [],
         problems: [],
-        asExpected: 4,
+        asExpected: 7,
       });
     }
   });
@@ -684,61 +808,71 @@ describe("planPortalSetups", () => {
     ["the higher price missing", { products: [{ productId: "shaper_low", priceIds: ["price_low_month"] }] }, "the prices listed for shaper_high"],
     ["no price listed at all", { products: [] }, "the prices listed for shaper_low"],
   ] as [string, Partial<ObservedPortalSetup>, string][])("a monthly move-up setup with %s plans one update that says so", (_name, overrides, difference) => {
-    const plan = planPortalSetups(fourWith(setup("move-up-month", overrides)), PRICE_IDS, "test");
+    const plan = planPortalSetups(sevenWith(setup("move-up-month", overrides)), PRICE_IDS, "test");
     expect(plan.problems).toEqual([]);
     expect(plan.actions).toHaveLength(1);
     expect(plan.actions[0]).toMatchObject({ kind: "update-portal-setup", id: "bpc_move-up-month", name: "move-up-month" });
     expect(plan.actions[0]).toHaveProperty("differences", expect.arrayContaining([difference]));
-    expect(plan.asExpected).toBe(3);
+    expect(plan.asExpected).toBe(6);
   });
 
   it("a setup made against old price ids is updated once the prices were replaced", () => {
     const fresh = new Map(PRICE_IDS);
     fresh.set("low_month", "price_made_1");
-    expect(planPortalSetups(allFour(), fresh, "test").actions).toEqual([
+    expect(planPortalSetups(allSeven(), fresh, "test").actions).toEqual([
       { kind: "update-portal-setup", id: "bpc_move-up-month", name: "move-up-month", differences: ["the prices listed for shaper_low"] },
+    ]);
+    // A replaced half price of the lower tier is listed by two setups, and both are repaired.
+    const half = new Map(PRICE_IDS);
+    half.set("founders_low_month", "price_made_2");
+    expect(planPortalSetups(allSeven(), half, "test").actions).toEqual([
+      { kind: "update-portal-setup", id: "bpc_founders-move-up-month", name: "founders-move-up-month", differences: ["the prices listed for shaper_low"] },
+      { kind: "update-portal-setup", id: "bpc_founders-late-move-up-month", name: "founders-late-move-up-month", differences: ["the prices listed for shaper_low"] },
     ]);
   });
 
   it("two active setups with the same mark is a problem, with no action for that mark", () => {
-    const plan = planPortalSetups([setup("founders"), setup("founders", { id: "bpc_twin" })], PRICE_IDS, "test");
-    expect(plan.actions).toEqual([
-      { kind: "create-portal-setup", name: "manage" },
-      { kind: "create-portal-setup", name: "move-up-month" },
-      { kind: "create-portal-setup", name: "move-up-year" },
-    ]);
+    const plan = planPortalSetups([setup("founders-move-up-month"), setup("founders-move-up-month", { id: "bpc_twin" })], PRICE_IDS, "test");
+    expect(plan.actions).toEqual(NAMES.filter((name) => name !== "founders-move-up-month").map((name) => ({ kind: "create-portal-setup", name })));
     expect(plan.problems).toHaveLength(1);
-    expect(plan.problems[0]).toContain("founders");
-    expect(plan.problems[0]).toContain("bpc_founders");
+    expect(plan.problems[0]).toContain("founders-move-up-month");
+    expect(plan.problems[0]).toContain("bpc_founders-move-up-month");
     expect(plan.problems[0]).toContain("bpc_twin");
     expect(plan.asExpected).toBe(0);
   });
 
-  it("a lookup key with no price id is a problem, with no action for that setup", () => {
+  it("a lookup key with no price id is a problem, with no action for a setup that lists it", () => {
     const short = new Map(PRICE_IDS);
-    short.delete("founders_low_month");
+    short.delete("founders_low_year");
     short.delete("founders_high_year");
-    const plan = planPortalSetups([setup("manage"), setup("move-up-month"), setup("move-up-year")], short, "test");
+    // The two setups that list a founders' yearly price can't be planned; the other five are there already.
+    const there = NAMES.filter((name) => name !== "founders-move-up-year" && name !== "founders-late-move-up-year").map((name) => setup(name));
+    const plan = planPortalSetups(there, short, "test");
     expect(plan.actions).toEqual([]);
-    expect(plan.problems).toHaveLength(1);
-    expect(plan.problems[0]).toContain("founders");
-    expect(plan.problems[0]).toContain("founders_low_month, founders_high_year");
-    expect(plan.asExpected).toBe(3);
+    expect(plan.problems).toHaveLength(2);
+    expect(plan.problems[0]).toContain("founders-move-up-year");
+    expect(plan.problems[0]).toContain("founders_low_year, founders_high_year");
+    expect(plan.problems[1]).toContain("founders-late-move-up-year");
+    expect(plan.problems[1]).toContain("founders_low_year");
+    expect(plan.problems[1]).not.toContain("high_year");
+    expect(plan.asExpected).toBe(5);
   });
 
   it("with no prices at all, manage is still made: it lists none", () => {
     const plan = planPortalSetups([], new Map(), "test");
     expect(plan.actions).toEqual([{ kind: "create-portal-setup", name: "manage" }]);
-    expect(plan.problems).toHaveLength(3);
+    expect(plan.problems).toHaveLength(6);
   });
 
   it("setups with no mark, another mark, or switched off are left alone", () => {
     const others = [
       setup("manage", { id: "bpc_default", mark: null, headline: "Something else" }),
       setup("manage", { id: "bpc_other", mark: "student" }),
-      setup("founders", { id: "bpc_off", active: false, headline: "Old" }),
+      setup("founders-move-up-month", { id: "bpc_off", active: false, headline: "Old" }),
+      // The retired free-choice setup, once it is switched off, is one of these too.
+      oldFounders({ active: false }),
     ];
-    expect(planPortalSetups([...others, ...allFour()], PRICE_IDS, "test")).toEqual({ actions: [], problems: [], asExpected: 4 });
+    expect(planPortalSetups([...others, ...allSeven()], PRICE_IDS, "test")).toEqual({ actions: [], problems: [], asExpected: 7 });
   });
 
   it("a live setup under a test key is a problem, and the plan has no actions", () => {
@@ -750,19 +884,17 @@ describe("planPortalSetups", () => {
   });
 
   it("test setups under a live key are a problem too, and live ones are planned like any other", () => {
-    expect(planPortalSetups(allFour(), PRICE_IDS, "live").problems).toHaveLength(4);
-    const live = allFour().map((found) => ({ ...found, livemode: true }));
-    expect(planPortalSetups(live, PRICE_IDS, "live")).toEqual({ actions: [], problems: [], asExpected: 4 });
+    expect(planPortalSetups(allSeven(), PRICE_IDS, "live").problems).toHaveLength(7);
+    const live = allSeven().map((found) => ({ ...found, livemode: true }));
+    expect(planPortalSetups(live, PRICE_IDS, "live")).toEqual({ actions: [], problems: [], asExpected: 7 });
   });
 });
 
 describe("planPortalSetups: the old normal setup is switched off, never deleted and never repaired (Pitfall 11)", () => {
   it("a switched-on setup marked normal is switched off, after everything else is made", () => {
-    expect(planPortalSetups([oldNormal(), setup("founders")], PRICE_IDS, "test")).toEqual({
+    expect(planPortalSetups([oldNormal(), setup("manage")], PRICE_IDS, "test")).toEqual({
       actions: [
-        { kind: "create-portal-setup", name: "manage" },
-        { kind: "create-portal-setup", name: "move-up-month" },
-        { kind: "create-portal-setup", name: "move-up-year" },
+        ...MOVE_UPS.map((name) => ({ kind: "create-portal-setup", name })),
         { kind: "switch-off-portal-setup", id: "bpc_normal", mark: "normal" },
       ],
       problems: [],
@@ -770,31 +902,31 @@ describe("planPortalSetups: the old normal setup is switched off, never deleted 
     });
   });
 
-  it("beside four matching setups it is the one thing left to do, so a check can't pass while it is switched on", () => {
-    expect(planPortalSetups([...allFour(), oldNormal()], PRICE_IDS, "test")).toEqual({
+  it("beside seven matching setups it is the one thing left to do, so a check can't pass while it is switched on", () => {
+    expect(planPortalSetups([...allSeven(), oldNormal()], PRICE_IDS, "test")).toEqual({
       actions: [{ kind: "switch-off-portal-setup", id: "bpc_normal", mark: "normal" }],
       problems: [],
-      asExpected: 4,
+      asExpected: 7,
     });
   });
 
   it("one already switched off is left as it is", () => {
-    expect(planPortalSetups([...allFour(), oldNormal({ active: false })], PRICE_IDS, "test")).toEqual({
+    expect(planPortalSetups([...allSeven(), oldNormal({ active: false })], PRICE_IDS, "test")).toEqual({
       actions: [],
       problems: [],
-      asExpected: 4,
+      asExpected: 7,
     });
   });
 
   it("it is switched off however it reads: nothing about it is compared or repaired", () => {
     const changed = oldNormal({ headline: "Something else", products: null, prorationBehavior: "always_invoice" });
-    expect(planPortalSetups([...allFour(), changed], PRICE_IDS, "test").actions).toEqual([
+    expect(planPortalSetups([...allSeven(), changed], PRICE_IDS, "test").actions).toEqual([
       { kind: "switch-off-portal-setup", id: "bpc_normal", mark: "normal" },
     ]);
   });
 
   it("two of them are both switched off: neither is kept, so there is nothing to guess", () => {
-    const plan = planPortalSetups([...allFour(), oldNormal(), oldNormal({ id: "bpc_normal_twin" })], PRICE_IDS, "test");
+    const plan = planPortalSetups([...allSeven(), oldNormal(), oldNormal({ id: "bpc_normal_twin" })], PRICE_IDS, "test");
     expect(plan.problems).toEqual([]);
     expect(plan.actions).toEqual([
       { kind: "switch-off-portal-setup", id: "bpc_normal", mark: "normal" },
@@ -804,14 +936,15 @@ describe("planPortalSetups: the old normal setup is switched off, never deleted 
 
   it("an unmarked setup is never switched off, even when it lists every price the old one did", () => {
     const stripesOwn = oldNormal({ id: "bpc_default", mark: null });
-    expect(planPortalSetups([...allFour(), stripesOwn], PRICE_IDS, "test")).toEqual({ actions: [], problems: [], asExpected: 4 });
+    expect(planPortalSetups([...allSeven(), stripesOwn], PRICE_IDS, "test")).toEqual({ actions: [], problems: [], asExpected: 7 });
   });
 
-  it("is still switched off when one of the four can't be planned", () => {
+  it("is still switched off when some of the seven can't be planned", () => {
     const short = new Map(PRICE_IDS);
     short.delete("high_year");
     const plan = planPortalSetups([oldNormal()], short, "test");
-    expect(plan.problems).toHaveLength(1);
+    // The two setups that list the higher tier's normal yearly price.
+    expect(plan.problems).toHaveLength(2);
     expect(plan.actions.at(-1)).toEqual({ kind: "switch-off-portal-setup", id: "bpc_normal", mark: "normal" });
   });
 
@@ -823,10 +956,54 @@ describe("planPortalSetups: the old normal setup is switched off, never deleted 
     const kinds = new Set(
       [
         planPortalSetups([], PRICE_IDS, "test"),
-        planPortalSetups([oldNormal(), setup("founders", { headline: "x" }), oldDefault({ id: "bpc_normal_twin" })], PRICE_IDS, "test"),
+        planPortalSetups([oldNormal(), oldFounders(), setup("manage", { headline: "x" }), oldDefault({ id: "bpc_normal_twin" })], PRICE_IDS, "test"),
       ].flatMap((plan) => plan.actions.map((action) => action.kind)),
     );
     expect([...kinds].sort()).toEqual(["create-portal-setup", "switch-off-portal-setup", "turn-off-plan-changes", "update-portal-setup"]);
+  });
+});
+
+describe("planPortalSetups: the old free-choice founders' setup is switched off too (plan 30-04, T-30-26)", () => {
+  it("beside seven matching setups it is the one thing left to do, so a check can't pass while a shaper could still choose a half price in it", () => {
+    expect(planPortalSetups([...allSeven(), oldFounders()], PRICE_IDS, "test")).toEqual({
+      actions: [{ kind: "switch-off-portal-setup", id: "bpc_founders", mark: "founders" }],
+      problems: [],
+      asExpected: 7,
+    });
+  });
+
+  it("it is switched off however it reads, never repaired into anything, and never deleted", () => {
+    const changed = oldFounders({ headline: "Something else", products: null, prorationBehavior: "always_invoice", cancelEnabled: false });
+    expect(planPortalSetups([...allSeven(), changed], PRICE_IDS, "test").actions).toEqual([{ kind: "switch-off-portal-setup", id: "bpc_founders", mark: "founders" }]);
+  });
+
+  it("one already switched off is left as it is, and carrying the plan out and planning again gives no steps", () => {
+    expect(planPortalSetups([...allSeven(), oldFounders({ active: false })], PRICE_IDS, "test")).toEqual({ actions: [], problems: [], asExpected: 7 });
+    const start = [...allSeven(), oldFounders(), oldNormal()];
+    const first = planPortalSetups(start, PRICE_IDS, "test");
+    // Each retired setup is dealt with in the order Stripe listed it.
+    expect(first.actions).toEqual([
+      { kind: "switch-off-portal-setup", id: "bpc_founders", mark: "founders" },
+      { kind: "switch-off-portal-setup", id: "bpc_normal", mark: "normal" },
+    ]);
+    expect(planPortalSetups(afterRetiring(start, first.actions), PRICE_IDS, "test")).toEqual({ actions: [], problems: [], asExpected: 7 });
+  });
+
+  it("were it ever Stripe's default it could not be switched off, so its plan changes are turned off and no price can be chosen in it", () => {
+    const asDefault = oldFounders({ isDefault: true });
+    const turnOff = { kind: "turn-off-plan-changes", id: "bpc_founders", mark: "founders" };
+    expect(planPortalSetups([...allSeven(), asDefault], PRICE_IDS, "test").actions).toEqual([turnOff]);
+    expect(planPortalSetups([...allSeven(), { ...asDefault, updateEnabled: false }], PRICE_IDS, "test").actions).toEqual([]);
+    expect(retiredSetupNotes([...allSeven(), { ...asDefault, updateEnabled: false }])).toEqual([
+      "left switched on: portal setup founders (bpc_founders), Stripe's default setup, which can't be switched off; no plan can be changed in it",
+    ]);
+  });
+
+  it("the server can never find it to open it, switched on or not, under any name", () => {
+    for (const held of [[oldFounders()], [...allSeven(), oldFounders()]]) {
+      expect(findPortalSetupId(held, "founders" as PortalSetupName)).toBeNull();
+    }
+    for (const name of NAMES) expect(findPortalSetupId([oldFounders()], name)).toBeNull();
   });
 });
 
@@ -843,28 +1020,26 @@ function afterRetiring(observed: readonly ObservedPortalSetup[], actions: readon
 describe("planPortalSetups: an old setup that is Stripe's default stays on, and only its plan changes are turned off (D-02)", () => {
   const turnOff = { kind: "turn-off-plan-changes", id: "bpc_normal", mark: "normal" };
 
-  it("beside four matching setups, turning off its plan changes is the one thing left to do", () => {
-    expect(planPortalSetups([...allFour(), oldDefault()], PRICE_IDS, "test")).toEqual({
+  it("beside seven matching setups, turning off its plan changes is the one thing left to do", () => {
+    expect(planPortalSetups([...allSeven(), oldDefault()], PRICE_IDS, "test")).toEqual({
       actions: [turnOff],
       problems: [],
-      asExpected: 4,
+      asExpected: 7,
     });
   });
 
   it("that step comes after everything else is made", () => {
-    expect(planPortalSetups([oldDefault(), setup("founders")], PRICE_IDS, "test").actions).toEqual([
-      { kind: "create-portal-setup", name: "manage" },
-      { kind: "create-portal-setup", name: "move-up-month" },
-      { kind: "create-portal-setup", name: "move-up-year" },
+    expect(planPortalSetups([oldDefault(), setup("manage")], PRICE_IDS, "test").actions).toEqual([
+      ...MOVE_UPS.map((name) => ({ kind: "create-portal-setup", name })),
       turnOff,
     ]);
   });
 
   it("once no plan can be changed in it there is nothing left to do, though it is still switched on (D-03)", () => {
-    expect(planPortalSetups([...allFour(), oldDefault({ updateEnabled: false })], PRICE_IDS, "test")).toEqual({
+    expect(planPortalSetups([...allSeven(), oldDefault({ updateEnabled: false })], PRICE_IDS, "test")).toEqual({
       actions: [],
       problems: [],
-      asExpected: 4,
+      asExpected: 7,
     });
   });
 
@@ -873,43 +1048,43 @@ describe("planPortalSetups: an old setup that is Stripe's default stays on, and 
     ["one that is not the default alone", [oldNormal()]],
     ["both", [oldDefault(), oldNormal({ id: "bpc_normal_twin" })]],
   ] as const)("carrying out the plan and planning again gives no steps: %s (D-04)", (_what, old) => {
-    const start = [...allFour(), ...old];
+    const start = [...allSeven(), ...old];
     const first = planPortalSetups(start, PRICE_IDS, "test");
     expect(first.actions).toHaveLength(old.length);
     expect(planPortalSetups(afterRetiring(start, first.actions), PRICE_IDS, "test")).toEqual({
       actions: [],
       problems: [],
-      asExpected: 4,
+      asExpected: 7,
     });
   });
 
   it("beside one that is not the default, each is treated on its own", () => {
-    const plan = planPortalSetups([...allFour(), oldDefault(), oldNormal({ id: "bpc_normal_twin" })], PRICE_IDS, "test");
+    const plan = planPortalSetups([...allSeven(), oldDefault(), oldNormal({ id: "bpc_normal_twin" })], PRICE_IDS, "test");
     expect(plan.actions).toEqual([turnOff, { kind: "switch-off-portal-setup", id: "bpc_normal_twin", mark: "normal" }]);
   });
 
   it("one that is not the default is still switched off, even with no plan change in it (D-01)", () => {
-    expect(planPortalSetups([...allFour(), oldNormal({ updateEnabled: false })], PRICE_IDS, "test").actions).toEqual([
+    expect(planPortalSetups([...allSeven(), oldNormal({ updateEnabled: false })], PRICE_IDS, "test").actions).toEqual([
       { kind: "switch-off-portal-setup", id: "bpc_normal", mark: "normal" },
     ]);
   });
 
   it("nothing else about the default one is compared", () => {
     const other = { headline: "Something else", products: null, prorationBehavior: "always_invoice", cancelEnabled: false };
-    expect(planPortalSetups([...allFour(), oldDefault({ ...other, updateEnabled: false })], PRICE_IDS, "test").actions).toEqual([]);
-    expect(planPortalSetups([...allFour(), oldDefault(other)], PRICE_IDS, "test").actions).toEqual([turnOff]);
+    expect(planPortalSetups([...allSeven(), oldDefault({ ...other, updateEnabled: false })], PRICE_IDS, "test").actions).toEqual([]);
+    expect(planPortalSetups([...allSeven(), oldDefault(other)], PRICE_IDS, "test").actions).toEqual([turnOff]);
   });
 
-  it("being the default is never a difference on one of the four, and an unmarked default setup is left alone", () => {
-    expect(planPortalSetups(fourWith(setup("manage", { isDefault: true })), PRICE_IDS, "test")).toEqual({
+  it("being the default is never a difference on one of the seven, and an unmarked default setup is left alone", () => {
+    expect(planPortalSetups(sevenWith(setup("manage", { isDefault: true })), PRICE_IDS, "test")).toEqual({
       actions: [],
       problems: [],
-      asExpected: 4,
+      asExpected: 7,
     });
-    expect(planPortalSetups([...allFour(), oldDefault({ id: "bpc_own", mark: null })], PRICE_IDS, "test")).toEqual({
+    expect(planPortalSetups([...allSeven(), oldDefault({ id: "bpc_own", mark: null })], PRICE_IDS, "test")).toEqual({
       actions: [],
       problems: [],
-      asExpected: 4,
+      asExpected: 7,
     });
   });
 
@@ -920,7 +1095,7 @@ describe("planPortalSetups: an old setup that is Stripe's default stays on, and 
 
 describe("retiredSetupNotes: one plain line for an old setup that is rightly still on (D-03)", () => {
   it("says which one it is, that it can't be switched off, and that no plan can be changed in it", () => {
-    expect(retiredSetupNotes([...allFour(), oldDefault({ updateEnabled: false })])).toEqual([
+    expect(retiredSetupNotes([...allSeven(), oldDefault({ updateEnabled: false })])).toEqual([
       "left switched on: portal setup normal (bpc_normal), Stripe's default setup, which can't be switched off; no plan can be changed in it",
     ]);
   });
@@ -932,11 +1107,11 @@ describe("retiredSetupNotes: one plain line for an old setup that is rightly sti
     ["the default one is already off", [oldDefault({ active: false, updateEnabled: false })]],
     ["the default one carries no mark", [oldDefault({ mark: null, updateEnabled: false })]],
   ] as const)("says nothing when %s", (_what, old) => {
-    expect(retiredSetupNotes([...allFour(), ...old])).toEqual([]);
+    expect(retiredSetupNotes([...allSeven(), ...old])).toEqual([]);
   });
 
-  it("says nothing about one of the four being the default", () => {
-    expect(retiredSetupNotes(fourWith(setup("manage", { isDefault: true })))).toEqual([]);
+  it("says nothing about one of the seven being the default", () => {
+    expect(retiredSetupNotes(sevenWith(setup("manage", { isDefault: true })))).toEqual([]);
   });
 });
 
@@ -966,7 +1141,7 @@ function keptByStripe(name: PortalSetupName): PortalSetupFromStripe {
             default_allowed_updates: update.default_allowed_updates,
             products: update.products,
             proration_behavior: update.proration_behavior,
-            schedule_at_period_end: update.schedule_at_period_end ?? { conditions: [] },
+            schedule_at_period_end: { conditions: [] },
           }
         : { enabled: false, default_allowed_updates: [], products: null, proration_behavior: "none", schedule_at_period_end: { conditions: [] } },
       subscription_cancel: cancel.enabled
@@ -1010,52 +1185,56 @@ describe("reading the setups back from Stripe: the price list has to be asked fo
     });
   });
 
-  it("read the way the script reads, the four setups it made match and nothing is planned: making then planning again changes nothing", () => {
+  it("read the way the script reads, the seven setups it made match and nothing is planned: making then planning again changes nothing", () => {
     const read = stripeLists(kept, portalSetupsListParams(100)).map(observedPortalSetup);
-    expect(read.map((found) => found.products?.length)).toEqual([0, 2, 2, 2]);
-    expect(planPortalSetups(read, PRICE_IDS, "test")).toEqual({ actions: [], problems: [], asExpected: 4 });
+    expect(read.map((found) => found.products?.length)).toEqual([0, 2, 2, 2, 2, 2, 2]);
+    expect(planPortalSetups(read, PRICE_IDS, "test")).toEqual({ actions: [], problems: [], asExpected: 7 });
   });
 
   it("read without asking for the price list, each setup's list is 'not handed back', never an empty list", () => {
     const read = stripeLists(kept, { active: true, limit: 100 }).map(observedPortalSetup);
-    expect(read.map((found) => found.products)).toEqual([null, null, null, null]);
+    expect(read.map((found) => found.products)).toEqual([null, null, null, null, null, null, null]);
   });
 
   it("a list that was not handed back is said plainly, and no repair is planned for a setup that may be right", () => {
     const read = stripeLists(kept, { active: true, limit: 100 }).map(observedPortalSetup);
     const plan = planPortalSetups(read, PRICE_IDS, "test");
     expect(plan.actions).toEqual([]);
-    // Manage lists no price, so it is judged whole without one: only the three that list prices are held up.
+    // Manage lists no price, so it is judged whole without one: only the six that list prices are held up.
     expect(plan.asExpected).toBe(1);
-    expect(plan.problems).toEqual([
+    expect(plan.problems).toEqual(
+      MOVE_UPS.map(
+        (name) =>
+          `Stripe did not hand back the prices listed in the ${name} portal setup (bpc_kept_${name}), so it can't be compared and nothing is planned for it. Stripe leaves that list out unless it is asked for by name (data.features.subscription_update.products).`,
+      ),
+    );
+    expect(plan.problems[0]).toBe(
       "Stripe did not hand back the prices listed in the move-up-month portal setup (bpc_kept_move-up-month), so it can't be compared and nothing is planned for it. Stripe leaves that list out unless it is asked for by name (data.features.subscription_update.products).",
-      "Stripe did not hand back the prices listed in the move-up-year portal setup (bpc_kept_move-up-year), so it can't be compared and nothing is planned for it. Stripe leaves that list out unless it is asked for by name (data.features.subscription_update.products).",
-      "Stripe did not hand back the prices listed in the founders portal setup (bpc_kept_founders), so it can't be compared and nothing is planned for it. Stripe leaves that list out unless it is asked for by name (data.features.subscription_update.products).",
-    ]);
+    );
     expect(plan.problems.join(" ")).not.toContain("the prices listed for");
   });
 
-  it("one setup without its list and three read whole: the whole ones count, the other is the only problem", () => {
-    const plan = planPortalSetups(fourWith(setup("founders", { products: null })), PRICE_IDS, "test");
+  it("one setup without its list and six read whole: the whole ones count, the other is the only problem", () => {
+    const plan = planPortalSetups(sevenWith(setup("founders-move-up-month", { products: null })), PRICE_IDS, "test");
     expect(plan.actions).toEqual([]);
-    expect(plan.asExpected).toBe(3);
+    expect(plan.asExpected).toBe(6);
     expect(plan.problems).toHaveLength(1);
-    expect(plan.problems[0]).toContain("founders portal setup (bpc_founders)");
+    expect(plan.problems[0]).toContain("founders-move-up-month portal setup (bpc_founders-move-up-month)");
   });
 
   it("a setup Stripe says lists no product at all is an empty list, and that is a real difference to repair", () => {
-    const none = keptByStripe("founders");
+    const none = keptByStripe("founders-late-move-up-year");
     const emptied: PortalSetupFromStripe = {
       ...none,
       features: { ...none.features, subscription_update: { ...none.features.subscription_update, products: null } },
     };
-    const read = [observedPortalSetup(keptByStripe("manage")), ...MOVE_UPS.map((name) => observedPortalSetup(keptByStripe(name))), observedPortalSetup(emptied)];
-    expect(read[3].products).toEqual([]);
+    const read = [...NAMES.filter((name) => name !== "founders-late-move-up-year").map((name) => observedPortalSetup(keptByStripe(name))), observedPortalSetup(emptied)];
+    expect(read[6].products).toEqual([]);
     expect(planPortalSetups(read, PRICE_IDS, "test").actions).toEqual([
       {
         kind: "update-portal-setup",
-        id: "bpc_kept_founders",
-        name: "founders",
+        id: "bpc_kept_founders-late-move-up-year",
+        name: "founders-late-move-up-year",
         differences: ["the prices listed for shaper_low", "the prices listed for shaper_high"],
       },
     ]);
@@ -1078,9 +1257,11 @@ describe("reading the setups back from Stripe: the price list has to be asked fo
     const manage = observedPortalSetup(keptByStripe("manage"));
     expect(manage.cancelReasonEnabled).toBe(true);
     expect(manage.cancelReasonOptions).toEqual(ALL_REASONS);
-    const founders = observedPortalSetup(keptByStripe("founders"));
-    expect(founders.cancelReasonEnabled).toBe(false);
-    expect(founders.cancelReasonOptions).toEqual([]);
+    for (const name of MOVE_UPS) {
+      const moveUp = observedPortalSetup(keptByStripe(name));
+      expect(moveUp.cancelReasonEnabled).toBe(false);
+      expect(moveUp.cancelReasonOptions).toEqual([]);
+    }
   });
 
   it("a setup Stripe hands back with no word on the question reads as not asking", () => {
@@ -1093,7 +1274,7 @@ describe("reading the setups back from Stripe: the price list has to be asked fo
     expect(read.cancelReasonEnabled).toBe(false);
     expect(read.cancelReasonOptions).toEqual([]);
     // And that is a difference for manage, which must ask.
-    expect(planPortalSetups(fourWith({ ...read, id: "bpc_manage" }), PRICE_IDS, "test").actions).toEqual([
+    expect(planPortalSetups(sevenWith({ ...read, id: "bpc_manage" }), PRICE_IDS, "test").actions).toEqual([
       {
         kind: "update-portal-setup",
         id: "bpc_manage",
@@ -1104,9 +1285,9 @@ describe("reading the setups back from Stripe: the price list has to be asked fo
   });
 
   it("how a change of plan is charged is read, so the old way and the new can be told apart", () => {
-    expect(observedPortalSetup(keptByStripe("move-up-month")).prorationBehavior).toBe("always_invoice");
-    expect(observedPortalSetup(keptByStripe("move-up-year")).prorationBehavior).toBe("always_invoice");
-    expect(observedPortalSetup(keptByStripe("founders")).prorationBehavior).toBe("create_prorations");
+    for (const name of MOVE_UPS) expect(observedPortalSetup(keptByStripe(name)).prorationBehavior, name).toBe("always_invoice");
+    // The retired free-choice setup, read back as Phase 24 left it, is the old way.
+    expect(oldFounders().prorationBehavior).toBe("create_prorations");
   });
 
   it.each(["scripts/stripe-catalog.ts", "scripts/stripe-test-checkout.ts"])(
@@ -1123,8 +1304,9 @@ describe("reading the setups back from Stripe: the price list has to be asked fo
 describe("portalSetupProblems: what stops a run before anything is changed", () => {
   it("is nothing for an empty sandbox, a matching one, or one that still holds the old normal setup", () => {
     expect(portalSetupProblems([], "test")).toEqual([]);
-    expect(portalSetupProblems(allFour(), "test")).toEqual([]);
-    expect(portalSetupProblems([oldNormal(), setup("founders")], "test")).toEqual([]);
+    expect(portalSetupProblems(allSeven(), "test")).toEqual([]);
+    expect(portalSetupProblems([oldNormal(), oldFounders(), setup("manage")], "test")).toEqual([]);
+    expect(portalSetupProblems([oldFounders(), oldFounders({ id: "bpc_founders_twin" })], "test")).toEqual([]);
     expect(portalSetupProblems([oldNormal(), oldNormal({ id: "bpc_normal_twin" })], "test")).toEqual([]);
   });
 
@@ -1141,15 +1323,18 @@ describe("portalSetupProblems: what stops a run before anything is changed", () 
 });
 
 describe("findPortalSetupId: the one active setup carrying a mark", () => {
-  const observed = [...allFour(), setup("founders", { id: "bpc_off", active: false })];
+  const observed = [...allSeven(), setup("founders-move-up-month", { id: "bpc_off", active: false })];
 
   it.each(NAMES.map((name) => [name] as const))("gives the %s setup's id", (name) => {
     expect(findPortalSetupId(observed, name)).toBe(`bpc_${name}`);
   });
 
   it("gives null when there is none", () => {
-    expect(findPortalSetupId([setup("manage")], "founders")).toBeNull();
-    expect(findPortalSetupId([setup("founders", { active: false })], "founders")).toBeNull();
+    expect(findPortalSetupId([setup("manage")], "founders-move-up-month")).toBeNull();
+    expect(findPortalSetupId([setup("founders-move-up-month", { active: false })], "founders-move-up-month")).toBeNull();
+    // The setup for a move inside the 60 days is never taken for the late one, nor the other way round.
+    expect(findPortalSetupId([setup("founders-move-up-month")], "founders-late-move-up-month")).toBeNull();
+    expect(findPortalSetupId([setup("founders-late-move-up-month")], "founders-move-up-month")).toBeNull();
     expect(findPortalSetupId([], "manage")).toBeNull();
     expect(findPortalSetupId([oldNormal()], "manage")).toBeNull();
   });
@@ -1178,6 +1363,12 @@ describe("describePortalAction: one plain line for each thing a check finds miss
   it("an old setup to switch off", () => {
     expect(describePortalAction({ kind: "switch-off-portal-setup", id: "bpc_old", mark: "normal" })).toBe(
       "to switch off: portal setup normal (bpc_old), the old setup that let a plan be moved to any price",
+    );
+  });
+
+  it("the old free-choice founders' setup to switch off: the same line, under its own mark", () => {
+    expect(describePortalAction({ kind: "switch-off-portal-setup", id: "bpc_old", mark: "founders" })).toBe(
+      "to switch off: portal setup founders (bpc_old), the old setup that let a plan be moved to any price",
     );
   });
 

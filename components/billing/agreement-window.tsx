@@ -53,7 +53,7 @@
  * When the words came back because the price changed (the 60 days in which half price could be started ended while the
  * window stood open), the window says that, with the last day half price could be started in the shaper's own time
  * zone, and never just that the terms changed. The usual price's words take the early ones' place, unticked. A move
- * up's answer is always a change of words until plan 30-04 teaches it the same.
+ * up says the same when an early user's half-price move met the end of the 60 days (plan 30-04).
  *
  * Every word comes from `lib/billing/billing-copy.ts` and, for an early user, `lib/billing/early-copy.ts`.
  */
@@ -206,8 +206,8 @@ async function pressToMoveUp(ticked: boolean, version: string): Promise<PressAns
     case "go":
       return answer;
     case "words-changed":
-      // A move up's words only ever change as words: its own price is plan 30-04's to teach.
-      return { kind: "words-changed", words: answer.words, version: answer.wordsVersion, why: "words", halfPriceEndedAt: null };
+      // The server says why, as for a first purchase: the price, when an early user's 60 days ended under this window.
+      return { kind: "words-changed", words: answer.words, version: answer.wordsVersion, why: answer.why, halfPriceEndedAt: answer.halfPriceEndedAt };
     case "your-plan":
       return { kind: "your-plan" };
     default:

@@ -16,10 +16,12 @@
  * month and the 60 days (who then sees exactly what any shaper sees), a plan that can't be read, and everybody while
  * the go-live switch is off or at interim.
  *
- * **An account held for good gets nothing either (D-21).** The site owner's own account and the accounts marked by
- * hand hold the top tier by a grant with no end date. They are never sold a plan, so no page draws them an early
- * price, a free-month line or a button that pays, with the 60 days open or not: for them the pricing page is exactly
- * what it is for any shaper on the top plan. The reader's own `heldForGood` says who they are.
+ * **An account held for good gets nothing either (D-21).** The site owner's own account, and any account given a plan
+ * with no end date, holds the top tier by a grant with no end date. Such an account is never sold a plan, so no page
+ * draws it an early price, a free-month line or a button that pays, with the 60 days open or not: for it the pricing
+ * page is exactly what it is for any shaper on the top plan. The reader's own `heldForGood` says which accounts they
+ * are. A shaper whose top plan came from the old Pro tag is no such account from launch day: that grant ends at the
+ * launch moment, and they are an early user like everyone else (D-22).
  *
  * **What it costs.** The answer is remembered for the request, as the plan reader's is, so the root layout and the
  * pricing page asking in the same request ask once. Nothing is asked of Stripe and nothing is written.
@@ -27,9 +29,18 @@
  * **The browser suite.** With no session, only the suite's own stand-in is ever answered
  * (`lib/billing-stand-in-server.ts`: never in a production build), through `standInEarlyStanding`. That builds a
  * pretend record from the launch moment and the paid facts the stand-in's cookie names and asks the reader's own rule,
- * so the suite sees what a real account with that record would. A pretend shaper held on the top tier plays an account
- * marked by hand: its grant is the top tier with no end date, so it shows no free month (D-08). Any other pretend
- * shaper has no grant at all, so beside a free month it is on the free month.
+ * so the suite sees what a real account with that record would. A pretend shaper held on the top tier stands for an
+ * account held for good (the site owner's own, or a plan given with no end date): its grant is the top tier with no
+ * end date, so it shows no free month (D-21). Any other pretend shaper has no grant at all, so beside a free month it
+ * is on the free month.
+ *
+ * **What the stand-in hands Your plan (plan 30-04).** `standInPlanFacts` answers the three things the plan's view is
+ * made from for one of the stand-in's choices: the stored plan, the grant, and where the pretend shaper stands as an
+ * early user. For the choices that are not early users they are exactly what the stand-in has always handed. For an
+ * early user the grant is the top tier with no end date only when the pretend shaper is held on the top tier, and none
+ * otherwise, so a free month reads as a free month and never as a plan given for nothing; and the two early choices
+ * that pay carry the founders' price of their own plan, read from the price list through the guard here, because the
+ * stand-in's own file may not know a price.
  *
  * **Where this file sits, and who may import it.** At the root of `lib/`, beside `lib/entitlements-server.ts`, and not
  * in the billing folder: the pricing page's server file may import no file from that folder
@@ -42,12 +53,13 @@ import { cache } from "react";
 import { billingStandInForRequest } from "@/lib/billing-stand-in-server";
 import { billingStandInFacts, billingStandInLaunch, type BillingStandInChoice } from "@/lib/billing/billing-stand-in";
 import { foundersCents, foundersOfferAt } from "@/lib/billing/founders-guard";
+import type { GrantFacts, PlanFacts } from "@/lib/billing/plan-view";
 import { resolveEntitlements } from "@/lib/entitlements-server";
 import type { EarlyUserView } from "@/lib/entitlements/founding";
 import { earlyStanding, heldForGood, type AccountRecord, type EarlyStanding } from "@/lib/entitlements/reader";
 import { TIER_IDS, type TierId } from "@/lib/entitlements/tier-table";
 
-/** The top tier: the one a pretend shaper must be held on to play an account marked by hand. */
+/** The top tier: the one a pretend shaper must be held on to stand for an account held for good. */
 const TOP_TIER: TierId = TIER_IDS[TIER_IDS.length - 1];
 
 /**
@@ -78,6 +90,39 @@ export function standInEarlyStanding(choice: BillingStandInChoice, heldTier: Tie
  */
 export function standInHeldForGood(choice: BillingStandInChoice, heldTier: TierId, now: Date): boolean {
   return heldForGood(standInEarlyRecord(choice, heldTier, now), now);
+}
+
+/** What the stand-in hands Your plan for one choice: the three things the plan's view is made from. */
+export interface StandInPlanFacts {
+  /** The stored plan, as the account record would hold it. An early user's paid plan carries the price it really pays. */
+  row: PlanFacts;
+  /** The grant on the pretend record, or null for none. */
+  grant: GrantFacts | null;
+  /** Where the pretend shaper stands as an early user, or null for a choice that is not one. */
+  early: EarlyStanding | null;
+}
+
+/**
+ * What the suite's stand-in hands the plan's view (`planViewOf`) for a choice at `now` (plan 30-04). Never stored.
+ *
+ * A choice with no launch moment is not an early user: its row is the choice's paid facts and its grant is the tier
+ * the pretend shaper is drawn on, exactly as the stand-in has always handed them, with no standing.
+ *
+ * An early user's standing is the reader's own answer for the pretend record (`standInEarlyStanding`). Its grant is the
+ * top tier with no end date when the pretend shaper is held on the top tier (an account held for good: D-21), and none
+ * otherwise, so every other early choice shows what its record says. And its paid plan, where it has one, is at the
+ * founders' price for its own tier and period, as a plan an early user started at half price is.
+ */
+export function standInPlanFacts(choice: BillingStandInChoice, heldTier: TierId, now: Date): StandInPlanFacts {
+  const facts = billingStandInFacts(choice, now);
+  if (billingStandInLaunch(choice, now) === null) return { row: facts, grant: { grantTier: heldTier, grantEndsAt: null }, early: null };
+
+  const paysFor = facts.paidStatus === null ? null : foundersCents(facts.paidTier, facts.paidInterval);
+  return {
+    row: paysFor === null ? facts : { ...facts, paidAmountCents: paysFor },
+    grant: heldTier === TOP_TIER ? { grantTier: TOP_TIER, grantEndsAt: null } : null,
+    early: standInEarlyStanding(choice, heldTier, now),
+  };
 }
 
 /** The four founders' prices in cents, or null when the price list does not hold all four. */
@@ -116,7 +161,7 @@ export async function resolveEarlyUserNow(): Promise<EarlyUserView | null> {
     const choice = await billingStandInForRequest();
     if (choice === null) return null;
     const now = new Date();
-    // A pretend shaper held on the top tier plays an account marked by hand: shown nothing, as a real one is.
+    // A pretend shaper held on the top tier stands for an account held for good: shown nothing, as a real one is.
     if (standInHeldForGood(choice, entitlements.tier, now)) return null;
     return earlyUserViewOf(standInEarlyStanding(choice, entitlements.tier, now));
   }
