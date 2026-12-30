@@ -270,11 +270,19 @@ export function moveUpPlanLike(subscription: Stripe.Subscription): MoveUpPlanLik
     status: subscription.status,
     cancel_at: subscription.cancel_at ?? null,
     cancel_at_period_end: subscription.cancel_at_period_end === true,
+    // The moment its billing is counted from, and (below) its price's own figure: what the one rule for a plan
+    // bought in the free month and not yet charged reads (plan 30-12). Nothing of the card or the bill.
+    billing_cycle_anchor: typeof subscription.billing_cycle_anchor === "number" ? subscription.billing_cycle_anchor : null,
     items: {
       data: subscription.items.data.map((item) => ({
         id: item.id,
         current_period_end: item.current_period_end,
-        price: { id: item.price.id, product: idOf(item.price.product), recurring: item.price.recurring ? { interval: item.price.recurring.interval } : null },
+        price: {
+          id: item.price.id,
+          product: idOf(item.price.product),
+          recurring: item.price.recurring ? { interval: item.price.recurring.interval } : null,
+          unit_amount: item.price.unit_amount ?? null,
+        },
       })),
     },
   };

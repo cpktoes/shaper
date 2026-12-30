@@ -131,6 +131,8 @@ describe("a signed-in early user, from their own record", () => {
       cents: ALL_FOUR,
       freeMonthEnds: dates.freeUntil.toISOString(),
       firstPaymentAt: PAID_UP.paidPeriodEnd.toISOString(),
+      // Plan 30-12 added this on purpose: which plan that first payment is for, named only where there is one.
+      firstPaymentTier: PAID_UP.paidTier,
     });
   });
 
@@ -240,6 +242,18 @@ describe("the view a standing is worth", () => {
     expect(earlyUserViewOf(bought)).toMatchObject({ freeUntil: null, freeMonthEnds: ends.toISOString(), firstPaymentAt: ends.toISOString() });
     // Past the free month: neither.
     expect(earlyUserViewOf(at(40))).toMatchObject({ freeUntil: null, freeMonthEnds: null, firstPaymentAt: null });
+  });
+
+  it("which plan a first payment is for rides along only beside that payment: the page words the top plan as taking the lower one's place by it (plan 30-12)", () => {
+    const ends = foundingDates(daysFromNow(-10))!.freeUntil;
+    for (const paidTier of ["low", "high"] as const) {
+      const bought = earlyUserViewOf(at(10, { paidTier, paidStatus: "active", paidPeriodEnd: ends }))!;
+      expect(bought.firstPaymentTier).toBe(paidTier);
+      expect(Object.keys(bought).sort()).toEqual(["cents", "firstPaymentAt", "firstPaymentTier", "freeMonthEnds", "freeUntil", "halfPriceUntil"]);
+    }
+    // Nothing paid for, and a plan that was charged the day it was bought: no such name at all.
+    expect(Object.keys(earlyUserViewOf(at(10))!)).not.toContain("firstPaymentTier");
+    expect(Object.keys(earlyUserViewOf(at(10, { paidTier: "low", paidStatus: "active", paidPeriodEnd: new Date(ends.getTime() + 30 * 24 * 60 * 60 * 1000) }))!)).not.toContain("firstPaymentTier");
   });
 });
 

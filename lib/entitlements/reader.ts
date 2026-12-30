@@ -235,6 +235,12 @@ export interface EarlyStanding {
    * end. Null for an account with no such plan, and once the payment's moment has come.
    */
   firstPaymentAt?: Date | null;
+  /**
+   * Which stored plan that first payment is for (plan 30-12). Named only beside a first payment's moment, and only
+   * when the stored tier is one of the two paid plans. It is what lets the top plan be bought in the lower one's
+   * place before anything is charged.
+   */
+  firstPaymentTier?: PaidTierId | null;
 }
 
 /**
@@ -254,6 +260,7 @@ export interface EarlyStanding {
  *   the month is open, Stripe's word for the stored plan is `active` or `trialing`, and that end is still ahead and no
  *   later than the free month's end, counted in the whole seconds Stripe counts in. Cancelled or not. A plan that
  *   renews later than the free month ends was charged the day it was bought, and has no first payment ahead.
+ * - `firstPaymentTier` is the stored plan that payment is for, named only where there is such a payment (plan 30-12).
  *
  * The dates and both windows come from `foundingWindow`, the one rule for them. The ends count as every end here does:
  * one second before, the window is open, and at the end moment it is closed.
@@ -266,12 +273,15 @@ export function earlyStanding(record: AccountRecord | null, now: Date): EarlySta
   if (!(now.getTime() >= window.dates.launchAt.getTime())) return null;
   const onTheFreeMonth = window.freeMonthOpen && liveGrantTier(record, now) === null && paidStanding(record, now) === null;
   const freeMonthEnds = window.freeMonthOpen ? window.dates.freeUntil : null;
+  const firstPaymentAt = firstPaymentAhead(record, freeMonthEnds, now);
+  const firstPaymentTier = firstPaymentAt === null ? null : (PAID_TIERS.find((tier) => tier === record.paidTier) ?? null);
   return {
     freeUntil: onTheFreeMonth ? window.dates.freeUntil : null,
     halfPriceUntil: window.halfPriceOpen ? window.dates.halfPriceUntil : null,
     halfPriceEndedAt: window.halfPriceOpen ? null : window.dates.halfPriceUntil,
     freeMonthEnds,
-    firstPaymentAt: firstPaymentAhead(record, freeMonthEnds, now),
+    firstPaymentAt,
+    ...(firstPaymentTier === null ? {} : { firstPaymentTier }),
   };
 }
 

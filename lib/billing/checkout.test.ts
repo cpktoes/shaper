@@ -794,6 +794,8 @@ describe("an early user's offer: the server alone picks the price (Phase 30, D-0
           text: agreementText(plan.lookupKey, TERMS_DAY),
           version: NORMAL_VERSION,
           firstPaymentAt: null,
+          // Plan 30-12 added this on purpose: the normal offer never takes the place of a plan.
+          replacesLowerPlan: false,
         });
       }
     });

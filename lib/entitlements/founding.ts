@@ -81,6 +81,11 @@ export interface EarlyUserView {
   freeMonthEnds?: string | null;
   /** When a plan bought in the free month is first paid for, while that is still ahead. Left out or null where there is none. */
   firstPaymentAt?: string | null;
+  /**
+   * Which of the two paid plans that first payment is for (plan 30-12): the window says the top plan takes the lower
+   * one's place only for an account whose lower plan was bought and not yet charged. Left out where there is none.
+   */
+  firstPaymentTier?: "low" | "high" | null;
 }
 
 /** A time that can be compared, or null: only a real Date that is a real time counts. */

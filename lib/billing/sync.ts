@@ -15,6 +15,16 @@
  *    the one guarded write of step 4, so an early user's half price is stored as it is charged. A plan an early user
  *    bought in their free month is the one plan stored before any bill is paid (plan 30-11, D-24): the rule for it is
  *    `opensBeforeFirstCharge`, and it is handed the account's own launch moment and this read's stamp.
+ *
+ *    **The lower plan gives way to the top one (plan 30-12, D-24).** An early user who bought the lower plan in the
+ *    free month, was charged nothing, and then bought the top plan holds two plans for a moment. Before step 3, when
+ *    Stripe lists exactly two live plans, one on the top plan and one on the lower, each a plan bought in the free
+ *    month whose first payment is still ahead by that same rule, and the lower one's latest bill is not paid, the
+ *    lower one is ended (`deps.ending`) and the list is asked for again. Nothing was charged for it, so nothing is
+ *    refunded and no bill is voided. A plan Stripe had already ended is no failure. A request that fails is logged
+ *    in one fixed line, the read goes on with both plans (the top one governs, two are counted and the founder is
+ *    told of two plans), and the next read tries again. No other shape of plans is ever ended by a read: not a plan
+ *    with a paid bill, not one at the usual price, not one whose first payment's moment has come, not three plans.
  * 4. Write them, only where the record was last written from an earlier read (`lib/db/billing-writes.ts`). So two
  *    reads that cross can only end with the newer one stored.
  * 5. Tell the founder what that write changed (plan 29-04, D-09): a new plan, a move up, a cancellation, a second
@@ -37,10 +47,22 @@
  */
 
 import type { BillingRow, BillingStore, PlanCopy } from "@/lib/db/billing-writes";
-import { foundingDates } from "@/lib/entitlements/founding";
+import { FREE_MONTH_TIER, foundingDates } from "@/lib/entitlements/founding";
 import { paidStanding, type PaidStanding } from "@/lib/entitlements/reader";
+import type { PlanEndingStripe } from "./end-plan";
 import { planChangesOf, type PlanChange, type PlanSnapshot } from "./plan-change";
-import { countedPlans, governingSubscription, paidFactsFrom, type PaidFacts, type StripeSubscriptionLike } from "./plan-state";
+import {
+  countedPlans,
+  governingSubscription,
+  hasNoPaidBill,
+  isLiveStatus,
+  opensBeforeFirstCharge,
+  paidFactsFrom,
+  tierOfSubscription,
+  type FirstChargeContext,
+  type PaidFacts,
+  type StripeSubscriptionLike,
+} from "./plan-state";
 
 /** A price as far as the app reads one. Every name is Stripe's own. */
 export interface StripePriceLike {
@@ -111,6 +133,12 @@ export interface SyncDeps {
    * it answers is never read, and nothing it throws reaches the caller.
    */
   notify: (change: PlanChange, stripeCustomerId: string) => void | Promise<void>;
+  /**
+   * The one request that ends a plan at once, with no refund and no last bill (plan 30-12). A read uses it for one
+   * thing only: the lower plan that gives way to the top one, when neither has been charged (see the header). The
+   * server's own dependencies always carry it (`server-deps.ts`). Left out, a read ends nothing.
+   */
+  ending?: Pick<PlanEndingStripe, "cancelSubscriptionNow">;
 }
 
 export type SyncOutcome =
@@ -166,6 +194,21 @@ function snapshotOf(copy: PlanCopy): PlanSnapshot {
   };
 }
 
+/**
+ * The lower plan that gives way to the top one (plan 30-12), or null. Only this exact shape: two live plans, each one
+ * bought in the free month with its first payment still ahead by the one rule for that, one on the top plan and one on
+ * the lower, and nothing paid on the lower one's latest bill.
+ */
+function planThatGivesWay(subscriptions: readonly StripeSubscriptionLike[], firstCharge: FirstChargeContext): StripeSubscriptionLike | null {
+  const live = subscriptions.filter((subscription) => isLiveStatus(subscription.status));
+  if (live.length !== 2) return null;
+  if (!live.every((subscription) => opensBeforeFirstCharge(subscription, firstCharge))) return null;
+  const lower = live.find((subscription) => tierOfSubscription(subscription) === FREE_MONTH_TIER);
+  const top = live.find((subscription) => tierOfSubscription(subscription) !== FREE_MONTH_TIER);
+  if (lower === undefined || top === undefined) return null;
+  return hasNoPaidBill(lower) ? lower : null;
+}
+
 /** What a set of facts is worth at a moment, asked of the reader's own rule. */
 export function standingOf(facts: PaidFacts, now: Date): PaidStanding | null {
   return paidStanding(
@@ -194,10 +237,27 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
   // never after it answers: an answer can only be as old as its question, so a stamp from before the question never
   // claims to be fresher than it is.
   const fetchedAt = deps.now();
-  const subscriptions = await deps.stripe.listSubscriptions(stripeCustomerId);
+  let subscriptions = await deps.stripe.listSubscriptions(stripeCustomerId);
   // What the rule for a plan bought in the free month needs: the account's own launch moment, its free month's end,
   // and the stamp above as the time of the read.
   const dates = foundingDates(before.foundingLaunchAt);
+  const firstCharge: FirstChargeContext = { launchAt: dates?.launchAt ?? null, freeMonthEnds: dates?.freeUntil ?? null, now: fetchedAt };
+
+  // The lower plan gives way to the top one, when neither has been charged. Ended before anything is written, and the
+  // list asked for again, so what is stored is what Stripe holds after it.
+  const givesWay = deps.ending === undefined ? null : planThatGivesWay(subscriptions, firstCharge);
+  if (deps.ending !== undefined && givesWay !== null) {
+    try {
+      // False for a plan Stripe had already ended: another read got there first, and that is fine.
+      await deps.ending.cancelSubscriptionNow(givesWay.id);
+    } catch {
+      // The read goes on with both plans, and the next read tries again. One fixed line: what Stripe said could name
+      // the customer.
+      console.error("billing: the lower plan that gives way to the top plan could not be ended; the next read tries again");
+    }
+    subscriptions = await deps.stripe.listSubscriptions(stripeCustomerId);
+  }
+
   const facts = paidFactsFrom(
     governingSubscription(subscriptions),
     {
@@ -207,7 +267,7 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
       pastDueSince: before.pastDueSince,
       amountCents: before.paidAmountCents,
     },
-    { launchAt: dates?.launchAt ?? null, freeMonthEnds: dates?.freeUntil ?? null, now: fetchedAt },
+    firstCharge,
   );
   const live = countedPlans(subscriptions);
 

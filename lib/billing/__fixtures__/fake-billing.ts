@@ -30,6 +30,10 @@
  *   Stripe taking that first payment, paid or failed. What the real Stripe reports before the first payment has not
  *   been seen, so no rule of the app may rest on the period or the missing bill played here.
  *
+ * - **The lower plan that gives way** (plan 30-12): `deps` carries the request that ends a plan, as the server's own
+ *   dependencies do, so a read can end the lower plan once the top one is bought. It is `ending`'s own, over the same
+ *   pretend plans, and is listed in `calls` like every other request.
+ *
  * `calls` lists everything asked of either, in order, so a test can hold that the consent row was written before the
  * checkout was made, or that Stripe was not asked at all.
  */
@@ -486,6 +490,7 @@ export function fakeBilling(): FakeBilling {
       notify: (change, stripeCustomerId) => {
         notes.push({ change, stripeCustomerId });
       },
+      ending,
     },
     calls,
     notes,

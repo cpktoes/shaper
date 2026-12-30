@@ -20,7 +20,9 @@
  *   declined card from handing out a plan, on a first purchase and on a move up alike.
  * - **One exception: a plan an early user bought in their free month** (Phase 30, plan 30-11; the founder's ruling
  *   D-24). Its card was taken and nothing is charged until the free month ends, so there is no paid bill to wait for.
- *   `opensBeforeFirstCharge` is the one rule that says a plan is such a plan, and `paidFactsFrom` is its one caller.
+ *   `opensBeforeFirstCharge` is the one rule that says a plan is such a plan. `paidFactsFrom` calls it here; three
+ *   doors each call it once more (plan 30-12): the checkout's look at the one live plan (`checkout.ts`), the read's
+ *   ending of the plan that gives way (`sync.ts`) and the move up's standing (`move-up.ts`). A test names all four.
  *   Where it holds, the tier Stripe has is written though no bill is paid, and the paid time is written as ending at
  *   the first payment's own moment, whatever period Stripe reports before it. The rule holds only while that moment
  *   is still ahead: from then on the plan is read like any other.
@@ -159,8 +161,21 @@ export function tierOfProduct(productId: unknown): Tier | null {
   return PRODUCTS.find((product) => product.id === productId)?.tier ?? null;
 }
 
+/**
+ * A plan as far as the rule for one bought in the free month reads it (`opensBeforeFirstCharge`): Stripe's word for
+ * its state, the moment its billing is counted from, and each item's price with its product, its period and its
+ * figure. A plan as a sync reads one fits, and so does a plan cut down for moving up (`MoveUpPlanLike`).
+ */
+export interface FirstChargePlanLike {
+  status: string;
+  billing_cycle_anchor?: number | null;
+  items: {
+    data: readonly { price: { unit_amount?: number | null; product: string | { id: string }; recurring: { interval: string } | null } }[];
+  };
+}
+
 /** The tier of the plan's first item, or null when it has no item or the item is on some other product. */
-function tierOfSubscription(subscription: StripeSubscriptionLike): Tier | null {
+export function tierOfSubscription(subscription: Pick<FirstChargePlanLike, "items">): Tier | null {
   const product = subscription.items.data[0]?.price.product;
   return tierOfProduct(typeof product === "string" ? product : product?.id);
 }
@@ -276,7 +291,7 @@ function timeOfDate(value: unknown): number | null {
  * Nothing here rests on what Stripe reports for the plan's period or its bill before the first payment: neither is
  * read.
  */
-export function opensBeforeFirstCharge(subscription: StripeSubscriptionLike | null, context: FirstChargeContext | null | undefined): boolean {
+export function opensBeforeFirstCharge(subscription: FirstChargePlanLike | null, context: FirstChargeContext | null | undefined): boolean {
   if (subscription === null || context === null || context === undefined) return false;
   const launch = timeOfDate(context.launchAt);
   const freeMonthEnds = timeOfDate(context.freeMonthEnds);
@@ -297,6 +312,17 @@ export function opensBeforeFirstCharge(subscription: StripeSubscriptionLike | nu
   if (tier === null || interval === null) return false;
   const early = PRICES.find((price) => price.set === "founders" && price.tier === tier && price.interval === interval);
   return early !== undefined && centsOf(item.price.unit_amount) === early.cents;
+}
+
+/**
+ * True when nothing has been paid on a plan's latest bill: Stripe sent no bill at all, or a bill that is not paid.
+ * A bill named only by its id was not read, so it is taken for paid: a plan is only ever treated as one nobody was
+ * charged for when that is known (plan 30-12).
+ */
+export function hasNoPaidBill(subscription: Pick<StripeSubscriptionLike, "latest_invoice">): boolean {
+  const bill = subscription.latest_invoice;
+  if (bill === null) return true;
+  return typeof bill === "object" && bill.status !== "paid";
 }
 
 /**
