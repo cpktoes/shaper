@@ -588,7 +588,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
-- [ ] 30-12-PLAN.md — A change of mind before the first payment at every door: from GOOD to EPIC right away with the GOOD plan kept until the EPIC purchase is finished, cancelling, a deleted account; what the founder is told; the two tools for his sitting
+- [x] 30-12-PLAN.md — A change of mind before the first payment at every door: from GOOD to EPIC right away with the GOOD plan kept until the EPIC purchase is finished, cancelling, a deleted account; what the founder is told; the two tools for his sitting
 
 **Wave 8** *(blocked on Wave 7 completion)*
 
