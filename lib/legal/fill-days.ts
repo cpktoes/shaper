@@ -1,11 +1,13 @@
 /**
- * The two days of the new terms and privacy pages (Phase 31, D-06, D-11): how they are filled in, and how they are read
+ * The days of the new terms and privacy pages (Phase 31, D-06, D-11): how they are filled in, and how they are read
  * back. The new pages wait as drafts with a slot where each day will stand. On go-live day one command
- * (`scripts/fill-legal-days.ts`) fills both slots by the rule here and writes the live pages. Nobody types a day into a
+ * (`scripts/fill-legal-days.ts`) fills the slots by the rule here and writes the live pages. Nobody types a day into a
  * page by hand.
  *
- * The notice day is the day both pages go live; it stands on each page's Effective date line. The new-terms day is the
- * day the new terms reach an account that already exists; it stands on the terms' dated line only.
+ * The notice day is the day both pages go live; it stands on the terms' Effective date line. The new-terms day is the
+ * day the new terms reach an account that already exists; it stands on the same line. The privacy page has a day of its
+ * own, the day after the notice day, because the page it replaces promises notice before a change takes effect. It is
+ * worked out here and never typed, and it is also the first day the email may go.
  *
  * Pure: it reads no file, no setting and no clock. Every day is read and written by `lib/launch/calendar-day.ts`.
  */
@@ -16,6 +18,7 @@ import { termsEffectiveDay } from "./documents";
 /** What the drafts hold where each day will stand. */
 export const NOTICE_DAY_SLOT = "[NOTICE DAY]";
 export const NEW_TERMS_DAY_SLOT = "[NEW TERMS DAY]";
+export const NEW_PRIVACY_DAY_SLOT = "[NEW PRIVACY DAY]";
 
 /*
  * Why the new terms start 15 days after the notice day at the soonest, and not 14: the terms promise 14 days' notice of
@@ -31,6 +34,11 @@ export const PAGES_LIVE_BEFORE_EMAIL_DAYS = 1;
 
 /** The fewest days from the notice day to the new-terms day. */
 export const EARLIEST_NEW_TERMS_GAP_DAYS = PAGES_LIVE_BEFORE_EMAIL_DAYS + NEW_TERMS_NOTICE_DAYS;
+
+/** The day the new privacy page takes effect: a day after it is posted, which is the first day the email may go. */
+export function newPrivacyDayFor(noticeDay: string): string {
+  return addDays(noticeDay, PAGES_LIVE_BEFORE_EMAIL_DAYS);
+}
 
 /** Why a page was not filled in, as one plain sentence. */
 export class LegalDaysRefusal extends Error {
@@ -60,7 +68,7 @@ export function slotLeftIn(markdown: string): string | null {
  */
 export function fillLegalDays(draft: string, { noticeDay, newTermsDay }: LegalDays): string {
   if (parseCalendarDay(noticeDay) === null) throw new LegalDaysRefusal(`The notice day ${JSON.stringify(noticeDay)} is not a real day written like 2027-01-05.`);
-  let filled = draft.replaceAll(NOTICE_DAY_SLOT, longDayText(noticeDay));
+  let filled = draft.replaceAll(NOTICE_DAY_SLOT, longDayText(noticeDay)).replaceAll(NEW_PRIVACY_DAY_SLOT, longDayText(newPrivacyDayFor(noticeDay)));
 
   if (draft.includes(NEW_TERMS_DAY_SLOT)) {
     if (newTermsDay === undefined) throw new LegalDaysRefusal("This page needs the new-terms day as well, and none was given.");
@@ -78,8 +86,11 @@ export function fillLegalDays(draft: string, { noticeDay, newTermsDay }: LegalDa
   return filled;
 }
 
-/** The day the pages went live, from a page's own Effective date line, as `YYYY-MM-DD`; null when it holds no real day. */
-export function noticeDayOf(markdown: string): string | null {
+/**
+ * The day on a page's own Effective date line, as `YYYY-MM-DD`; null when it holds no real day. On the terms it is the
+ * notice day, the day both pages went live. On the privacy page it is that page's own day, the day after.
+ */
+export function effectiveDayOf(markdown: string): string | null {
   return calendarDayOfLongText(termsEffectiveDay(markdown));
 }
 

@@ -14,7 +14,7 @@ import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { SITE_URL } from "@/lib/site/metadata";
 import { LEGAL_DRAFTS, filledPagesFault, firstLineThatDiffers, legalStateOf, liveLegalState, readDrafts, readLivePages, type LegalPages } from "./__fixtures__/legal-state";
 import { legalOutline, termsEffectiveDay } from "./documents";
-import { EARLIEST_NEW_TERMS_GAP_DAYS, NEW_TERMS_NOTICE_DAYS, fillLegalDays, newTermsDayOf, noticeDayOf } from "./fill-days";
+import { EARLIEST_NEW_TERMS_GAP_DAYS, NEW_TERMS_NOTICE_DAYS, effectiveDayOf, fillLegalDays, newTermsDayOf } from "./fill-days";
 
 /**
  * The new terms and privacy page, waiting as drafts (Phase 31, LEGAL-01, LEGAL-02), and the guard on the two live ones.
@@ -72,7 +72,7 @@ describe("the guard: the live pages are today's, or the drafts filled in, and no
 
   it("refuses a draft put live as it is, and any slot left in either page", () => {
     expect(filledPagesFault(drafts, drafts)).toContain("content/legal/terms.md still holds the slot [NOTICE DAY]");
-    expect(filledPagesFault({ ...filled, privacy: drafts.privacy }, drafts)).toContain("content/legal/privacy.md still holds the slot [NOTICE DAY]");
+    expect(filledPagesFault({ ...filled, privacy: drafts.privacy }, drafts)).toContain("content/legal/privacy.md still holds the slot [NEW PRIVACY DAY]");
     expect(filledPagesFault({ ...filled, terms: filled.terms.replace("January 20, 2027", SLOTS.newTermsDay) }, drafts)).toContain(SLOTS.newTermsDay);
   });
 
@@ -86,12 +86,20 @@ describe("the guard: the live pages are today's, or the drafts filled in, and no
     }
   });
 
-  it("refuses new terms with too little notice, and two pages of different days", () => {
+  it("dates the privacy page the day after the terms, and refuses any other day on it", () => {
+    expect([effectiveDayOf(filled.terms), effectiveDayOf(filled.privacy)]).toEqual(["2027-01-05", "2027-01-06"]);
+    for (const day of ["January 5, 2027", "January 7, 2027", "January 20, 2027"]) {
+      const other = { ...filled, privacy: filled.privacy.replace("January 6, 2027", day) };
+      expect(filledPagesFault(other, drafts), day).toContain("content/legal/privacy.md is not dated the day after content/legal/terms.md");
+    }
+  });
+
+  it("refuses new terms with too little notice, and two pages filled on different days", () => {
     const tooSoon = addDays(days.noticeDay, EARLIEST_NEW_TERMS_GAP_DAYS - 1);
     expect(tooSoon).toBe("2027-01-19");
     expect(filledPagesFault({ ...filled, terms: filled.terms.replace("January 20, 2027", "January 19, 2027") }, drafts)).toContain("too soon");
     const other = fillLegalDays(drafts.privacy, { noticeDay: "2027-01-06" });
-    expect(filledPagesFault({ ...filled, privacy: other }, drafts)).toContain("is not dated the same day");
+    expect(filledPagesFault({ ...filled, privacy: other }, drafts)).toContain("is not dated the day after");
   });
 
   // Needs today's pages to stand beside a filled one, so it runs while they are still here.
@@ -113,9 +121,9 @@ describe("the drafts wait, with their slots, and no page serves them", () => {
     expect(drafts.terms.match(/\[[^\]\n]*\]/g)).toEqual([SLOTS.noticeDay, SLOTS.newTermsDay]);
   });
 
-  it("the privacy page holds the notice day's slot once, on the dated line, and no other", () => {
-    expect(lineOpening(drafts.privacy, "Effective date:")).toContain(SLOTS.noticeDay);
-    expect(drafts.privacy.match(/\[[^\]\n]*\]/g)).toEqual([SLOTS.noticeDay]);
+  it("the privacy page holds the slot for its own day once, on the dated line, and no other", () => {
+    expect(lineOpening(drafts.privacy, "Effective date:")).toContain(SLOTS.newPrivacyDay);
+    expect(drafts.privacy.match(/\[[^\]\n]*\]/g)).toEqual([SLOTS.newPrivacyDay]);
   });
 
   it("neither the server's reader, nor the build's list of files, nor any screen names a draft", () => {
@@ -163,7 +171,7 @@ describe("each draft is the founder's own file with the words page's lines in it
     expect(firstLineThatDiffers(drafts.terms, expected), "the first line that differs").toBeNull();
   });
 
-  it("the privacy page: the slot's name, one sentence of Your plan and what Resend sees", () => {
+  it("the privacy page: the dated line, one sentence of Your plan and what Resend sees", () => {
     const sentence = "We also keep any plan we've given you for nothing, and when it ends.";
     let expected = withLine(foundersFile("privacy-draft.md"), "Effective date:", () => wordsOf("P1"));
     expect(countOf(expected, sentence)).toBe(1);
@@ -181,7 +189,7 @@ describe("each draft is the founder's own file with the words page's lines in it
 
   it("the days go into the words page's own dated line and read back from it", () => {
     const terms = fillLegalDays(drafts.terms, { noticeDay: "2027-01-05", newTermsDay: "2027-01-20" });
-    expect([noticeDayOf(terms), newTermsDayOf(terms)]).toEqual(["2027-01-05", "2027-01-20"]);
+    expect([effectiveDayOf(terms), newTermsDayOf(terms)]).toEqual(["2027-01-05", "2027-01-20"]);
   });
 });
 
@@ -264,6 +272,10 @@ describe("the terms' facts are the app's", () => {
   // The day named is today's page's, so it can only be compared while today's page is still live.
   it.runIf(liveLegalState() === "frozen")("the older terms are named by today's page's own day", () => {
     expect(lineOpening(terms, "Effective date:")).toContain(`Until then the Terms dated ${termsEffectiveDay(readLivePages().terms)} apply to you.`);
+  });
+
+  it.runIf(liveLegalState() === "frozen")("the older privacy page is named by today's page's own day", () => {
+    expect(lineOpening(drafts.privacy, "Effective date:")).toContain(`Until then, our policy dated ${termsEffectiveDay(readLivePages().privacy)} applies.`);
   });
 
   it("LEGAL-01: a new price or a smaller plan is emailed 30 days ahead, starts only at a renewal, and can be cancelled first", () => {

@@ -28,7 +28,7 @@ import { launchDatesOf } from "@/lib/launch/launch-day";
 import { shortDayText } from "@/lib/launch/calendar-day";
 import { launchEmail, launchEmailRefusal } from "@/lib/launch/launch-email";
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
-import { newTermsDayOf, noticeDayOf } from "@/lib/legal/fill-days";
+import { effectiveDayOf, newTermsDayOf } from "@/lib/legal/fill-days";
 
 const USAGE = "Usage: npx --no-install tsx scripts/build-launch-email.ts --launch-day <YYYY-MM-DD> --send-day <YYYY-MM-DD> --out <folder>";
 const OPTIONS = ["--launch-day", "--send-day", "--out"] as const;
@@ -66,7 +66,7 @@ export function buildLaunchEmailCommand(args: readonly string[], root: string): 
 
   const terms = readFileSync(join(root, LEGAL_DOCUMENTS.terms.file), "utf8");
   const newTermsDay = newTermsDayOf(terms);
-  const refusal = launchEmailRefusal({ launchDay, sendDay, noticeDay: noticeDayOf(terms), newTermsDay });
+  const refusal = launchEmailRefusal({ launchDay, sendDay, noticeDay: effectiveDayOf(terms), newTermsDay });
   if (refusal !== null) return refused(refusal);
   const dates = launchDatesOf(launchDay);
   if (dates === null || newTermsDay === null) return refused("The days could not be worked out.");

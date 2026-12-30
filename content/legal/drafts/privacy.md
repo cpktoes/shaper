@@ -1,7 +1,7 @@
 # Privacy Policy
 
 **Shaper Assistant** (shaperassistant.com)
-Effective date: [NOTICE DAY]
+Effective date: [NEW PRIVACY DAY]. Until then, our policy dated December 24, 2026 applies.
 
 This policy explains what information Shaper Assistant collects, why, and who else sees it. The short version: we collect what we need to run your account and save your designs, we don't sell it, and you can delete it.
 

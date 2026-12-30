@@ -108,10 +108,10 @@ describe("the founder's words page", () => {
     expect(wordsOf(key)).toContain(EARLY_USER_RULE);
   });
 
-  it("holds no square-bracket slot but the six known ones, and uses every one of them", () => {
+  it("holds no square-bracket slot but the seven known ones, and uses every one of them", () => {
     const known: readonly string[] = Object.values(SLOTS);
     const slotsIn = (words: string) => words.match(/\[[^\]]*\]/g) ?? [];
-    expect(known).toHaveLength(6);
+    expect(known).toHaveLength(7);
     expect(found((words) => slotsIn(words).filter((slot) => !known.includes(slot)))).toEqual([]);
     expect(new Set(entries().flatMap(([, words]) => slotsIn(words)))).toEqual(new Set(known));
   });

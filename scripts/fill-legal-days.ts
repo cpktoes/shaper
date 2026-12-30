@@ -1,5 +1,5 @@
 /**
- * PUTS THE NEW TERMS AND PRIVACY PAGE LIVE: fills the two days into the drafts and writes the two live pages.
+ * PUTS THE NEW TERMS AND PRIVACY PAGE LIVE: fills the days into the drafts and writes the two live pages.
  *
  * WHO RUNS IT, AND WHEN
  * An agent, on the founder's word, on the day the new pages go live. Never before that day, and never on a branch that
@@ -12,7 +12,7 @@
  *   npx --no-install tsx scripts/fill-legal-days.ts --notice-day 2027-01-05 --new-terms-day 2027-01-20
  *
  * The notice day is the day the pages go live. The new-terms day is the day the new terms reach an account that already
- * exists. The rule for both is in `lib/legal/fill-days.ts`. Anything it refuses ends here with exit code 1, its reason in
+ * exists. The privacy page's own day is not typed: it is the day after the notice day. The rule for all three is in `lib/legal/fill-days.ts`. Anything it refuses ends here with exit code 1, its reason in
  * one sentence, and neither page written.
  *
  * WHAT IT TOUCHES
@@ -25,7 +25,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { addDays, longDayText } from "@/lib/launch/calendar-day";
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
-import { LegalDaysRefusal, NEW_TERMS_NOTICE_DAYS, PAGES_LIVE_BEFORE_EMAIL_DAYS, fillLegalDays, newTermsDayOf, noticeDayOf, type LegalDays } from "@/lib/legal/fill-days";
+import { LegalDaysRefusal, NEW_TERMS_NOTICE_DAYS, PAGES_LIVE_BEFORE_EMAIL_DAYS, effectiveDayOf, fillLegalDays, newPrivacyDayFor, newTermsDayOf, type LegalDays } from "@/lib/legal/fill-days";
 
 const USAGE = "Usage: npx --no-install tsx scripts/fill-legal-days.ts --notice-day <YYYY-MM-DD> --new-terms-day <YYYY-MM-DD> [--check]";
 
@@ -77,9 +77,10 @@ export function fillLegalDaysCommand(args: readonly string[], root: string): { e
     const files = [LEGAL_DOCUMENTS.terms.file, LEGAL_DOCUMENTS.privacy.file] as const;
     // Both pages are filled before either is written, so a refusal leaves both as they were.
     const [terms, privacy] = files.map((file) => fillLegalDays(readDraft(root, file), days));
-    const noticeDay = noticeDayOf(terms);
+    const noticeDay = effectiveDayOf(terms);
+    const privacyDay = effectiveDayOf(privacy);
     const newTermsDay = newTermsDayOf(terms);
-    if (noticeDay === null || newTermsDay === null || noticeDayOf(privacy) !== noticeDay) {
+    if (noticeDay === null || newTermsDay === null || privacyDay === null || privacyDay !== newPrivacyDayFor(noticeDay)) {
       throw new CommandRefusal("The drafts' dated lines do not read back as the days that were filled in, so neither page was written.");
     }
     if (!check) {
@@ -90,6 +91,7 @@ export function fillLegalDaysCommand(args: readonly string[], root: string): { e
       exitCode: 0,
       lines: [
         `The new pages go live on ${longDayText(noticeDay)} (the notice day).`,
+        `The new privacy page applies from ${longDayText(privacyDay)}, the day after.`,
         `The new terms reach an account that already exists on ${longDayText(newTermsDay)} (the new-terms day).`,
         `The email can be sent ${sendingDays(noticeDay, newTermsDay)}.`,
         "",

@@ -31,7 +31,8 @@ Nothing is chosen yet. Launch day is yours to pick; Jan 12, 2027 is suggested. F
 | Day | Where it goes | Who fills it in | How it is worked out | Your day |
 |---|---|---|---|---|
 | Launch day | One setting on Vercel, `SHAPER_LAUNCH_DAY`, written `YYYY-MM-DD` | You, for Production, on go-live day | You pick it: about a week after go-live day, and on the 1st to the 27th of a month | __________ |
-| Notice day | The top of the terms and of the privacy page | An agent, with the command below, on go-live day | It is go-live day itself | __________ |
+| Notice day | The top of the terms | An agent, with the command below, on go-live day | It is go-live day itself | __________ |
+| New privacy day | The top of the privacy page | The same command | The day after the notice day. Nobody types it | __________ |
 | New-terms day | The top of the terms, and the note on the site | The same command | The notice day plus 15, or later | __________ |
 | Email day | Your own calendar | You | From the notice day plus 1, to the new-terms day minus 14, and before launch day | __________ |
 | Last free day | Nowhere: the app works it out | Nobody types it | The day before launch day's date in the next month | __________ |
@@ -48,6 +49,10 @@ terms. So the new-terms day is never sooner than the notice day plus 15, and the
 
 An example: with launch day Jan 12, 2027, the last free day is Feb 11, 2027 and the half-price day is Mar 12, 2027. If the
 pages go live on Jan 5, 2027, the new-terms day can be Jan 20, 2027 or later, and the email can go from Jan 6, 2027.
+
+**Why the privacy page is dated a day later.** Today's page says a change is posted before it takes effect. The note on the
+site is that post, and it goes up on go-live day. The new page then applies from the next day, which is also the first day
+the email may go. (An agent's default of 2026-12-30. Say so if you would rather date both pages the same day.)
 
 **Pick the new-terms day with the email in mind.** With the earliest one, the email can go on one day only: the day after
 go-live day. Each day later gives you one more day to choose from.
@@ -70,7 +75,7 @@ The first four are an agent's, on your word. Do them on the day the branch is pu
 
 - [ ] Look first. This writes nothing:
       `npx --no-install tsx scripts/fill-legal-days.ts --notice-day <YYYY-MM-DD> --new-terms-day <YYYY-MM-DD> --check`
-      It says both days in words, and the days the email can go. You read them.
+      It says the three days in words, and the days the email can go. You read them.
 - [ ] The same line without `--check`. It writes the live terms and the live privacy page from the drafts.
 - [ ] Write the two older words pages again. Each quotes the terms' date:
       ```
@@ -85,7 +90,7 @@ The first four are an agent's, on your word. Do them on the day the branch is pu
       three open with the one setting.
 - [ ] Look at the live site:
       - the terms show the new date, and the day they reach existing accounts
-      - the privacy page shows the same new date
+      - the privacy page shows the day after that, and says the policy of December 24, 2026 applies until then
       - the pricing page opens to be read, shows the launch day, and has no button to buy
       - the FAQ opens, and its last link opens the pricing page
       - the foot of every page links to Pricing and FAQ, beside Terms and Privacy

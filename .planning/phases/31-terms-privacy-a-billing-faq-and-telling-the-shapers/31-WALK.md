@@ -29,7 +29,7 @@ cd ~/Code/shaper/.claude/worktrees/photo-trace-int/.planning/phases/31-terms-pri
   open -e ../../../content/legal/drafts/terms.md ../../../content/legal/drafts/privacy.md
   ```
 
-  You should see your own drafts. The days are still in square brackets, like [NOTICE DAY]. They are filled in on go-live day.
+  You should see your own drafts. The days are still in square brackets, like [NOTICE DAY]. They are filled in on go-live day. The privacy page has one new short sentence at the top: it applies from the day after it goes up, and it names the policy that applies until then.
 
 - [ ] **3. The thank-you email.**
 

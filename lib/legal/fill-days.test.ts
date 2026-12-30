@@ -10,17 +10,19 @@ import { LEGAL_DOCUMENTS, termsEffectiveDay } from "./documents";
 import {
   EARLIEST_NEW_TERMS_GAP_DAYS,
   LegalDaysRefusal,
+  NEW_PRIVACY_DAY_SLOT,
   NEW_TERMS_DAY_SLOT,
   NEW_TERMS_NOTICE_DAYS,
   NOTICE_DAY_SLOT,
   PAGES_LIVE_BEFORE_EMAIL_DAYS,
+  effectiveDayOf,
   fillLegalDays,
+  newPrivacyDayFor,
   newTermsDayOf,
-  noticeDayOf,
 } from "./fill-days";
 
 /**
- * The two days of the new terms and privacy pages, filled in by one rule and one command (Phase 31, D-06, D-11). The
+ * The days of the new terms and privacy pages, filled in by one rule and one command (Phase 31, D-06, D-11). The
  * pages in these tests are made up but for the last lines, which read the founder's own; the terms' dated line is the
  * words page's T1, so a change to its sentence fails here until the reader follows it.
  */
@@ -46,9 +48,10 @@ describe("the counts", () => {
     expect(EARLIEST_NEW_TERMS_GAP_DAYS).toBe(15);
   });
 
-  it("the two slots are the words page's own", () => {
+  it("the three slots are the words page's own", () => {
     expect(NOTICE_DAY_SLOT).toBe(SLOTS.noticeDay);
     expect(NEW_TERMS_DAY_SLOT).toBe(SLOTS.newTermsDay);
+    expect(NEW_PRIVACY_DAY_SLOT).toBe(SLOTS.newPrivacyDay);
   });
 });
 
@@ -61,8 +64,9 @@ describe("fillLegalDays", () => {
     expect(filled.match(/January 20, 2027/g)).toHaveLength(2);
   });
 
-  it("fills a page with no new-terms slot from the notice day alone, and ignores a new-terms day handed with it", () => {
-    const filled = PRIVACY.replace("[NOTICE DAY]", "January 5, 2027");
+  it("fills the privacy page from the notice day alone, with the day after it, and ignores a new-terms day handed with it", () => {
+    const filled = PRIVACY.replace("[NEW PRIVACY DAY]", "January 6, 2027");
+    expect(filled).not.toBe(PRIVACY);
     expect(fillLegalDays(PRIVACY, { noticeDay: "2027-01-05" })).toBe(filled);
     expect(fillLegalDays(PRIVACY, { noticeDay: "2027-01-05", newTermsDay: "2027-01-06" })).toBe(filled);
     expect(fillLegalDays(PRIVACY, { noticeDay: "2027-01-05", newTermsDay: "no day" })).toBe(filled);
@@ -123,15 +127,16 @@ describe("reading the days back", () => {
       const noticeDay = addDays("2026-12-30", step);
       const newTermsDay = addDays(noticeDay, EARLIEST_NEW_TERMS_GAP_DAYS + (step % 9));
       const terms = fillLegalDays(TERMS, { noticeDay, newTermsDay });
-      expect([noticeDayOf(terms), newTermsDayOf(terms)]).toEqual([noticeDay, newTermsDay]);
+      expect([effectiveDayOf(terms), newTermsDayOf(terms)]).toEqual([noticeDay, newTermsDay]);
       expect(termsEffectiveDay(terms)).toBe(longDayText(noticeDay));
-      expect(noticeDayOf(fillLegalDays(PRIVACY, { noticeDay }))).toBe(noticeDay);
+      expect(effectiveDayOf(fillLegalDays(PRIVACY, { noticeDay }))).toBe(newPrivacyDayFor(noticeDay));
+      expect(newPrivacyDayFor(noticeDay)).toBe(addDays(noticeDay, 1));
     }
   });
 
   it("gives neither day for a page whose slots are not filled", () => {
-    expect([noticeDayOf(TERMS), newTermsDayOf(TERMS)]).toEqual([null, null]);
-    expect([noticeDayOf(PRIVACY), newTermsDayOf(PRIVACY)]).toEqual([null, null]);
+    expect([effectiveDayOf(TERMS), newTermsDayOf(TERMS)]).toEqual([null, null]);
+    expect([effectiveDayOf(PRIVACY), newTermsDayOf(PRIVACY)]).toEqual([null, null]);
     expect(newTermsDayOf(TERMS.replace("[NOTICE DAY]", "January 5, 2027"))).toBeNull();
   });
 
@@ -147,9 +152,9 @@ describe("reading the days back", () => {
     expect(newTermsDayOf(text)).toBeNull();
   });
 
-  it("noticeDayOf gives no day for one that is not real", () => {
-    expect(noticeDayOf("Effective date: February 30, 2027")).toBeNull();
-    expect(noticeDayOf("")).toBeNull();
+  it("effectiveDayOf gives no day for one that is not real", () => {
+    expect(effectiveDayOf("Effective date: February 30, 2027")).toBeNull();
+    expect(effectiveDayOf("")).toBeNull();
   });
 });
 
@@ -183,6 +188,7 @@ describe("the command of go-live day", () => {
     expect(readFileSync(join(root, "content/legal/drafts/terms.md"), "utf8")).toBe(TERMS);
 
     const said = lines.join("\n");
+    expect(said).toContain("The new privacy page applies from January 6, 2027, the day after.");
     for (const part of ["January 5, 2027", "January 22, 2027", LEGAL_DOCUMENTS.terms.file, LEGAL_DOCUMENTS.privacy.file]) expect(said).toContain(part);
     const order = ["WRITE_PHASE29_WORDS=1 npx vitest run components/billing/phase29-words.test.ts", "WRITE_PHASE30_WORDS=1 npx vitest run components/billing/phase30-words.test.ts", "npm test", "Commit"];
     const places = order.map((part) => said.indexOf(part));
