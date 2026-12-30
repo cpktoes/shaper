@@ -592,7 +592,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 **Wave 8** *(blocked on Wave 7 completion)*
 
-- [ ] 30-13-PLAN.md — The seller's name and address out of both payment windows (D-25); the pricing page's buttons, the stand-ins and every early-user browser test for D-24
+- [x] 30-13-PLAN.md — The seller's name and address out of both payment windows (D-25); the pricing page's buttons, the stand-ins and every early-user browser test for D-24
 
 **Wave 9** *(blocked on Wave 8 completion)*
 
