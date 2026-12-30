@@ -10,11 +10,14 @@ import {
   earlyAccountFrom,
   earlyCheckFails,
   earlyCheckLines,
+  freeMonthMinutesTyped,
   handMarkEndings,
   heldMoments,
   launchVerdict,
+  LEAST_FREE_MONTH_MINUTES,
   momentText,
   momentTyped,
+  MOST_FREE_MONTH_MINUTES,
   payingAmong,
   planEarlyUsers,
   readEarlyOptions,
@@ -24,7 +27,8 @@ import {
   summariseEarlyCheck,
   writtenLines,
 } from "./early-users-plan";
-import { foundingDates } from "./founding";
+import { FIRST_PAYMENT_LEAD_MS, firstPaymentLaterAt } from "@/lib/billing/first-payment";
+import { foundingDates, foundingWindow } from "./founding";
 import { listingRefusal, pairingRefusal } from "./move-plan";
 import { type AccountRecord, earlyStanding, entitlementsFor, heldForGood } from "./reader";
 import { FEATURE_IDS, TIER_NAMES } from "./tier-table";
@@ -187,7 +191,10 @@ describe("readEarlyOptions: what the script was asked to do", () => {
       const read = readEarlyOptions([unknown]);
       expect(read.status).toBe("refused");
       if (read.status === "refused") {
-        expect(read.reason).toContain("This script knows only --check, --production, --verbose, --launch-at, --move-launch-to, --launch-slipped.");
+        // Plan 30-12 added --free-month-ends-in, so the list of what the script knows names it.
+        expect(read.reason).toContain(
+          "This script knows only --check, --production, --verbose, --launch-at, --move-launch-to, --launch-slipped, --free-month-ends-in.",
+        );
         expect(read.reason).toContain("Nothing was read or changed.");
       }
     },
@@ -966,6 +973,343 @@ describe("the early users' accounts and rows, as the move's two guards read them
       { id: "user_a", handMark: null, siteOwner: false },
     ]);
     expect(rowsForGuards(rows).map((one) => one.id)).toEqual(["user_a", "user_c"]);
+  });
+});
+
+describe("--free-month-ends-in: a free month's end brought near, for a sitting on the development copy (plan 30-12, D-24)", () => {
+  /** The script's own clock in these tests: an odd second, as a real one is. 200 minutes on is Feb 10, 9:50 in the evening UTC. */
+  const CLOCK = new Date("2027-02-10T18:30:20.500Z");
+  const NEAR = { freeMonthEndsInMinutes: 200 };
+  const ok = { status: "ok", check: false, production: false, verbose: false, launchAt: null, launchSlipped: false };
+  const reasonOf = (args: string[]) => {
+    const read = readEarlyOptions(args);
+    if (read.status !== "refused") throw new Error(`accepted: ${JSON.stringify(read)}`);
+    return read.reason;
+  };
+
+  describe("the option", () => {
+    it("takes a whole number of minutes, and is a move whose moment is still to be worked out", () => {
+      expect(readEarlyOptions(["--free-month-ends-in", "200"])).toEqual({ ...ok, moveLaunchTo: NEAR });
+      expect(readEarlyOptions(["--check", "--free-month-ends-in", "200"])).toEqual({ ...ok, check: true, moveLaunchTo: NEAR });
+      expect(readEarlyOptions(["--free-month-ends-in", "125", "--verbose"])).toEqual({ ...ok, verbose: true, moveLaunchTo: { freeMonthEndsInMinutes: 125 } });
+      expect(readEarlyOptions(["--free-month-ends-in", String(MOST_FREE_MONTH_MINUTES)])).toMatchObject({
+        status: "ok",
+        moveLaunchTo: { freeMonthEndsInMinutes: MOST_FREE_MONTH_MINUTES },
+      });
+    });
+
+    it("125 minutes is the least, and 27 days the most, so the launch moment it works out is always in the past", () => {
+      expect(LEAST_FREE_MONTH_MINUTES).toBe(125);
+      expect(MOST_FREE_MONTH_MINUTES).toBe(27 * 24 * 60);
+      // The least is past the two hours in which a plan is charged at once, so there is time to buy.
+      expect(LEAST_FREE_MONTH_MINUTES * MINUTE).toBeGreaterThan(FIRST_PAYMENT_LEAD_MS);
+    });
+
+    it.each(["124", "0", "-200", "200.5", "2h", "now", "", "1e3", "0200", "2027-01-05T17:00:00Z", String(27 * 24 * 60 + 1), "99999999999"])(
+      "refuses %j after it: a whole number of minutes, 125 or more",
+      (typed) => {
+        const reason = reasonOf(["--free-month-ends-in", typed]);
+        expect(reason).toContain(`--free-month-ends-in needs a whole number of minutes after it, from ${LEAST_FREE_MONTH_MINUTES} to ${MOST_FREE_MONTH_MINUTES}`);
+        expect(reason).toContain("Nothing was read or changed.");
+      },
+    );
+
+    it("refuses it with nothing after it, with another option after it, and typed twice", () => {
+      expect(reasonOf(["--free-month-ends-in"])).toContain("--free-month-ends-in needs a whole number of minutes");
+      expect(reasonOf(["--free-month-ends-in", "--check"])).toContain("--free-month-ends-in needs a whole number of minutes");
+      expect(reasonOf(["--free-month-ends-in", "200", "--free-month-ends-in", "300"])).toContain("--free-month-ends-in was typed more than once.");
+    });
+
+    it.each([
+      [["--free-month-ends-in", "200", "--production"]],
+      [["--production", "--free-month-ends-in", "200"]],
+      [["--production", "--check", "--free-month-ends-in", "200"]],
+      [["--free-month-ends-in", "200", "--production", "--launch-slipped"]],
+      [["--free-month-ends-in", "200", "--production", "--move-launch-to", "now"]],
+    ])("with --production it is refused by name, before anything is read (T-30-74): %j", (args) => {
+      expect(readEarlyOptions(args)).toEqual({
+        status: "refused",
+        reason:
+          "--free-month-ends-in is never taken with --production: it is for the development copy alone, where it brings a free month's end near for a test sitting. Nothing was read or changed.",
+      });
+    });
+
+    it("it can't be typed beside a launch moment or a move: it works its own moment out", () => {
+      for (const other of [["--launch-at", "now"], ["--move-launch-to", "now"], ["--move-launch-to", "2027-01-05T17:00:00Z"]]) {
+        for (const args of [["--free-month-ends-in", "200", ...other], [...other, "--free-month-ends-in", "200"]]) {
+          const reason = reasonOf(args);
+          expect(reason).toContain("--free-month-ends-in can't be typed with --launch-at or --move-launch-to");
+          expect(reason).toContain("Nothing was read or changed.");
+        }
+      }
+    });
+
+    it("--launch-slipped does not go with it: that word is for a production move", () => {
+      expect(reasonOf(["--free-month-ends-in", "200", "--launch-slipped"])).toContain("--launch-slipped only goes with --move-launch-to");
+    });
+
+    it("a key typed where the minutes go is never repeated back", () => {
+      const reason = reasonOf(["--free-month-ends-in", "sk_live_made-up-key-with-words"]);
+      expect(reason).not.toContain("made-up");
+      expect(reason).not.toContain("sk_live_");
+    });
+
+    it("freeMonthMinutesTyped says the minutes of this option, and nothing for any other moment", () => {
+      expect(freeMonthMinutesTyped(NEAR)).toBe(200);
+      expect(freeMonthMinutesTyped("now")).toBeNull();
+      expect(freeMonthMinutesTyped(LAUNCH)).toBeNull();
+      expect(freeMonthMinutesTyped(null)).toBeNull();
+    });
+  });
+
+  describe("the launch moment it works out", () => {
+    it("is the one whose free month ends that many minutes after the script's clock, to the millisecond", () => {
+      const moment = momentTyped(NEAR, CLOCK);
+      expect(moment).toEqual(new Date("2027-01-10T21:50:20.500Z"));
+      expect(foundingDates(moment)?.freeUntil.getTime()).toBe(CLOCK.getTime() + 200 * MINUTE);
+    });
+
+    it("when no launch has that end it is a time that is not one, never nothing: nothing would read as no move typed", () => {
+      const moment = momentTyped(NEAR, new Date("2027-03-29T10:00:00.000Z"));
+      expect(moment).not.toBeNull();
+      expect(Number.isNaN(moment?.getTime())).toBe(true);
+    });
+  });
+
+  describe("the verdict", () => {
+    const HELD = at(CLOCK, -MINUTE);
+    const ask = (clock: Date, over: Partial<Parameters<typeof launchVerdict>[0]> = {}) =>
+      launchVerdict({
+        typed: { launchAt: null, moveLaunchTo: momentTyped(NEAR, clock) },
+        held: [HELD],
+        now: clock,
+        production: false,
+        slipped: false,
+        freeMonthEndsIn: 200,
+        ...over,
+      });
+    const refusedFor = (verdict: ReturnType<typeof launchVerdict>) => {
+      if (verdict.status !== "refused") throw new Error(`went ahead: ${JSON.stringify(verdict)}`);
+      return verdict.reason;
+    };
+
+    it("is a move of the record's launch moment to the one worked out, which is what --move-launch-to does", () => {
+      const worked = new Date("2027-01-10T21:50:20.500Z");
+      expect(ask(CLOCK)).toEqual({ status: "ok", kind: "move", launchAt: worked, movedFrom: HELD, slip: false });
+      // The very verdict --move-launch-to gives for that moment typed out.
+      expect(ask(CLOCK)).toEqual(launchVerdict({ typed: { launchAt: null, moveLaunchTo: worked }, held: [HELD], now: CLOCK, production: false, slipped: false }));
+    });
+
+    it("with nothing on the record there is nothing to move, as for any move", () => {
+      expect(refusedFor(ask(CLOCK, { held: [] }))).toContain("no launch moment is on the record yet, so there is nothing to move");
+    });
+
+    it("on production it is refused by name, whatever reached it (T-30-74)", () => {
+      const reason = refusedFor(ask(CLOCK, { production: true }));
+      expect(reason).toContain("--free-month-ends-in is never taken with --production");
+      expect(reason).toContain("Nothing was changed.");
+    });
+
+    it.each([
+      ["Mar 29, 2027", "2027-03-29T10:00:00.000Z", "20:40 UTC on March 31, 2027"],
+      ["Mar 30, 2027", "2027-03-30T10:00:00.000Z", "20:40 UTC on March 31, 2027"],
+      ["Mar 31, 2027, up to the last minute that will not work", "2027-03-31T20:39:59.999Z", "20:40 UTC on March 31, 2027"],
+      ["Dec 31, 2026", "2026-12-31T05:00:00.000Z", "20:40 UTC on December 31, 2026"],
+      ["May 31, 2027, reached from the evening before", "2027-05-30T21:00:00.000Z", "20:40 UTC on May 31, 2027"],
+    ])("when no launch has that end (%s) it stops, and says the first time of day at which it will work", (_name, clock, first) => {
+      const reason = refusedFor(ask(new Date(clock)));
+      expect(reason).toContain("no launch moment has a free month that ends 200 minutes from now");
+      expect(reason).toContain(`It will work from ${first}.`);
+      expect(reason).toContain("Nothing was changed.");
+    });
+
+    it("at the time it names it works, and a millisecond before it does not", () => {
+      const first = new Date("2027-03-31T20:40:00.000Z");
+      expect(ask(first)).toMatchObject({ status: "ok", kind: "move", launchAt: new Date("2027-03-01T00:00:00.000Z") });
+      expect(ask(at(first, -1)).status).toBe("refused");
+    });
+
+    it("the time it names moves with the minutes asked for", () => {
+      const reason = refusedFor(
+        launchVerdict({
+          typed: { launchAt: null, moveLaunchTo: momentTyped({ freeMonthEndsInMinutes: 125 }, new Date("2027-03-29T10:00:00.000Z")) },
+          held: [HELD],
+          now: new Date("2027-03-29T10:00:00.000Z"),
+          production: false,
+          slipped: false,
+          freeMonthEndsIn: 125,
+        }),
+      );
+      expect(reason).toContain("It will work from 21:55 UTC on March 31, 2027.");
+    });
+
+    it("with the minutes typed and no moment handed in it stops: it never goes on as a plain run", () => {
+      expect(refusedFor(ask(CLOCK, { typed: { launchAt: null, moveLaunchTo: null } }))).toContain("no launch moment has a free month that ends 200 minutes from now");
+    });
+
+    it("a moment whose free month does not end then is refused: only the one worked out is ever written", () => {
+      for (const other of [at(new Date("2027-01-10T21:50:20.500Z"), 1), CLOCK, LAUNCH]) {
+        expect(refusedFor(ask(CLOCK, { typed: { launchAt: null, moveLaunchTo: other } }))).toContain("is not the one whose free month ends 200 minutes from now");
+      }
+    });
+
+    it("it never sets the first launch moment", () => {
+      expect(ask(CLOCK, { typed: { launchAt: new Date("2027-01-10T21:50:20.500Z"), moveLaunchTo: null } }).status).toBe("refused");
+    });
+
+    it.each([124, 0, -200, 200.5, Number.NaN, 27 * 24 * 60 + 1])("minutes that are not a whole number from 125 (%s) are refused here as well", (minutes) => {
+      expect(ask(CLOCK, { freeMonthEndsIn: minutes }).status).toBe("refused");
+    });
+
+    it("with no minutes handed in, every verdict is what it was before the option", () => {
+      const before = { typed: { launchAt: null, moveLaunchTo: at(LAUNCH, 12 * MINUTE) }, held: [LAUNCH], now: at(LAUNCH, 13 * MINUTE), production: false, slipped: false };
+      expect(launchVerdict({ ...before, freeMonthEndsIn: null })).toEqual(launchVerdict(before));
+    });
+  });
+
+  describe("a sitting: --move-launch-to now, then --free-month-ends-in 200", () => {
+    /** An account from long ago, and a test account made two minutes before the sitting's second command. */
+    const old: EarlyAccount = { id: "user_old", createdAt: CLOCK.getTime() - 90 * DAY };
+    const fresh: EarlyAccount = { id: "user_fresh-test", createdAt: CLOCK.getTime() - 2 * MINUTE };
+    /** Made after the first command, so nothing ever marked it. */
+    const later: EarlyAccount = { id: "user_made-later", createdAt: CLOCK.getTime() - 30 * 1000 };
+    const firstLaunch = at(CLOCK, -60 * DAY);
+    const start = applyRun([], [old], firstLaunch);
+
+    // 1. --move-launch-to now, a minute before: the fresh test account is marked with that moment.
+    const movedAt = at(CLOCK, -MINUTE);
+    const first = launchVerdict({ typed: { launchAt: null, moveLaunchTo: momentTyped("now", movedAt) }, held: heldMoments(start), now: movedAt, production: false, slipped: false });
+    const afterMove = applyRun(start, [old, fresh], movedAt, true);
+
+    // 2. --free-month-ends-in 200, by the script's own steps.
+    const options = readEarlyOptions(["--free-month-ends-in", "200"]);
+    if (options.status !== "ok") throw new Error("the option was refused");
+    const verdict = launchVerdict({
+      typed: { launchAt: momentTyped(options.launchAt, CLOCK), moveLaunchTo: momentTyped(options.moveLaunchTo, CLOCK) },
+      held: heldMoments(afterMove),
+      now: CLOCK,
+      production: options.production,
+      slipped: options.launchSlipped,
+      freeMonthEndsIn: freeMonthMinutesTyped(options.moveLaunchTo),
+    });
+    if (verdict.status !== "ok") throw new Error(verdict.reason);
+    const accounts = [old, fresh, later];
+    const afterNear = applyRun(afterMove, accounts, verdict.launchAt, verdict.kind === "move");
+    const rowOf = (id: string) => afterNear.find((one) => one.id === id);
+
+    it("the first command marked the test account a minute ago", () => {
+      expect(first).toMatchObject({ status: "ok", kind: "move", launchAt: movedAt });
+      expect(afterMove.find((one) => one.id === "user_fresh-test")?.foundingLaunchAt).toEqual(movedAt);
+    });
+
+    it("the second moves every row that holds a launch moment to the one worked out, the account made after it included", () => {
+      expect(verdict).toMatchObject({ kind: "move", launchAt: new Date("2027-01-10T21:50:20.500Z"), movedFrom: movedAt });
+      expect(fresh.createdAt).toBeGreaterThan(verdict.launchAt.getTime());
+      expect(rowOf("user_fresh-test")?.foundingLaunchAt).toEqual(verdict.launchAt);
+      expect(rowOf("user_old")?.foundingLaunchAt).toEqual(verdict.launchAt);
+      expect(heldMoments(afterNear)).toEqual([verdict.launchAt]);
+    });
+
+    it("the test account reads as an early user with exactly 200 minutes of free month left, and half price open", () => {
+      const window = foundingWindow(rowOf("user_fresh-test")?.foundingLaunchAt, CLOCK);
+      expect(window).toMatchObject({ early: true, freeMonthOpen: true, halfPriceOpen: true });
+      expect((window.dates?.freeUntil.getTime() ?? 0) - CLOCK.getTime()).toBe(200 * MINUTE);
+
+      const record: AccountRecord = { foundingLaunchAt: rowOf("user_fresh-test")?.foundingLaunchAt ?? null };
+      const standing = earlyStanding(record, CLOCK);
+      expect(standing?.freeUntil).toEqual(at(CLOCK, 200 * MINUTE));
+      expect(standing?.freeMonthEnds).toEqual(at(CLOCK, 200 * MINUTE));
+      expect(entitlementsFor({ record, mode: "on", signedIn: true, view: null, now: CLOCK }).tier).toBe("low");
+      // A minute before the free month ends it is still open, and at its end it is over.
+      expect(earlyStanding(record, at(CLOCK, 199 * MINUTE))?.freeUntil).toEqual(at(CLOCK, 200 * MINUTE));
+      expect(entitlementsFor({ record, mode: "on", signedIn: true, view: null, now: at(CLOCK, 200 * MINUTE) }).tier).toBe("free");
+    });
+
+    it("a plan bought then has its first payment at that end: there is time to buy before the last two hours", () => {
+      const ends = at(CLOCK, 200 * MINUTE);
+      expect(firstPaymentLaterAt(ends, CLOCK.getTime())).toEqual(ends);
+      expect(firstPaymentLaterAt(ends, CLOCK.getTime() + 80 * MINUTE)).toEqual(ends);
+      // Inside the last two hours a plan is charged at once.
+      expect(firstPaymentLaterAt(ends, CLOCK.getTime() + 81 * MINUTE)).toBeNull();
+    });
+
+    it("it marks nobody new who was made after the new moment: that account has no row and is no early user", () => {
+      expect(planEarlyUsers(accounts, afterMove, verdict.launchAt).toMark).toEqual([]);
+      expect(rowOf("user_made-later")).toBeUndefined();
+      expect(afterNear).toHaveLength(2);
+    });
+
+    it("the look before it says how far the moment would move back, and that the account made after it is allowed off production", () => {
+      const summary = summariseEarlyCheck({
+        accounts,
+        rows: afterMove,
+        launchAt: verdict.launchAt,
+        movedFrom: verdict.movedFrom,
+        slip: verdict.slip,
+        production: false,
+        stage: checkStage(verdict.kind),
+        siteOwnerPlansBefore: null,
+      });
+      expect(summary).toMatchObject({ stage: "look", markedMadeAfter: 1, alreadyMarked: 1, unmarked: 0 });
+      expect(summary.failures).toEqual([]);
+      const lines = earlyCheckLines(summary);
+      expect(lines[0]).toMatch(/^This run would move the launch moment 30 days and 20 hours earlier, from /);
+      expect(lines).toContain("Marked accounts that would then read as made at or after the launch moment: 1");
+      expect(lines).toContain("That is allowed off production only, where a launch moment may be moved earlier to play a later day.");
+      expect(lines).toContain("This was a look: nothing was written.");
+    });
+
+    it("the read-back after it passes, with the same note about the account made after the moment", () => {
+      const summary = summariseEarlyCheck({ accounts, rows: afterNear, launchAt: verdict.launchAt, movedFrom: null, slip: false, production: false, stage: "read-back", siteOwnerPlansBefore: 0 });
+      expect(summary).toMatchObject({ markedMadeAfter: 1, unmarked: 0, momentsHeld: 1 });
+      expect(earlyCheckFails(summary)).toBe(false);
+      const lines = earlyCheckLines(summary);
+      expect(lines).toContain("Marked accounts that were made at or after their launch moment: 1");
+      expect(lines).toContain("That is allowed off production only, where a launch moment may be moved earlier to play a later day.");
+      expect(lines).toContain("Read back from the record: everything is as it should be.");
+    });
+
+    it("a plan the old Pro tag gave ends at the new moment, as on any move, and the site owner's own plan is not touched", () => {
+      const rows = applyRun([tagged("user_tagged", { foundingLaunchAt: movedAt, grantEndsAt: movedAt }), ownerRow("user_owner", { foundingLaunchAt: movedAt })], [], verdict.launchAt, true);
+      expect(rows.find((one) => one.id === "user_tagged")).toMatchObject({ grantEndsAt: verdict.launchAt, foundingLaunchAt: verdict.launchAt });
+      expect(rows.find((one) => one.id === "user_owner")).toEqual(ownerRow("user_owner", { foundingLaunchAt: verdict.launchAt }));
+    });
+  });
+
+  describe("the script", () => {
+    const script = readFileSync(fileURLToPath(new URL("../../scripts/mark-early-users.ts", import.meta.url)), "utf8");
+    const header = script.split("*/")[0].replace(/\s*\n \*\s*/g, " ");
+    const code = stripComments(script);
+
+    it("hands the minutes to the verdict beside the moment worked out from its own clock, and has no path of its own for the option", () => {
+      expect(code).toMatch(/typed: \{ launchAt: momentTyped\(options\.launchAt, clock\), moveLaunchTo: momentTyped\(options\.moveLaunchTo, clock\) \},/);
+      expect(code).toMatch(/slipped: options\.launchSlipped,\s*freeMonthEndsIn: freeMonthMinutesTyped\(options\.moveLaunchTo\),\s*\}\);/);
+      expect(code.match(/freeMonth/g) ?? []).toHaveLength(3);
+      // The move is still the one statement, taken whenever the verdict is a move.
+      expect(code.match(/verdict\.kind === "move"/g) ?? []).toHaveLength(1);
+    });
+
+    it("the help text names the option and says it is for the development copy, never production", () => {
+      expect(header).toContain("`--free-month-ends-in <minutes>`");
+      expect(header).toContain("for the development copy");
+      expect(header).toContain("refused with `--production`");
+      expect(header).toContain("a whole number, 125 or more");
+    });
+
+    it("the help text says what it is for: a first payment a few hours ahead, with time to buy before the last two hours", () => {
+      expect(header).toContain("so a free month's end, and with it a first payment, falls a few hours ahead");
+      expect(header).toContain("far enough that there is time to buy before the last two hours, when a plan is charged at once");
+    });
+
+    it("the help text says it comes after --move-launch-to now, and that the note about accounts made after the moment is expected", () => {
+      expect(header).toContain("It comes second, after `--move-launch-to now`");
+      expect(header).toContain("is expected here");
+      expect(header).toContain("npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --free-month-ends-in 200");
+    });
+
+    it("the help text says what happens on a day no launch has that end", () => {
+      expect(header).toContain("it stops, writes nothing, and says the first time of day (UTC) at which it will work");
+    });
   });
 });
 
