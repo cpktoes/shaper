@@ -1057,8 +1057,12 @@ describe("a plan bought in the free month: the two moments an early standing car
   const ENDS = foundingDates(LAUNCHED)!.freeUntil;
   const TEN_DAYS_IN = new Date(LAUNCHED.getTime() + 10 * DAY_MS);
   const record = (over: Partial<AccountRecord> = {}): AccountRecord => ({ grantTier: null, grantEndsAt: null, foundingLaunchAt: LAUNCHED, ...over });
-  /** A plan bought in the free month as the record holds it before its first payment: in force, paid up to the month's end. */
-  const bought = (over: Partial<AccountRecord> = {}): AccountRecord => record({ paidTier: "high", paidStatus: "active", paidPeriodEnd: ENDS, paidCancelAt: null, pastDueSince: null, ...over });
+  /**
+   * A plan bought in the free month as the record holds it before its first payment: in force, paid up to the month's
+   * end, and at the early user's price (the server says which, from the price list, where it reads the record).
+   */
+  const bought = (over: Partial<AccountRecord> = {}): AccountRecord =>
+    record({ paidTier: "high", paidStatus: "active", paidPeriodEnd: ENDS, paidCancelAt: null, pastDueSince: null, paidAtEarlyPrice: true, ...over });
 
   describe("the free month's end, for as long as the month is open by the calendar", () => {
     it.each([
@@ -1135,6 +1139,49 @@ describe("a plan bought in the free month: the two moments an early standing car
       ),
     ] as const)("%s: none", (_name, account, now) => {
       expect(firstPayment(account, now) ?? null).toBeNull();
+    });
+  });
+
+  // 30-REVIEW WR-01. An account that paid for a plan before the launch moment keeps it, and it renews inside the free
+  // month: in force, and paid up to a moment after the launch and before the free month's end. That is the shape of a
+  // plan bought in the free month, and it used to be read as one. The price tells them apart.
+  describe("a plan paid for before the launch moment is not a first payment still ahead (30-REVIEW WR-01)", () => {
+    /** Bought ten days before launch, by the month: it renews twenty days into the free month. */
+    const RENEWS = new Date(LAUNCHED.getTime() + 20 * DAY_MS);
+    const paidBeforeLaunch = (over: Partial<AccountRecord> = {}): AccountRecord => bought({ paidTier: "low", paidPeriodEnd: RENEWS, paidAtEarlyPrice: false, ...over });
+
+    it("it renews inside the free month, at the usual price: no first payment ahead, and no plan named for one", () => {
+      const standing = earlyStanding(paidBeforeLaunch(), TEN_DAYS_IN)!;
+      expect(standing.firstPaymentAt).toBeNull();
+      expect(Object.keys(standing)).not.toContain("firstPaymentTier");
+      // The free month's end is still the calendar's.
+      expect(standing.freeMonthEnds).toEqual(ENDS);
+    });
+
+    it("the same record at the early user's price is a plan bought in the free month", () => {
+      expect(earlyStanding(paidBeforeLaunch({ paidAtEarlyPrice: true }), TEN_DAYS_IN)).toMatchObject({ firstPaymentAt: RENEWS, firstPaymentTier: "low" });
+    });
+
+    it.each([
+      ["nothing said of the price", undefined],
+      ["no price stored", null],
+      ["not the early user's price", false],
+      ["a yes that is not exactly true", "true"],
+      ["a one", 1],
+    ])("%s: not a first payment ahead, whatever the dates say", (_name, paidAtEarlyPrice) => {
+      for (const paidTier of ["low", "high"]) {
+        const account = bought({ paidTier, paidAtEarlyPrice: paidAtEarlyPrice as unknown as boolean });
+        expect(earlyStanding(account, TEN_DAYS_IN)?.firstPaymentAt ?? null).toBeNull();
+        expect(earlyStanding(account, TEN_DAYS_IN)?.firstPaymentTier ?? null).toBeNull();
+      }
+    });
+
+    it("what the account opens is not changed by it: the plan it pays for, and the free month's plan once that plan is over", () => {
+      const tierAt = (account: AccountRecord, now: Date) => entitlementsFor({ record: account, mode: "on", signedIn: true, view: null, now }).tier;
+      for (const paidAtEarlyPrice of [true, false, undefined]) {
+        expect(tierAt(paidBeforeLaunch({ paidTier: "high", paidAtEarlyPrice }), TEN_DAYS_IN)).toBe("high");
+        expect(tierAt(paidBeforeLaunch({ paidTier: "high", paidStatus: "canceled", paidAtEarlyPrice }), TEN_DAYS_IN)).toBe("low");
+      }
     });
   });
 

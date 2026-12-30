@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { foundingDates } from "@/lib/entitlements/founding";
-import { entitlementsFor } from "@/lib/entitlements/reader";
+import { earlyStanding, entitlementsFor } from "@/lib/entitlements/reader";
 import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { FAKE_START, fakeBilling, paidInvoice, type FakeBilling, type FakeSubscription } from "./__fixtures__/fake-billing";
 import { PRICES, lookupKeyFor } from "./stripe-catalog";
@@ -1113,6 +1113,70 @@ describe("a plan bought in the free month is stored before its first payment, by
     expect(opens(fake, new Date(ENDS.getTime() - 1000))).toBe("high");
     expect(opens(fake, ENDS)).not.toBe("high");
     expect(opens(fake, new Date(ENDS.getTime() + 1000))).not.toBe("high");
+  });
+});
+
+// 30-REVIEW WR-01. An account that paid for a plan before the launch moment keeps it, and it renews inside the free
+// month. Its stored copy has the shape of a plan bought in the free month, and it used to be read as one: the
+// founder's cancellation note said nothing was charged, beside a price that was.
+describe("a plan paid for before the launch moment is never read as one bought in the free month (30-REVIEW WR-01)", () => {
+  /** Launch day: Jan 12, 2027. The pretend clock starts two days before it, and the plan is bought then. */
+  const LAUNCH = new Date("2027-01-12T17:00:00.000Z");
+  const ENDS = foundingDates(LAUNCH)!.freeUntil;
+  /** By the month, bought on Jan 10: it renews on Feb 9, inside the free month. */
+  const RENEWS = seconds(new Date("2027-02-09T12:00:00.000Z"));
+  const TEN_DAYS_IN = new Date(LAUNCH.getTime() + 10 * DAY);
+
+  /** The account as the marking script leaves it: a plan at the usual price, charged, and a launch moment on the record. */
+  async function paidBeforeLaunch(lookupKey = "low_month") {
+    const made = account();
+    const plan = made.fake.stripe.addSubscription(made.customerId, { lookupKey });
+    plan.items.data[0].current_period_end = RENEWS;
+    await syncFromStripe(made.fake.deps, made.customerId);
+    made.row().foundingLaunchAt = LAUNCH;
+    made.fake.clock.set(TEN_DAYS_IN);
+    made.fake.notes.length = 0;
+    return { ...made, plan };
+  }
+
+  it("the premise: the stored plan renews after the launch moment and before the free month ends, at the usual price", async () => {
+    const { row } = await paidBeforeLaunch();
+    expect(row()).toMatchObject({ paidTier: "low", paidStatus: "active", paidAmountCents: TIER_PRICE_CENTS.low.month });
+    expect(row().paidPeriodEnd!.getTime()).toBeGreaterThan(LAUNCH.getTime());
+    expect(row().paidPeriodEnd!.getTime()).toBeLessThan(ENDS.getTime());
+  });
+
+  it("cancelled in the free month: the founder's note carries the price that was charged, and never says it came before a first payment", async () => {
+    const { fake, customerId, plan } = await paidBeforeLaunch();
+    plan.cancel_at = RENEWS;
+    const outcome = await syncFromStripe(fake.deps, customerId);
+    expect(outcome.kind === "synced" && outcome.changes).toEqual([{ kind: "cancelled", tier: "low", interval: "month", endsAt: new Date(RENEWS * 1000), amountCents: TIER_PRICE_CENTS.low.month }]);
+  });
+
+  it("where the account stands: no first payment ahead, and it still opens the plan it pays for", async () => {
+    const { fake } = await paidBeforeLaunch("high_month");
+    const record = fake.store.recordOf(USER);
+    const standing = earlyStanding(record, TEN_DAYS_IN)!;
+    expect(standing.firstPaymentAt).toBeNull();
+    expect(Object.keys(standing)).not.toContain("firstPaymentTier");
+    expect(entitlementsFor({ record, mode: "on", signedIn: true, view: null, now: TEN_DAYS_IN }).tier).toBe("high");
+  });
+
+  it("a plan bought in the free month at the early user's price is still read as one: its cancellation says nothing was charged", async () => {
+    const made = account();
+    made.row().foundingLaunchAt = LAUNCH;
+    made.fake.clock.set(TEN_DAYS_IN);
+    const anchor = seconds(ENDS);
+    const plan = made.fake.stripe.addSubscription(made.customerId, { lookupKey: "founders_low_month", billing_cycle_anchor: anchor, latest_invoice: null });
+    plan.items.data[0].current_period_end = anchor;
+    await syncFromStripe(made.fake.deps, made.customerId);
+    expect(earlyStanding(made.fake.store.recordOf(USER), made.fake.clock.peek())).toMatchObject({ firstPaymentAt: new Date(anchor * 1000), firstPaymentTier: "low" });
+
+    plan.cancel_at = anchor;
+    const outcome = await syncFromStripe(made.fake.deps, made.customerId);
+    expect(outcome.kind === "synced" && outcome.changes).toEqual([
+      { kind: "cancelled", tier: "low", interval: "month", endsAt: new Date(anchor * 1000), amountCents: TIER_PRICE_CENTS.low.month / 2, beforeFirstPayment: true },
+    ]);
   });
 });
 
