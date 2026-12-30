@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { capRecordStatements } from "@/lib/pro-files/cap-store";
 import { PRO_FILE_CAP_PER_HOUR, PRO_FILE_KINDS } from "@/lib/pro-files/protocol";
+import { liveLegalState } from "./__fixtures__/legal-state";
 import { LEGAL_DOCUMENTS } from "./documents";
 
 /**
@@ -88,7 +89,9 @@ describe("the Privacy page's Files we make for you paragraph (Phase 26, IN-05)",
     expect(paragraph).toContain("Requests that end with no file made are counted the same short-lived way, by your account or your internet address.");
   });
 
-  it("the table of services says the database holds the record, and still has its six rows", () => {
+  // Phase 31's new page names the payment provider and adds the plan to the database's row, on purpose. Its table is held in
+  // `drafts.test.ts`, so this case runs only while today's page is live, and can be deleted after that.
+  it.runIf(liveLegalState() === "frozen")("the table of services says the database holds the record, and still has its six rows", () => {
     const rows = lines.filter((line) => /^\| (Clerk|Neon|Vercel|\[PAYMENT PROVIDER\]|Zoho|Resend) \|/.test(line));
     expect(rows).toHaveLength(6);
     expect(rows.find((row) => row.startsWith("| Neon |"))).toBe(
