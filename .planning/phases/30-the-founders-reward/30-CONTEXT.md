@@ -46,7 +46,7 @@ AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
 - **D-18: The words beside the box say that the plan renews.** For a first plan: "I agree that my plan renews until I cancel, and I ask for
   it to start now." For every buyer. The move-up window's box takes the matching sentence, proposed in plan 30-06 and his to mark up: "I
   agree that my EPIC plan renews until I cancel, and I ask for it to start now." (2026-12-29: "yes to the first three")
-- **D-19: Both payment windows show every buyer the seller's legal name and full street address.** A line of its own above the box, no
+- **D-19 (overturned 2026-12-30, D-25): Both payment windows show every buyer the seller's legal name and full street address.** A line of its own above the box, no
   smaller than the price, with a line on how to get it by email (California's section 17538(d), as he read it; no lawyer). The name and
   the address come from two server settings he fills in himself: his home address at first and a private mailbox's later, so changing the
   settings must be all it takes, with no code change, no change to the words' version and nobody asked to agree again. That keeps the line
@@ -91,6 +91,10 @@ AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
   `proration_behavior: "none"` is accepted by the month and by the year, and even two hours ahead, and Stripe's page reads "$0.00 due today, Then
   $3.00 per month starting on January 18, 2027". `trial_end` is refused under 2 days ahead and its page reads "Try ... 19 days free", which would
   be untrue of EPIC. So the anchor is the way. Not yet seen: the plan's status and invoice before that day, which a finished test purchase shows.
+- **D-25: The payment windows no longer show the seller's name and address.** This overturns D-19. The founder, 2026-12-30: "remove my name and
+  address from the consent screens". The "Sold by" line goes, with the two seller settings and the rule that a site missing them sells nothing. The
+  line "Email support@shaperassistant.com for a copy of this and our refund policy." stays (he named only the name and address). He was told that
+  California's section 17538 asks online sellers for both before payment, and that the terms give his town and ZIP.
 
 ### Defaults he was not asked about
 He is told of them, sees them at his look, and may overturn any.
