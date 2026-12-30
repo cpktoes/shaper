@@ -51,6 +51,8 @@ new pages go up, the email goes out, and plans are switched on for every shaper 
   free month, it is first charged the day the free month ends. Someone who bought GOOD in the free month and then moves up pays for EPIC that day, and the
   GOOD plan ends with nothing charged for it. Every word that says otherwise changes: the windows, the pricing page, Your plan, the notes, the terms, the FAQ.
 - **D-15: The site is already on Vercel's paid plan** (2026-12-30: "I'm already on Vercel Pro"). That half of LAUNCH-02 is met.
+  **Corrected the same day:** sitting one can start at any time on Thursday. Only the END of the pretend free month can't come before 4 PM Pacific that day, so
+  the agent types more minutes than 200 and it ends at 4:10 PM. Sitting two stays at about 5:15 PM.
 </decisions>
 
 <canonical_refs>
