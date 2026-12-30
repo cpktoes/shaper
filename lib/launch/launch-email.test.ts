@@ -305,6 +305,12 @@ describe("the command that writes the email", () => {
     expect(readFileSync(join(out, "launch-email.txt"), "utf8")).toBe(`${SAMPLE.text}\n`);
   });
 
+  it("refuses a folder typed with .. in it, which a link could lead into a checkout", () => {
+    const { exitCode, lines } = buildLaunchEmailCommand(argsFor(`${newFolder()}/a-link/../email`), siteWithTerms(NEW_TERMS_LINE), SEND_DAY);
+    expect(exitCode).toBe(1);
+    expect(lines.at(-1)).toContain("without .. in it");
+  });
+
   it("refuses a folder inside a checkout, through a link too", () => {
     const link = join(newFolder(), "looks-outside");
     symlinkSync(REPO_ROOT, link);

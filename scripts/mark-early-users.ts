@@ -44,7 +44,7 @@
  * - `--promised-launch-day <YYYY-MM-DD>` is the launch day the site and the email named. With it, a run stops before
  *   anything is written when the free month's last day or the last day for half price would not be the one they named, in
  *   California or in Hawaii. Without it nothing about the hour is asked, so a sitting on the development copy leaves it
- *   out.
+ *   out. On production, a run that writes a launch moment is refused without it.
  * - An account made at the launch moment or after it is never marked, however often this runs (D-14).
  * - Before any run (a check included) it proves it read every account, that each account's creation time is a
  *   plausible time, and that the Clerk key and the database belong together. Nothing is written until all three pass.

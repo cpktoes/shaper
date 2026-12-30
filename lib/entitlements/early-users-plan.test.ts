@@ -128,7 +128,7 @@ describe("readEarlyOptions: what the script was asked to do", () => {
 
   it("--move-launch-to takes the same two forms, and --check beside it is allowed: it shows what the move would do", () => {
     expect(readEarlyOptions(["--check", "--move-launch-to", "now"])).toMatchObject({ status: "ok", check: true, launchAt: null, moveLaunchTo: "now" });
-    expect(readEarlyOptions(["--move-launch-to", "2027-01-05T09:00:00-08:00", "--launch-slipped", "--production"])).toMatchObject({
+    expect(readEarlyOptions(["--move-launch-to", "2027-01-05T09:00:00-08:00", "--launch-slipped", "--production", "--promised-launch-day", "2027-01-05"])).toMatchObject({
       status: "ok",
       moveLaunchTo: LAUNCH,
       launchSlipped: true,
@@ -1339,6 +1339,17 @@ describe("--promised-launch-day: the days a run would write are the days the sit
       });
       expect(readEarlyOptions(["--promised-launch-day", DAY, "--move-launch-to", "now"])).toMatchObject({ status: "ok", promisedLaunchDay: DAY });
       expect(readEarlyOptions(["--check", "--promised-launch-day", DAY])).toMatchObject({ status: "ok", promisedLaunchDay: DAY });
+    });
+
+    it("on production it can't be left off a run that writes a launch moment, and a look may go without it", () => {
+      for (const args of [["--launch-at", "now"], ["--move-launch-to", "now"], ["--move-launch-to", "now", "--launch-slipped"]]) {
+        const refusal = readEarlyOptions(["--production", ...args]);
+        expect(refusal.status === "refused" && refusal.reason).toContain("needs --promised-launch-day");
+        expect(readEarlyOptions([...args, "--promised-launch-day", DAY, "--production"])).toMatchObject({ status: "ok", promisedLaunchDay: DAY });
+        expect(readEarlyOptions(["--production", "--check", ...args]).status).toBe("ok");
+        expect(readEarlyOptions(args).status).toBe("ok");
+      }
+      expect(readEarlyOptions(["--production"]).status).toBe("ok");
     });
 
     it("left out, no day is promised", () => {

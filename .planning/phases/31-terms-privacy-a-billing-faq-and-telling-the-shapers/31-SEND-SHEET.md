@@ -7,7 +7,7 @@ If a page in Resend doesn't look like a step below, stop there and ask. Nothing 
 Every line to paste is typed in the project folder. It has to be the copy that holds the new terms. Today that is:
 
 ```
-/Users/kontoes/Code/shaper/.claude/worktrees/photo-trace-int
+~/Code/shaper/.claude/worktrees/photo-trace-int
 ```
 
 ## 1. Before you start

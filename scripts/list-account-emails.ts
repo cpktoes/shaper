@@ -30,10 +30,11 @@ import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import { classifyClerkKey, keyUse } from "@/lib/entitlements/move-plan";
 import { accountEmails, countLines, emailCsv, listEveryAccount, listFailureLine, readListOptions, type AccountsClient } from "@/lib/launch/account-list";
-import { insideCheckout } from "./build-launch-email";
+import { STEPS_BACK_REASON, insideCheckout, stepsBack } from "./build-launch-email";
 
 /** Why the list may not go to this place, or null. */
 function placeRefusal(place: string): string | null {
+  if (stepsBack(place)) return `${STEPS_BACK_REASON} Nothing was read.`;
   if (insideCheckout(place)) return "The list can't go inside the project. Pick a place outside it. Nothing was read.";
   if (existsSync(place)) return "There is already a file at that place. Pick another name. Nothing was read.";
   const folder = dirname(resolve(place));

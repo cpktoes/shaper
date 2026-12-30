@@ -249,6 +249,7 @@ function noonOfDay(text: string): Date | null {
  *
  * And `--promised-launch-day <YYYY-MM-DD>` (the review of Phase 31): the launch day the site and the email named. It
  * writes nothing of its own. The verdict is held to it, and stops when the days a run would leave are not that day's.
+ * On production a run that says or moves the launch moment is refused without it, unless it only looks (`--check`).
  *
  * Anything else is refused by name, so a mistyped `--check` can never become a run that writes. `--check` beside a
  * move is allowed: it shows what the move would do. What was typed where a moment goes is never repeated back.
@@ -318,6 +319,10 @@ export function readEarlyOptions(args: readonly string[]): EarlyOptions {
   }
   if (launchSlipped && moveLaunchTo === null) {
     return refused("--launch-slipped only goes with --move-launch-to: it says a launch that was already marked has slipped by days.");
+  }
+  // A look writes nothing, so it may go without: the first one is run days before launch day.
+  if (plain.has("--production") && !plain.has("--check") && (launchAt !== null || moveLaunchTo !== null) && promisedLaunchDay === undefined) {
+    return refused(`On production, a run that writes needs ${PROMISED_DAY_OPTION} and the launch day the site and the email named.`);
   }
   return {
     status: "ok",

@@ -255,6 +255,7 @@ describe("the founder's command", () => {
     for (const [args, said] of [
       [[], "--out <file>"],
       [["--out", inside], "inside the project"],
+      [["--out", `${newFolder()}/a-link/../list.csv`], "without .. in it"],
       [["--out", there], "already a file"],
       [["--out", join(newFolder(), "no-folder", "list.csv")], "is not there"],
     ] as const) {

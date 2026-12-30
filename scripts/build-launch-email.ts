@@ -35,6 +35,12 @@ const USAGE = "Usage: npx --no-install tsx scripts/build-launch-email.ts --launc
 const OPTIONS = ["--launch-day", "--send-day", "--out"] as const;
 const FILES = { text: "launch-email.txt", html: "launch-email.html" } as const;
 
+/** Why a place with `..` in it is refused: links and `..` together can lead somewhere other than the path that was checked. */
+export const STEPS_BACK_REASON = "Type the place without .. in it.";
+
+/** True when a typed place steps back up a folder anywhere in it. */
+export const stepsBack = (place: string): boolean => place.split(/[\\/]/).includes("..");
+
 /** A path with every link in the part of it that exists followed, so a link can't hide where a file would land. */
 function realPlace(place: string): string {
   const full = resolve(place);
@@ -68,6 +74,7 @@ export function buildLaunchEmailCommand(args: readonly string[], root: string, t
   }
   const [launchDay, sendDay, out] = OPTIONS.map((option) => given.get(option));
   if (launchDay === undefined || sendDay === undefined || out === undefined) return refused(`All three options are needed. ${USAGE}`);
+  if (stepsBack(out)) return refused(STEPS_BACK_REASON);
   if (insideCheckout(out)) return refused("The folder is inside the project. Pick one outside it, so an email with real days in it is never committed.");
 
   const terms = readFileSync(join(root, LEGAL_DOCUMENTS.terms.file), "utf8");

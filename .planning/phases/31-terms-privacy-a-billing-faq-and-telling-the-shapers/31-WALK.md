@@ -113,4 +113,4 @@ Go-live can't start without the first three.
 
 What happens on go-live day is on its own page: `2026-12-30-what-the-words-phase-leaves-for-go-live.md`, in `.planning/todos/pending`.
 
-For the agent, at `start the app`: in `/Users/kontoes/Code/shaper/.claude/worktrees/photo-trace-int`, run `npm run dev` on port 3000, after Phase 30's app has been stopped.
+For the agent, at `start the app`: in `~/Code/shaper/.claude/worktrees/photo-trace-int`, run `npm run dev` on port 3000, after Phase 30's app has been stopped.
