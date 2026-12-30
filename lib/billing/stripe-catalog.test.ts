@@ -1,11 +1,14 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import type Stripe from "stripe";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type CatalogueAction,
   type ObservedCatalogue,
   type ObservedPrice,
   type ObservedProduct,
+  accountLine,
+  accountUse,
   classifyStripeKey,
   describeCatalogueAction,
   dollars,
@@ -28,6 +31,7 @@ import {
   STRIPE_TAX_CODE,
 } from "./stripe-catalog";
 import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+import { catalogueCommand } from "../../scripts/stripe-catalog";
 
 /** A product's name as the catalogue has it. Every test but the one that types the founder's wording reads the name through here. */
 function nameOf(id: "shaper_low" | "shaper_high"): string {
@@ -243,7 +247,7 @@ describe("keyUse: a live key needs --live, and --live needs a live key (T-24-01)
   });
 });
 
-describe("readCatalogOptions: the three options and nothing else (T-24-03)", () => {
+describe("readCatalogOptions: the known options and nothing else (T-24-03)", () => {
   it.each([
     ["no option", [], { check: false, describe: false, live: false }],
     ["--check", ["--check"], { check: true, describe: false, live: false }],
@@ -287,7 +291,7 @@ describe("readCatalogOptions: the three options and nothing else (T-24-03)", () 
     }
     expect(readCatalogOptions(["--key=sk_live_x1y2z3"])).toEqual({
       status: "refused",
-      reason: "Unknown option --key=<key>. This script knows only --check, --describe, --live. Nothing was read or changed.",
+      reason: "Unknown option --key=<key>. This script knows only --check, --describe, --live, --account. Nothing was read or changed.",
     });
   });
 
@@ -306,6 +310,103 @@ describe("readCatalogOptions: the three options and nothing else (T-24-03)", () 
     const options = readCatalogOptions(args);
     expect(options.status).toBe("refused");
     expect(options.status === "refused" ? options.reason : "").toContain("--describe");
+  });
+});
+
+describe("readCatalogOptions: --account, the one option with a value (Phase 32, D-08, T-32-01)", () => {
+  const reasonFor = (args: string[]) => {
+    const options = readCatalogOptions(args);
+    return options.status === "refused" ? options.reason : null;
+  };
+
+  it("reads the next word as the account's id, wherever it stands among the flags", () => {
+    const wanted = { status: "ok", check: true, describe: false, live: true, account: "acct_1MadeUp" };
+    expect(readCatalogOptions(["--live", "--check", "--account", "acct_1MadeUp"])).toEqual(wanted);
+    expect(readCatalogOptions(["--account", "acct_1MadeUp", "--live", "--check"])).toEqual(wanted);
+    expect(readCatalogOptions(["--live", "--check"])).not.toHaveProperty("account");
+  });
+
+  it("takes an id of 64 letters and digits, and not one of 65", () => {
+    expect(readCatalogOptions(["--account", `acct_${"a".repeat(64)}`]).status).toBe("ok");
+    expect(reasonFor(["--account", `acct_${"a".repeat(65)}`])).toMatch(/is not a Stripe account's id/);
+  });
+
+  it.each([
+    ["a word that is no id", ["--account", "shaper"], "shaper"],
+    ["the beginning with nothing after it", ["--account", "acct_"], "acct_"],
+    ["an id with a dash in it", ["--account", "acct_1-2"], "acct_1-2"],
+    ["an id with a line break after it", ["--account", "acct_12\n"], "acct_12"],
+    ["an id with a space before it", ["--account", " acct_12"], "acct_12"],
+    ["the next flag in the id's place", ["--account", "--check"], "--check"],
+    ["an id in capitals", ["--account", "ACCT_12"], "ACCT_12"],
+  ])("%s is refused in one sentence that says what was typed", (_name, args, typed) => {
+    const reason = reasonFor(args) ?? "";
+    expect(reason).toContain(typed);
+    expect(reason).toMatch(/is not a Stripe account's id, which starts acct_\. Nothing was read or changed\.$/);
+    expect(reason).not.toContain("\n");
+  });
+
+  it("nothing after it, and the option typed twice, are refused", () => {
+    expect(reasonFor(["--live", "--account"])).toBe("--account needs the Stripe account's id after it. Nothing was read or changed.");
+    expect(reasonFor(["--account", "acct_1", "--account", "acct_1"])).toBe("--account was given twice. Nothing was read or changed.");
+  });
+
+  it("a key typed in the id's place is never repeated back", () => {
+    const reason = reasonFor(["--live", "--account", "sk_live_x1y2z3"]) ?? "";
+    expect(reason).not.toContain("x1y2z3");
+    expect(reason).toContain("<key>");
+  });
+
+  it("an id with no --account before it, or stuck to it with an equals sign, is an unknown option", () => {
+    expect(reasonFor(["acct_1MadeUp"])).toContain("Unknown option acct_1MadeUp.");
+    expect(reasonFor(["--account=acct_1MadeUp"])).toContain("Unknown option --account=acct_1MadeUp.");
+  });
+
+  it("--describe reaches no account, so it is refused beside --account", () => {
+    expect(reasonFor(["--describe", "--account", "acct_1MadeUp"])).toContain("--describe");
+  });
+});
+
+describe("accountLine: whose Stripe account this is, in one line (T-32-05)", () => {
+  it("is the id and the name, or says there is no name", () => {
+    expect(accountLine("acct_1MadeUp", "Shaper Assistant")).toBe("account: acct_1MadeUp (Shaper Assistant)");
+    for (const none of [null, undefined, "", "   ", "\u0007\u200b"]) expect(accountLine("acct_1MadeUp", none)).toBe("account: acct_1MadeUp (no name)");
+  });
+
+  it("drops everything that is not a plain printable character, so a name can't change what the terminal shows", () => {
+    expect(accountLine("acct_1", "Shaper\u001b[2K\r\nAssistant\u202e\u0000")).toBe("account: acct_1 (Shaper[2KAssistant)");
+  });
+
+  it("cuts a name at 80 characters", () => {
+    expect(accountLine("acct_1", "x".repeat(200))).toBe(`account: acct_1 (${"x".repeat(80)})`);
+  });
+});
+
+describe("accountUse: a live run needs the account typed, and a typed account must be the key's own (WR-03, T-32-01)", () => {
+  it("a live key with no account typed is refused, and says what to type", () => {
+    expect(accountUse("live", undefined, "acct_1")).toEqual({
+      status: "refused",
+      reason: "A live run needs --account and then the account's id, copied from the live Stripe dashboard. Nothing was changed.",
+    });
+  });
+
+  it.each(["live", "test"] as const)("a typed account that is not the %s key's own is refused, naming both", (mode) => {
+    expect(accountUse(mode, "acct_typed", "acct_real")).toEqual({
+      status: "refused",
+      reason: "This key belongs to the Stripe account acct_real, not acct_typed. Nothing was changed.",
+    });
+  });
+
+  it("an id that differs only in capitals, or is only the beginning, is another account", () => {
+    expect(accountUse("live", "acct_1aB", "acct_1ab").status).toBe("refused");
+    expect(accountUse("live", "acct_1", "acct_12").status).toBe("refused");
+    expect(accountUse("live", "acct_1", "").status).toBe("refused");
+  });
+
+  it("the key's own account typed is allowed with either kind of key, and a test key needs none typed", () => {
+    expect(accountUse("live", "acct_1", "acct_1")).toEqual({ status: "ok" });
+    expect(accountUse("test", "acct_1", "acct_1")).toEqual({ status: "ok" });
+    expect(accountUse("test", undefined, "acct_1")).toEqual({ status: "ok" });
   });
 });
 
@@ -878,5 +979,188 @@ describe("describeCatalogueAction: one plain line for each thing a check finds m
     ],
   ] as [CatalogueAction, string][])("%j reads as its line", (action, line) => {
     expect(describeCatalogueAction(action)).toBe(line);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The whole command (scripts/stripe-catalog.ts), with a made-up Stripe in the real one's place: no key, no network. What
+// matters most here is the order of the requests, so the made-up Stripe writes down every one it is sent (Phase 32, D-08).
+// ---------------------------------------------------------------------------------------------------------------------------
+
+const OWN_ACCOUNT = "acct_1MadeUpShaper";
+const TEST_KEY = ["sk", "test", "madeup"].join("_");
+const ACCOUNT_LINE = `account: ${OWN_ACCOUNT} (Shaper Assistant)`;
+
+/** Enough of Stripe for the command, held in memory: products, prices and portal setups that can be read, made and changed. */
+function madeUpStripe(live: boolean) {
+  const calls: string[] = [];
+  const products = new Map<string, Record<string, unknown>>();
+  const prices: Record<string, unknown>[] = [];
+  const setups: Record<string, unknown>[] = [];
+  const page = (data: unknown[]) => ({ data, has_more: false });
+  const called = (name: string) => void calls.push(name);
+  const account = { id: OWN_ACCOUNT, settings: { dashboard: { display_name: "Shaper Assistant" as string | null } }, business_profile: { name: "The business" } };
+  const setupOf = (params: Record<string, unknown>) => {
+    const features = params.features as { subscription_update: object; subscription_cancel: object };
+    return {
+      active: true,
+      is_default: false,
+      livemode: live,
+      ...params,
+      features: {
+        ...features,
+        subscription_update: { default_allowed_updates: [], products: null, proration_behavior: null, ...features.subscription_update },
+        subscription_cancel: { mode: null, ...features.subscription_cancel },
+      },
+    };
+  };
+  const stripe = {
+    accounts: { retrieveCurrent: async () => (called("read the account"), account) },
+    products: {
+      retrieve: async (id: string) => {
+        called("read a product");
+        const found = products.get(id);
+        if (found === undefined) throw Object.assign(new Error("No such product"), { code: "resource_missing" });
+        return found;
+      },
+      create: async (params: { id: string }) => {
+        called("MAKE a product");
+        products.set(params.id, { active: true, livemode: live, ...params });
+      },
+      update: async (id: string, params: object) => {
+        called("CHANGE a product");
+        products.set(id, { ...products.get(id), ...params });
+      },
+    },
+    prices: {
+      list: async (wanted: { lookup_keys?: string[]; active?: boolean; product?: string }) => {
+        called("read prices");
+        return page(
+          prices.filter(
+            (price) =>
+              (wanted.lookup_keys === undefined || wanted.lookup_keys.includes(price.lookup_key as string)) &&
+              (wanted.product === undefined || wanted.product === price.product) &&
+              price.active === (wanted.active ?? true),
+          ),
+        );
+      },
+      create: async (params: { recurring: object; lookup_key: string }) => {
+        called("MAKE a price");
+        for (const price of prices) if (price.lookup_key === params.lookup_key) price.lookup_key = null;
+        prices.push({
+          id: `price_${prices.length + 1}`,
+          active: true,
+          livemode: live,
+          type: "recurring",
+          billing_scheme: "per_unit",
+          ...params,
+          recurring: { interval_count: 1, usage_type: "licensed", ...params.recurring },
+        });
+      },
+      update: async (id: string, params: object) => {
+        called("CHANGE a price");
+        Object.assign(prices.find((price) => price.id === id) ?? {}, params);
+      },
+    },
+    billingPortal: {
+      configurations: {
+        list: async () => (called("read portal setups"), page(setups.filter((setup) => setup.active))),
+        create: async (params: Record<string, unknown>) => {
+          called("MAKE a portal setup");
+          setups.push({ id: `bpc_${setups.length + 1}`, ...setupOf(params) });
+        },
+        update: async (id: string, params: Record<string, unknown>) => {
+          called("CHANGE a portal setup");
+          Object.assign(setups.find((setup) => setup.id === id) ?? {}, params);
+        },
+      },
+    },
+  };
+  return {
+    calls,
+    account,
+    prices,
+    writes: () => calls.filter((call) => /^(?:MAKE|CHANGE)/.test(call)),
+    client: stripe as unknown as Stripe,
+  };
+}
+
+describe("the command, with a made-up Stripe: the account comes first (WR-03, T-32-01)", () => {
+  const said: string[] = [];
+  beforeEach(() => {
+    said.length = 0;
+    vi.spyOn(console, "log").mockImplementation((line: string) => void said.push(line));
+    vi.spyOn(console, "error").mockImplementation((line: string) => void said.push(line));
+  });
+  afterEach(() => void vi.restoreAllMocks());
+
+  /** Runs the command with a practice key in its settings, and answers its exit code and the made-up Stripe. */
+  async function practice(args: string[], made = madeUpStripe(false)) {
+    const code = await catalogueCommand(args, { [STRIPE_KEY_ENV]: TEST_KEY }, async () => made.client);
+    return { code, made };
+  }
+
+  it("a practice run makes everything as it always has, and says whose account it is in right after the key's line", async () => {
+    const { code, made } = await practice([]);
+    expect(code).toBe(0);
+    expect(said.slice(0, 2)).toEqual(["key: sk_test (test mode)", ACCOUNT_LINE]);
+    expect(said.at(-1)).toBe("catalogue as expected: 2 products, 8 prices, 7 portal setups; livemode false on every object");
+    expect(made.calls[0]).toBe("read the account");
+    expect(made.calls.filter((call) => call === "read the account")).toHaveLength(1);
+    expect(made.writes()).toHaveLength(17);
+
+    // And a second run, on the same account, changes nothing.
+    said.length = 0;
+    const again = await practice([], made);
+    expect(again.code).toBe(0);
+    expect(said).toContain("nothing to change");
+    expect(made.writes()).toHaveLength(17);
+  });
+
+  it("a look reads the account first too, and writes nothing", async () => {
+    const { code, made } = await practice(["--check", "--account", OWN_ACCOUNT]);
+    expect(code).toBe(1);
+    expect(said[1]).toBe(ACCOUNT_LINE);
+    expect(made.calls[0]).toBe("read the account");
+    expect(made.writes()).toEqual([]);
+  });
+
+  it.each([[["--check"]], [[]]])("another account typed (%j) stops the run after that one read, before anything else is asked", async (args) => {
+    const { code, made } = await practice([...args, "--account", "acct_1SomebodyElse"]);
+    expect(code).toBe(1);
+    expect(made.calls).toEqual(["read the account"]);
+    expect(said).toEqual([
+      "key: sk_test (test mode)",
+      ACCOUNT_LINE,
+      `This key belongs to the Stripe account ${OWN_ACCOUNT}, not acct_1SomebodyElse. Nothing was changed.`,
+    ]);
+  });
+
+  it("an account with no name of its own on the dashboard is shown by its business name", async () => {
+    const made = madeUpStripe(false);
+    made.account.settings.dashboard.display_name = null;
+    await practice(["--check"], made);
+    expect(said[1]).toBe(`account: ${OWN_ACCOUNT} (The business)`);
+  });
+
+  it("an account that can't be read ends the run there", async () => {
+    const made = madeUpStripe(false);
+    (made.client.accounts as { retrieveCurrent: unknown }).retrieveCurrent = async () => {
+      throw new Error(`no answer for ${TEST_KEY}`);
+    };
+    const { code } = await practice([], made);
+    expect(code).toBe(1);
+    expect(made.calls).toEqual([]);
+    expect(said.at(-1)).toBe("Could not finish: no answer for <key>");
+  });
+
+  it("--describe, a refused option and a missing key never make a client at all", async () => {
+    const never = async (): Promise<Stripe> => {
+      throw new Error("a client was made");
+    };
+    expect(await catalogueCommand(["--describe"], {}, never)).toBe(0);
+    expect(await catalogueCommand(["--account"], { [STRIPE_KEY_ENV]: TEST_KEY }, never)).toBe(1);
+    expect(await catalogueCommand([], {}, never)).toBe(1);
+    expect(said.join("\n")).not.toContain("a client was made");
   });
 });

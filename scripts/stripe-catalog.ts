@@ -36,9 +36,16 @@
  * or `founders` portal setup that is still switched on fails the read-back too, unless it is Stripe's default and no plan
  * can be changed in it, so `--check` cannot pass while an old setup can still move a plan.
  *
+ * Every run that reaches Stripe first asks which Stripe account its key belongs to, before it reads anything else, and
+ * prints one line straight after the key's own:
+ *   account: <the account's id> (<its name>)
+ * A live run then goes on only when the founder typed that same id after `--account`, copied from the live Stripe dashboard.
+ * With none typed, or another account's, it stops there with exit code 1 (Phase 32, D-08). A test key needs none typed; if one
+ * is typed, it must match too.
+ *
  * It refuses, with one plain line and before any request is sent, when no key reached it, when the value is not a Stripe
  * secret key, when the key is a live key and `--live` was not given, when `--live` was given with a test key, and when an
- * option is not one it knows. The key itself is never printed: only its kind (`sk_test`) and its mode.
+ * option is not one it knows or `--account` is not followed by an account's id. The key itself is never printed: only its kind (`sk_test`) and its mode.
  *
  * Commands (nothing in package.json: no npm script; `--no-install` means npx can only ever run the tsx and the Vercel
  * command already on this machine, never download one):
@@ -59,6 +66,8 @@
 
 // A type only: it is erased when the script runs, so Stripe's SDK is still loaded only after the key guard has passed.
 import type Stripe from "stripe";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 // Pure and import-free, so the options and the key are judged before Stripe's SDK is loaded or any client is made.
 import {
   type CatalogueAction,
@@ -66,6 +75,8 @@ import {
   type ObservedPrice,
   type ObservedProduct,
   type StripeKeyMode,
+  accountLine,
+  accountUse,
   classifyStripeKey,
   describeCatalogueAction,
   dollars,
@@ -363,12 +374,22 @@ async function carryOutPortalAction(stripe: Stripe, action: PortalAction, ids: R
   }
 }
 
-async function main(): Promise<void> {
-  const options = readCatalogOptions(process.argv.slice(2));
+/** The real Stripe. Its SDK is loaded only here, after the key was judged. No API version is passed: the one it pins is the contract. */
+async function realStripe(key: string): Promise<Stripe> {
+  const { default: Stripe } = await import("stripe");
+  return new Stripe(key);
+}
+
+/** The run itself, up to its exit code: 0 when all is as expected, 1 for a refusal or anything missing or different. */
+async function runCatalogue(
+  args: readonly string[],
+  settings: Readonly<Record<string, string | undefined>>,
+  stripeFor: (key: string) => Promise<Stripe>,
+): Promise<0 | 1> {
+  const options = readCatalogOptions(args);
   if (options.status === "refused") {
     console.error(options.reason);
-    process.exitCode = 1;
-    return;
+    return 1;
   }
 
   if (options.describe) {
@@ -389,37 +410,40 @@ async function main(): Promise<void> {
     // Loading the SDK here proves it loads with no key; the two figures are the SDK's own.
     const { default: Stripe } = await import("stripe");
     console.log(`stripe sdk ${Stripe.PACKAGE_VERSION}, api ${Stripe.API_VERSION}`);
-    return;
+    return 0;
   }
 
   // The key comes from the process environment and nowhere else.
-  const key = process.env.STRIPE_SECRET_KEY;
+  const key = settings.STRIPE_SECRET_KEY;
   const verdict = classifyStripeKey(key);
   if (verdict.status === "refused" || typeof key !== "string") {
     console.error(verdict.status === "refused" ? verdict.reason : "No STRIPE_SECRET_KEY reached this script.");
-    process.exitCode = 1;
-    return;
+    return 1;
   }
   const use = keyUse(verdict.mode, options.live);
   if (use.status === "refused") {
     console.error(use.reason);
-    process.exitCode = 1;
-    return;
+    return 1;
   }
   console.log(`key: ${verdict.keyClass} (${verdict.mode} mode)`);
   const live = verdict.mode === "live";
 
-  // Only now is Stripe's SDK loaded. No API version is passed: the version this SDK release pins is the contract.
-  const { default: Stripe } = await import("stripe");
-  const stripe = new Stripe(key);
-
+  const stripe = await stripeFor(key);
   const mode = verdict.mode;
+
+  // The first request of every run, and before any other: whose account this is. Nothing more is asked in the wrong one.
+  const account = await stripe.accounts.retrieveCurrent();
+  console.log(accountLine(account.id, account.settings?.dashboard.display_name || account.business_profile?.name));
+  const place = accountUse(mode, options.account, account.id);
+  if (place.status === "refused") {
+    console.error(place.reason);
+    return 1;
+  }
 
   if (options.check) {
     // Read-only: nothing below this line in this branch makes or changes anything in Stripe.
     if (live) console.log("LIVE MODE: reading the real catalogue; nothing is changed");
-    if (!readBack(await readStripe(stripe, mode), mode)) process.exitCode = 1;
-    return;
+    return readBack(await readStripe(stripe, mode), mode) ? 0 : 1;
   }
 
   if (live) console.log("LIVE MODE: this makes real products and prices");
@@ -429,8 +453,7 @@ async function main(): Promise<void> {
   if (stops.length > 0) {
     for (const line of stops) console.error(line);
     console.error("Nothing was changed.");
-    process.exitCode = 1;
-    return;
+    return 1;
   }
 
   // Products, then prices made or switched on, then old prices switched off: the planner's own order.
@@ -446,7 +469,7 @@ async function main(): Promise<void> {
   if (cataloguePlan.actions.length === 0 && portalPlan.actions.length === 0) console.log("nothing to change");
 
   // The same read-back as --check, from a fresh read, decides how the run ends.
-  if (!readBack(await readStripe(stripe, mode), mode)) process.exitCode = 1;
+  return readBack(await readStripe(stripe, mode), mode) ? 0 : 1;
 }
 
 /** Stripe's SDK marks an error for a key it does not accept with this type. */
@@ -454,11 +477,27 @@ function isAuthenticationError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "type" in error && error.type === "StripeAuthenticationError";
 }
 
-main().catch((error: unknown) => {
-  if (isAuthenticationError(error)) {
-    console.error("Stripe did not accept this key (it may have been rolled or copied short). Nothing was changed.");
-  } else {
-    console.error(`Could not finish: ${redactStripeKeys(error instanceof Error ? error.message : String(error))}`);
+/** The whole command, with its settings and its way to Stripe handed in: it prints its lines and answers its exit code. */
+export async function catalogueCommand(
+  args: readonly string[],
+  settings: Readonly<Record<string, string | undefined>>,
+  stripeFor: (key: string) => Promise<Stripe> = realStripe,
+): Promise<0 | 1> {
+  try {
+    return await runCatalogue(args, settings, stripeFor);
+  } catch (error) {
+    if (isAuthenticationError(error)) {
+      console.error("Stripe did not accept this key (it may have been rolled or copied short). Nothing was changed.");
+    } else {
+      console.error(`Could not finish: ${redactStripeKeys(error instanceof Error ? error.message : String(error))}`);
+    }
+    return 1;
   }
-  process.exitCode = 1;
-});
+}
+
+// Only when it is run as a script: a test that reads this file must never reach Stripe.
+if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  void catalogueCommand(process.argv.slice(2), process.env).then((code) => {
+    process.exitCode = code;
+  });
+}
