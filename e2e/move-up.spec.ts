@@ -401,9 +401,8 @@ test.describe("moving up to the higher plan (plan 29-06)", () => {
 
       await expect(moveUpButton(page)).toHaveText(BILLING_COPY.moveUp.button(higher));
       // Above the button: that they pay only the difference, for a plan that is paid for. For a plan not yet charged
-      // there is no difference to pay: the top plan opens now, and the first payment stays the day it was.
-      const firstPaymentDay = planDayText(foundingDates(billingStandInLaunch(choice, new Date()))?.freeUntil ?? null, await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
-      const how = waiting ? EARLY_USER_COPY.yourPlan.moveUpOpensNow(higher, firstPaymentDay!) : BILLING_COPY.moveUp.how(higher);
+      // there is no difference to pay: they pay for the top plan today, and it opens right away (32-CONTEXT D-14).
+      const how = waiting ? EARLY_USER_COPY.yourPlan.moveUpPaysToday(higher) : BILLING_COPY.moveUp.how(higher);
       await expect(page.locator("[data-your-plan-move-up-how]")).toHaveText(how);
       if (waiting) await expect(page.locator("[data-your-plan-move-up-how]")).not.toContainText(BILLING_COPY.moveUp.how(higher));
       // Under the plan's own block and outside it: that block's buttons stay the three that open Stripe's pages.

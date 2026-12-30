@@ -87,10 +87,13 @@ const isServerCall = (request: { method(): string; headers(): Record<string, str
 
 /**
  * What the early user's words for a plan are made from, with both prices read from the two price lists. In the free
- * month `firstPaymentDay` is the day the free month ends, as the window writes it: the day of the first payment.
+ * month `freeMonthEndDay` is the day the free month ends, as the window writes it. The lower plan's first payment
+ * waits for it and its words name the day; the higher plan is paid for today, and its words say so and name no day
+ * (plan 32-10, 32-CONTEXT D-14).
  */
-function earlySaid(tier: PaidTierId, interval: PlanInterval, freeMonth: boolean, firstPaymentDay: string | null = null): EarlyAgreementInput {
-  return { lookupKey: offeredLookupKey(tier, interval), earlyCents: foundersCents(tier, interval)!, usualCents: TIER_PRICE_CENTS[tier][interval], freeMonth, termsDay: TERMS_DAY, firstPaymentDay };
+function earlySaid(tier: PaidTierId, interval: PlanInterval, freeMonth: boolean, freeMonthEndDay: string | null = null): EarlyAgreementInput {
+  const when = freeMonthEndDay === null ? {} : tier === LOW ? { firstPaymentDay: freeMonthEndDay } : { paysToday: true };
+  return { lookupKey: offeredLookupKey(tier, interval), earlyCents: foundersCents(tier, interval)!, usualCents: TIER_PRICE_CENTS[tier][interval], freeMonth, termsDay: TERMS_DAY, ...when };
 }
 
 /** The time zone this browser is set to: what the page sends the server, and what the app writes its days in. */
@@ -217,7 +220,7 @@ test.describe("an early user buys a plan (plan 30-02, rewritten by plan 30-13 fo
     await expect(card(page, HIGH).locator("[data-pricing-month]")).toHaveText(priceText(foundersCents(HIGH, "month")!));
   });
 
-  test("e2. in the free month the higher plan's button says the plan can be had now, its window by the year says it opens now and names the day of the first payment, and buying brings them back with the note that it is open, its card theirs and the lower card saying a higher plan is held", async ({
+  test("e2. in the free month the higher plan's button says the plan can be had now, its window by the year says they pay today and it opens right away, and buying brings them back with the note every buyer reads, its card theirs and the lower card saying a higher plan is held", async ({
     page,
   }) => {
     const choice = "early-last-week" as const;
@@ -253,8 +256,11 @@ test.describe("an early user buys a plan (plan 30-02, rewritten by plan 30-13 fo
     await expect(agreement(page).locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
     await expect(agreement(page).locator("[data-agreement-terms]")).toHaveText(termsLineText(words.terms));
     expect(words.lines[0]).toContain(priceText(foundersCents(HIGH, "year")!));
-    // It opens now, and its first payment is the day the free month ends. Never that they pay today.
-    expect(words.lines).toContain(EARLY_COPY.payNothingOpensNow(TIER_NAMES[HIGH], day));
+    // They pay today, and it opens right away (32-CONTEXT D-14). Never that nothing is paid today, no day of a payment
+    // to come, and never that the free month ends today.
+    expect(words.lines).toContain(EARLY_COPY.payTodayOpens(TIER_NAMES[HIGH]));
+    await expect(agreement(page).locator("[data-agreement-lines]")).not.toContainText(/nothing today/i);
+    await expect(agreement(page).locator("[data-agreement-lines]")).not.toContainText(day);
     expect(words.lines).not.toContain(EARLY_COPY.chargedToday);
     await expect(agreement(page).locator("[data-agreement-lines]")).not.toContainText(EARLY_COPY.chargedToday);
     // The words beside the box are every buyer's own: this plan is asked to start now.
@@ -270,14 +276,15 @@ test.describe("an early user buys a plan (plan 30-02, rewritten by plan 30-13 fo
     expect(JSON.parse(presses[0])).toEqual([lookupKey, true, version, HOME_PATH, zone]);
     expect(presses[0]).not.toContain("founders");
 
-    // Stripe took the card and charged nothing: from now on it holds the higher plan by the year, not yet charged.
-    await standInNowHolds(page, "early-waiting-epic");
+    // Stripe took the payment: from now on it holds the higher plan by the year, paid for today.
+    await standInNowHolds(page, "early-paid-epic");
     const readAgain = await paidAndReadAgain(page);
     await expect(page).toHaveURL((url) => url.pathname === HOME_PATH, SERVER);
-    // The note says the plan is open, and when its first payment is.
+    // The note is the one every buyer reads: they are on the plan. It names no day and no payment to come.
     await expect(planNote(page)).toBeVisible(SERVER);
-    await expect(planNote(page)).toContainText(EARLY_USER_COPY.note.openNow(TIER_NAMES[HIGH], day));
-    await expect(planNote(page)).not.toContainText(BILLING_COPY.onPlan(TIER_NAMES[HIGH]));
+    await expect(planNote(page)).toContainText(BILLING_COPY.onPlan(TIER_NAMES[HIGH]));
+    await expect(planNote(page)).not.toContainText(day);
+    await expect(planNote(page)).not.toContainText(/first payment/i);
     await readAgain();
 
     // The higher card is theirs now, at the price they will pay, and nothing on the page buys or says a plan is free.
@@ -304,7 +311,6 @@ test.describe("an early user buys a plan (plan 30-02, rewritten by plan 30-13 fo
     const day = await freeMonthEndDay(page, "early-last-week");
     for (const tier of PAID) {
       await expect(planNote(page)).not.toContainText(EARLY_USER_COPY.note.startsOn(TIER_NAMES[tier], day));
-      await expect(planNote(page)).not.toContainText(EARLY_USER_COPY.note.openNow(TIER_NAMES[tier], day));
       await expect(planNote(page)).not.toContainText(BILLING_COPY.onPlan(TIER_NAMES[tier]));
     }
   });

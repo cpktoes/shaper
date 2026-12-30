@@ -146,7 +146,7 @@ test.describe("the strip in the free month's last week (plan 30-07)", () => {
     // Plan 30-13 (D-24): the three choices with a plan bought in the free month have the same three days left as the
     // last-week shaper, and no strip. They have nothing to be reminded of: the plan is theirs, and its day is set.
     const others = (Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]).filter((choice) => choice !== "early-last-week" && !ALSO_SHOWN.includes(choice));
-    for (const bought of ["early-waiting-good", "early-waiting-epic", "early-waiting-cancelled"] as const) expect(others).toContain(bought);
+    for (const bought of ["early-waiting-good", "early-paid-epic", "early-waiting-cancelled"] as const) expect(others).toContain(bought);
     for (const choice of others) {
       if (choice.startsWith("early-")) await asEarlyUser(page, choice as EarlyChoice);
       else {

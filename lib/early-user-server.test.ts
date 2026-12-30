@@ -12,7 +12,7 @@ import {
 } from "@/lib/billing/billing-stand-in";
 import { EARLY_USER_COPY, cancelledNotChargedLine, firstPaymentLine, moveUpHowLine } from "@/lib/billing/early-user-copy";
 import { moveUpTarget, type MoveUpPlanLike } from "@/lib/billing/move-up";
-import { planDayText, planViewOf, type PlanFacts } from "@/lib/billing/plan-view";
+import { planViewOf, type PlanFacts } from "@/lib/billing/plan-view";
 import { PRICES, PRODUCTS } from "@/lib/billing/stripe-catalog";
 import { BRAND_STAND_IN_COOKIE } from "@/lib/brand/brand-stand-in";
 import { FREE_MONTH_STRIP_DAYS, HALF_PRICE_DAYS, foundingDates, lastWholeDayText } from "@/lib/entitlements/founding";

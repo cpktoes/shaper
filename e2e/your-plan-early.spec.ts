@@ -108,7 +108,7 @@ test.describe("Your plan for an early user (plan 30-07)", () => {
     });
   }
 
-  test("ye3b. early-waiting-good, the lower plan bought in the free month and not yet charged: the price, that it is half price, the day of the first payment in place of a renewal's, and under it the higher plan that opens now with the first payment the same day", async ({
+  test("ye3b. early-waiting-good, the lower plan bought in the free month and not yet charged: the price, that it is half price, the day of the first payment in place of a renewal's, and under it the higher plan, paid for today and open right away", async ({
     page,
   }) => {
     await asEarlyUser(page, "early-waiting-good");
@@ -121,22 +121,27 @@ test.describe("Your plan for an early user (plan 30-07)", () => {
     await expect(yourPlan(page)).not.toContainText(PLAN.renews(day));
     for (const line of await lines(page).allInnerTexts()) expect(line).not.toContain(PLAN.renews("|").split("|")[0]);
     expect(await buttons(page)).toEqual(["data-your-plan-card", "data-your-plan-bills", "data-your-plan-cancel"]);
-    // Under the plan's own block: the higher plan opens now, the first payment stays the day it was, and the button.
-    await expect(page.locator("[data-your-plan-move-up-how]")).toHaveText(EARLY.moveUpOpensNow(TIER_NAMES.high, day));
+    // Under the plan's own block: they pay for the higher plan today, it opens right away, and the button.
+    await expect(page.locator("[data-your-plan-move-up-how]")).toHaveText(EARLY.moveUpPaysToday(TIER_NAMES.high));
+    await expect(page.locator("[data-your-plan-move-up-how]")).not.toContainText(/opens now|first payment/i);
     await expect(page.locator("[data-your-plan-move-up-how]")).not.toContainText(BILLING_COPY.moveUp.how(TIER_NAMES.high));
     await expect(page.locator("[data-your-plan-move-up]")).toHaveText(BILLING_COPY.moveUp.button(TIER_NAMES.high));
   });
 
-  test("ye3c. early-waiting-epic, the higher plan by the year bought in the free month and not yet charged: the price, that it is half price, the day of the first payment, and nothing to move up to", async ({
+  test("ye3c. early-paid-epic, the higher plan by the year bought in the free month and paid for that day: the price, that it is half price, the day it renews a year on, no first payment, and nothing to move up to", async ({
     page,
   }) => {
-    await asEarlyUser(page, "early-waiting-epic");
+    await asEarlyUser(page, "early-paid-epic");
     await openYourPlan(page);
     await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "paid");
     await expect(title(page)).toHaveText(PLAN.planName(TIER_NAMES.high));
-    const day = await firstPaymentDay(page, "early-waiting-epic");
-    await expect(lines(page)).toHaveText([PLAN.price.year(priceText(foundersCents("high", "year")!)), EARLY.halfPrice, EARLY.firstPayment(day)]);
-    for (const line of await lines(page).allInnerTexts()) expect(line).not.toContain(PLAN.renews("|").split("|")[0]);
+    // The day the free month ends, which this plan's page never names: it was paid for the day it was bought.
+    const day = await firstPaymentDay(page, "early-paid-epic");
+    const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const renews = planDayText(billingStandInFacts("early-paid-epic", new Date()).paidPeriodEnd, zone)!;
+    await expect(lines(page)).toHaveText([PLAN.price.year(priceText(foundersCents("high", "year")!)), EARLY.halfPrice, PLAN.renews(renews)]);
+    await expect(yourPlan(page)).not.toContainText(EARLY.firstPayment(day));
+    for (const line of await lines(page).allInnerTexts()) expect(line).not.toMatch(/first payment/i);
     expect(await buttons(page)).toEqual(["data-your-plan-card", "data-your-plan-bills", "data-your-plan-cancel"]);
     await expect(page.locator("[data-your-plan-move-up]")).toHaveCount(0);
     await expect(page.locator("[data-your-plan-move-up-how]")).toHaveCount(0);
