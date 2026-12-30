@@ -47,11 +47,22 @@ import { accessSync, constants, statSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type DevChild, type DevEnv, type PrintedSecret, NPM_DEV_SCRIPT, hideSigningValues, runDevForward } from "../lib/billing/dev-forward";
+import {
+  type DevChild,
+  type DevEnv,
+  type PrintedSecret,
+  NPM_DEV_SCRIPT,
+  NPM_START_SCRIPT,
+  hideSigningValues,
+  runDevForward,
+} from "../lib/billing/dev-forward";
 import { STRIPE_WEBHOOK_SECRET_ENV } from "../lib/billing/stripe-client";
 
 /** This project's folder, wherever the line was typed from. */
 const PROJECT_FOLDER = fileURLToPath(new URL("..", import.meta.url));
+
+/** The file Next writes once a build has gone through. The developer's app keeps its work in a folder of its own and never makes it. */
+const FINISHED_BUILD = join(PROJECT_FOLDER, ".next", "BUILD_ID");
 
 /** How long Stripe's tool is given to answer with its signing value. */
 const ASK_WAIT_MS = 30_000;
@@ -195,9 +206,21 @@ function startTool(tool: string, args: readonly string[], env: DevEnv): DevChild
   return watched(spawn(tool, [...args], { env: settingsFor(env), stdio: ["ignore", "pipe", "pipe"] }));
 }
 
-/** Starts the app the way `npm run dev` does: the same program, the same words, from this project's folder. */
-function startApp(env: DevEnv): DevChild {
-  const [program, ...words] = NPM_DEV_SCRIPT.split(" ");
+/** True when a finished build is in this project's folder. Only looks: `next start` refuses without the same file. */
+function buildReady(): boolean {
+  try {
+    return statSync(FINISHED_BUILD).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Starts the app from this project's folder, the way `npm run dev` does or, for the built app, the way `npm run start`
+ * does: the same program, the same words. The rules say which. Both read their port from their settings.
+ */
+function startApp(env: DevEnv, script: typeof NPM_DEV_SCRIPT | typeof NPM_START_SCRIPT): DevChild {
+  const [program, ...words] = script.split(" ");
   const place = join(PROJECT_FOLDER, "node_modules", ".bin", program);
   return watched(spawn(place, words, { cwd: PROJECT_FOLDER, env: settingsFor(env), stdio: ["ignore", "pipe", "pipe"] }));
 }
@@ -220,6 +243,7 @@ runDevForward({
   portTaken,
   printSecret,
   startTool,
+  buildReady,
   startApp,
   appUp,
   pause,
