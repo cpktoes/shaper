@@ -254,6 +254,7 @@ On your phone, with your computer beside it. Use a **new** account, never your o
 - [ ] **38. You: check three things.**
   - Stripe, **Event deliveries**: every message says Delivered.
   - The receipt in your inbox: the price, that it renews, how to cancel, and the refund rule. If one is missing, tell the agent. The plan for an email of our own is written and waits for that. You decide whether selling goes on meanwhile.
+  - If the receipt links to Stripe's own page for the plan (it may be called Link), open it. It must not let you change the plan or its price there. If it does, tell the agent.
   - support@: a note about the new plan. Write down the tax: ____________
 - [ ] **39. You: give yourself a full refund.** Live dashboard, **Payments**, the three dots beside it, **Refund payment**, the full amount, **Refund**.
 
