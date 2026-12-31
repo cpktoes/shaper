@@ -35,11 +35,11 @@ function fileHolds(newBoards: number, copies: number): string {
 export const YOUR_DATA_COPY = Object.freeze({
   pageLabel: "Your data",
   heading: "Your data",
-  intro: "Everything Shaper Assistant keeps for your account: your saved boards and your App Default Settings.",
+  intro: "Everything Shaper Assistant keeps for your account: your saved boards, your App Default Settings and what you told us.",
   export: Object.freeze({
     title: "Export my designs",
     body:
-      "Download every saved board and your settings as one file, exactly as the app stores them " +
+      "Download every saved board, your settings and what you told us as one file, exactly as the app stores them " +
       "(in millimetres, whichever units you view in). Keep it as your own copy.",
     button: "Export my designs",
     busy: "Preparing your file…",

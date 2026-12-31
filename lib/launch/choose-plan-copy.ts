@@ -70,7 +70,7 @@ export const CHOOSE_PLAN_COPY = Object.freeze({
     /** Q7: the plan chosen in the window. `name` is the plan's, from the tier table. */
     plan: (name: string, day: string): string => `You chose the ${name} plan on ${day}.`,
     /** Q8: neither is kept. */
-    nothing: "You haven't chosen a plan or answered about email, so nothing is kept here.",
+    nothing: "You haven't answered our questions about plans and email, so no answers are kept here.",
   }),
 } as const);
 

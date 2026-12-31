@@ -91,7 +91,7 @@ A box in the same window, unticked to start (your word, December 30). The same q
 > You chose the [PLAN] plan on [DAY].
 
 ### Q8 · On the Your data page, if we have neither.
-> You haven't chosen a plan or answered about email, so nothing is kept here.
+> You haven't answered our questions about plans and email, so no answers are kept here.
 
 ## Part 4. The privacy page's lines that changed
 
