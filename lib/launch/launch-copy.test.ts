@@ -62,6 +62,11 @@ describe("every line is the words page's own", () => {
     expect(panel.newTerms(null)).toBeNull();
   });
 
+  it("S9A with the new privacy policy's day, and no such line without one", () => {
+    expect(panel.newPrivacy(SLOTS.newPrivacyDay)).toBe(wordsOf("S9A"));
+    expect(panel.newPrivacy(null)).toBeNull();
+  });
+
   it("with no notice, no dated line says anything", () => {
     for (const [key, line] of Object.entries(TWO_FORMS)) expect(line(NO_LAUNCH_NOTICE), key).toBeNull();
   });
@@ -72,6 +77,7 @@ describe("every line is the words page's own", () => {
       ...Object.values(ONE_FORM),
       ...Object.values(TWO_FORMS).flatMap((line) => [line(DATED), line(SOON)]),
       panel.newTerms(SLOTS.newTermsDay),
+      panel.newPrivacy(SLOTS.newPrivacyDay),
     ];
     for (const line of all) {
       expect(line).not.toBeNull();

@@ -52,18 +52,21 @@ const closedOnTheServer = () => true;
 export function LaunchStrip({
   notice,
   newTermsDay,
+  newPrivacyDay,
   place,
 }: {
   /** The server's answer: what the site may say about launch day on this visit. */
   notice: LaunchNotice;
   /** The day the terms page says the new terms apply, already written out, or null while it says none. */
   newTermsDay: string | null;
+  /** The day the privacy page says a new policy takes effect, already written out, or null while it says none. */
+  newPrivacyDay: string | null;
   /** Where it stands. A visitor's line is for the home page only. */
   place: "home" | "design";
 }) {
   const { signedIn } = useEntitlements();
   if (notice.kind === "none") return null;
-  if (signedIn) return <ShaperStrip notice={notice} newTermsDay={newTermsDay} />;
+  if (signedIn) return <ShaperStrip notice={notice} newTermsDay={newTermsDay} newPrivacyDay={newPrivacyDay} />;
   return place === "home" ? <VisitorStrip notice={notice} /> : null;
 }
 
@@ -85,7 +88,7 @@ function sentenceOf(notice: Shown, sentence: string | null): ReactNode {
   );
 }
 
-function ShaperStrip({ notice, newTermsDay }: { notice: Shown; newTermsDay: string | null }) {
+function ShaperStrip({ notice, newTermsDay, newPrivacyDay }: { notice: Shown; newTermsDay: string | null; newPrivacyDay: string | null }) {
   const onThisDevice = useSyncExternalStore(subscribeToNothing, () => launchNoteClosed(notice), closedOnTheServer);
   // Remembered here as well, so the cross works for as long as the page is open where a browser blocks storage.
   const [closedFor, setClosedFor] = useState<string | null>(null);
@@ -132,7 +135,7 @@ function ShaperStrip({ notice, newTermsDay }: { notice: Shown; newTermsDay: stri
         </button>
       </div>
       {/* Beside the strip and never inside a menu, which would take its keys. */}
-      <WhatChangesWindow notice={notice} newTermsDay={newTermsDay} open={open} onOpenChange={change} finalFocus={opener} />
+      <WhatChangesWindow notice={notice} newTermsDay={newTermsDay} newPrivacyDay={newPrivacyDay} open={open} onOpenChange={change} finalFocus={opener} />
     </>
   );
 }
