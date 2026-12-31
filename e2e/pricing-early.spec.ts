@@ -87,6 +87,28 @@ async function expectPrice(page: Page, tier: PaidTierId, interval: PricingInterv
   } else await expect(halfLine(page, tier)).toHaveCount(0);
 }
 
+/** The free month's own button: it keeps the plan at the price its card shows, by the month and by the year, on one line. */
+async function expectKeepButton(page: Page, at = ""): Promise<void> {
+  const button = startPaying(page, LOW);
+  for (const interval of INTERVALS) {
+    await pick(page, interval);
+    await expect(button, at).toHaveText(EARLY.keepPlan(TIER_NAMES[LOW], priceText(foundersCents(LOW, interval)!), interval));
+    await expect(button, at).not.toContainText(/pay|paid/i);
+    // The words' own box, drawn: one line of them, clear of both of the button's ends.
+    const { rows, left, right } = await button.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const words = range.getBoundingClientRect();
+      const frame = el.getBoundingClientRect();
+      return { rows: new Set([...range.getClientRects()].map((one) => Math.round(one.top))).size, left: words.left - frame.left, right: frame.right - words.right };
+    });
+    expect(rows, `${at} ${interval}: one line`).toBe(1);
+    expect(left, `${at} ${interval}: room at the start`).toBeGreaterThanOrEqual(4);
+    expect(right, `${at} ${interval}: room at the end`).toBeGreaterThanOrEqual(4);
+  }
+  await pick(page, "month");
+}
+
 /** Both paid cards at half price, by the month and by the year, each figure with its worth the other way. */
 async function expectBothHalf(page: Page): Promise<void> {
   for (const interval of INTERVALS) {
@@ -169,7 +191,8 @@ test.describe("the pricing page for an early user (plan 30-07)", () => {
       await expect(freeLine(page)).toHaveCount(1);
       await expect(card(page, LOW).locator("[data-pricing-early-free]")).toHaveText(EARLY.freeThrough(through));
       // Plan 30-13 (D-24): nothing is paid on the day a plan is bought in the free month, and neither button says so.
-      await expect(startPaying(page, LOW)).toHaveText(EARLY.keepPlan(TIER_NAMES[LOW]));
+      // The one that keeps the plan says the price its card shows (the founder, 2026-12-31).
+      await expectKeepButton(page);
       await expect(startPaying(page, HIGH)).toHaveText(EARLY.getPlanNow(TIER_NAMES[HIGH]));
       for (const tier of PAID) await expect(startPaying(page, tier)).not.toContainText(/pay/i);
       await expect(page.locator("[data-pricing-start-paying]")).toHaveCount(2);
@@ -191,8 +214,18 @@ test.describe("the pricing page for an early user (plan 30-07)", () => {
     await expect(yourPlanMark(page, LOW)).toBeVisible();
     await expect(freeLine(page)).toHaveCount(1);
     await expect(card(page, LOW).locator("[data-pricing-early-free]")).toHaveText(EARLY.freeThrough(through));
-    await expect(startPaying(page, LOW)).toHaveText(EARLY.keepPlan(TIER_NAMES[LOW]));
+    await expectKeepButton(page);
     await expect(startPaying(page, HIGH)).toHaveText(EARLY.getPlanNow(TIER_NAMES[HIGH]));
+  });
+
+  test("pe1c. the button that keeps the plan stays on one line, by the month and by the year, on this screen, on a phone on its side and in a computer's window at its narrowest", async ({ page }) => {
+    await asEarlyUser(page, "early-free");
+    await openPricing(page);
+    const own = page.viewportSize()!;
+    for (const size of [own, { width: 844, height: 340 }, { width: 820, height: 900 }, { width: 360, height: 640 }]) {
+      await page.setViewportSize(size);
+      await expectKeepButton(page, `${size.width} wide`);
+    }
   });
 
   test("pe2. early-after-free, the free month over and the 60 days open: the sentence that either plan can be started, both at half price, and the usual Choose buttons", async ({

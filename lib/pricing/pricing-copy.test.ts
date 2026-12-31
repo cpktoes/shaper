@@ -120,6 +120,8 @@ describe("the pricing page's words", () => {
 
 describe("what an early user reads on the cards (Phase 30, plan 30-02; D-06, D-11, D-12)", () => {
   const { early } = PRICING_COPY;
+  /** The button that keeps the free month's plan, by the month and by the year. */
+  const KEEP = (name: string, price: string) => [early.keepPlan(name, price, "month"), early.keepPlan(name, price, "year")];
 
   it("the free month's line names the day it is handed and says no card is needed", () => {
     expect(early.freeThrough("Jan 28, 2027")).toBe("Free through Jan 28, 2027. No card needed.");
@@ -137,15 +139,19 @@ describe("what an early user reads on the cards (Phase 30, plan 30-02; D-06, D-1
   // Changed in the open by plan 30-13 (D-24, the founder's ruling): a plan bought in the free month is first paid for
   // the day the free month ends, so neither button says that paying starts now. The free month's own card keeps its
   // plan; the card above it gets its plan now.
-  it("the free month's two buttons say keep and get, each with the plan's name it is handed", () => {
-    expect(early.keepPlan(NAME)).toBe(`Keep ${NAME} Plan`);
+  // Changed again on 2026-12-31, the founder's words: the button that keeps the plan says its price, by the month or by
+  // the year. The choose-a-plan window has one that keeps the same plan free.
+  it("the free month's two buttons say keep and get, each with the plan's name it is handed, and the first with its price", () => {
+    expect(early.keepPlan(NAME, "THE-PRICE", "month")).toBe(`Keep ${NAME} Plan for THE-PRICE a Month`);
+    expect(early.keepPlan(NAME, "THE-PRICE", "year")).toBe(`Keep ${NAME} Plan for THE-PRICE a Year`);
     expect(early.getPlanNow(NAME)).toBe(`Get ${NAME} Plan Now`);
-    expect(early.keepPlan(TIER_NAMES.low)).toBe(`Keep ${TIER_NAMES.low} Plan`);
+    expect(early.keepPlan(TIER_NAMES.low, "$3", "month")).toBe("Keep GOOD Plan for $3 a Month");
+    expect(early.keepPlan(TIER_NAMES.low, "$24", "year")).toBe("Keep GOOD Plan for $24 a Year");
     expect(early.getPlanNow(TIER_NAMES.high)).toBe(`Get ${TIER_NAMES.high} Plan Now`);
   });
 
   it("neither button says anything is paid, today or ever: the window says when the first payment is", () => {
-    for (const written of [early.keepPlan(NAME), early.getPlanNow(NAME)]) expect(written).not.toMatch(/\bpa(?:y|id)/i);
+    for (const written of [...KEEP(NAME, "$3"), early.getPlanNow(NAME)]) expect(written).not.toMatch(/\bpa(?:y|id)/i);
   });
 
   // Changed in the open by plan 30-10 (the founder's "shorten"): three forms became two. In the free month and after
@@ -166,14 +172,14 @@ describe("what an early user reads on the cards (Phase 30, plan 30-02; D-06, D-1
   const ABOVE = [early.aboveStart(""), early.aboveMoveUp("", "")];
 
   it("each is a function of what it is handed: no day, no price and no plan's name is typed", () => {
-    for (const written of [early.freeThrough(""), early.halfPrice(""), early.getPlanNow(""), early.keepPlan(""), ...ABOVE]) {
+    for (const written of [early.freeThrough(""), early.halfPrice(""), early.getPlanNow(""), ...KEEP("", ""), ...ABOVE]) {
       expect(written).not.toMatch(/\d/);
       for (const tier of TIER_IDS) expect(written).not.toMatch(new RegExp(`\\b${TIER_NAMES[tier]}\\b`));
     }
   });
 
   it("calls the shaper an early user, never a founder, and promises nothing about what a price will be", () => {
-    for (const written of [early.freeThrough(NAME), early.halfPrice(NAME), early.getPlanNow(NAME), early.keepPlan(NAME), ...ABOVE]) {
+    for (const written of [early.freeThrough(NAME), early.halfPrice(NAME), early.getPlanNow(NAME), ...KEEP(NAME, "THE-PRICE"), ...ABOVE]) {
       expect(written).not.toMatch(/found(er|ing)/i);
       expect(written).not.toMatch(PRICE_PROMISE);
     }
@@ -225,7 +231,7 @@ describe("the two labels that said paying starts now are in no file (plan 30-13,
     expect(complaint(`PRICING_COPY.early.${["start", "Paying", "Now"].join("")}`)).toContain("names");
     expect(complaint(`early.${["pay", "Now"].join("")}(name)`)).toContain("names");
     // What stands in their place, the mark the tests find both buttons by, and a longer name that only begins the same.
-    expect(complaint(`${PRICING_COPY.early.keepPlan(NAME)} ${PRICING_COPY.early.getPlanNow(NAME)}`)).toBeNull();
+    expect(complaint(`${PRICING_COPY.early.keepPlan(NAME, "THE-PRICE", "month")} ${PRICING_COPY.early.getPlanNow(NAME)}`)).toBeNull();
     expect(complaint("data-pricing-start-paying")).toBeNull();
     expect(complaint(`summary.${["pay", "Now"].join("")}Url`)).toBeNull();
   });

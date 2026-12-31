@@ -28,7 +28,8 @@
  * server decides again at the press.
  *
  * Nothing is paid on the day a plan is bought in the free month (D-24): the first payment waits for the day the free
- * month ends. So neither button says that paying starts now. The other paid card's button says that plan can be had
+ * month ends. So neither button says that paying starts now. The one that keeps the plan says what it costs, the price
+ * its card shows for the period picked, handed down by the card. The other paid card's button says that plan can be had
  * now, in place of Choose, and is pressed exactly as Choose is. After the free month it is Choose again. Both buttons
  * keep the one mark the tests find them by.
  *
@@ -208,12 +209,12 @@ function ChooseButton({ tier, name, interval, inFreeMonth = false }: { tier: Pai
  * once the free month ends. The agreement window says what that costs, that nothing is paid today, and the day the
  * plan starts.
  */
-function StartPaying({ tier, name, interval }: { tier: PaidTierId; name: string; interval: PricingInterval }) {
+function StartPaying({ tier, name, interval, price }: { tier: PaidTierId; name: string; interval: PricingInterval; price: string }) {
   return (
     <div className="flex flex-col gap-2">
       <YourPlan className="h-11 rounded-lg bg-surf-well" />
       <Button type="button" data-pricing-start-paying={tier} onClick={() => requestAgreement(tier, interval, "agree")} className={cn(PLAN_BUTTON, CHOOSE_COLOURS)}>
-        {PRICING_COPY.early.keepPlan(name)}
+        {PRICING_COPY.early.keepPlan(name, price, interval)}
       </Button>
     </div>
   );
@@ -225,6 +226,7 @@ export function PlanButton({
   interval,
   current,
   freeMonth = false,
+  price = null,
 }: {
   tier: TierId;
   name: string;
@@ -233,6 +235,8 @@ export function PlanButton({
   current: boolean;
   /** True on a paid card for an early user while the free month is what they are on, as the server said. */
   freeMonth?: boolean;
+  /** The price the card shows for the period picked, as it is written there. Only the free month's own card says it. */
+  price?: string | null;
 }) {
   useCarryOnAfterSignIn(tier, current);
   if (tier === "free") {
@@ -245,6 +249,6 @@ export function PlanButton({
       </div>
     );
   }
-  if (current) return freeMonth ? <StartPaying tier={tier} name={name} interval={interval} /> : <YourPlan className="h-11 rounded-lg bg-surf-well" />;
+  if (current) return freeMonth && price !== null ? <StartPaying tier={tier} name={name} interval={interval} price={price} /> : <YourPlan className="h-11 rounded-lg bg-surf-well" />;
   return <ChooseButton tier={tier} name={name} interval={interval} inFreeMonth={freeMonth} />;
 }
