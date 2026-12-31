@@ -16,8 +16,11 @@
  *    more, with the day written for this browser's time zone: for the lower plan, the one the free month already
  *    gives, which day the plan starts and that nothing is paid until then; for the top plan, that it is open and which
  *    day its first payment is.
- *    Still none after five tries: the note says Stripe is still being asked. The plan then arrives by Stripe's own
- *    message, and shows on the next page.
+ * 4. Still none after five tries: the note says Stripe is still being asked, and it is, three times more, 10, 30 and 70
+ *    seconds after that. The plan is found by one of them, or arrives by Stripe's own message; either way the page is read
+ *    again at the end, so nobody who has paid goes on looking at padlocks (Phase 32, 32-REVIEW-SCREENS WR-02). This
+ *    goes on while the shaper walks between the app's pages, which keep this part and the plan it drew them for, and it
+ *    ends when the app is left. A note they have closed stays closed.
  *
  * Mounted once, beside the top bar. It draws nothing at all unless the address carried the mark, and nothing for a
  * visitor who is signed out or where payment is not open.
@@ -49,6 +52,7 @@ import { XIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { myPlanStamp, refreshMyPlan } from "@/app/actions/billing";
+import { askForPlan, PLAN_LATER_WAITS_MS, type FoundPlan } from "@/components/billing/ask-for-plan";
 import { planReadAgain, stripeOpenedMs } from "@/components/billing/stripe-tab";
 import { useEntitlements } from "@/components/entitlements-provider";
 import { BILLING_COPY } from "@/lib/billing/billing-copy";
@@ -61,36 +65,21 @@ import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 export const PLAN_RETURN_TRIES = 5;
 export const PLAN_RETURN_WAIT_MS = 1000;
 
-const wait = (ms: number) => new Promise<void>((done) => window.setTimeout(done, ms));
+/** The wait before each of those tries: none before the first. */
+const FIRST_WAITS_MS = Array.from({ length: PLAN_RETURN_TRIES }, (_, attempt) => (attempt === 0 ? 0 : PLAN_RETURN_WAIT_MS));
 
-/** The note to show when the asking is over, or null for no note at all. */
-async function askForPlan(isStale: () => boolean, onPlan: () => void): Promise<string | null> {
-  for (let attempt = 0; attempt < PLAN_RETURN_TRIES; attempt += 1) {
-    if (attempt > 0) await wait(PLAN_RETURN_WAIT_MS);
-    if (isStale()) return null;
-    let answer: Awaited<ReturnType<typeof refreshMyPlan>>;
-    try {
-      answer = await refreshMyPlan();
-    } catch {
-      answer = { kind: "try-again" };
-    }
-    if (isStale()) return null;
-    if (answer.kind === "plan") {
-      onPlan();
-      // The lower plan bought in the free month and not yet charged: the note says the day it starts. Every other plan,
-      // the top plan bought in the free month among them (it was paid for on Stripe's page): that they are on it.
-      return planStartsNote(answer.tier, answer.firstPaymentAt) ?? BILLING_COPY.onPlan(TIER_NAMES[answer.tier]);
-    }
-    // Signed out, or payment is not open here: the mark was typed, or the session ended. Nothing to say.
-    if (answer.kind === "sign-in" || answer.kind === "not-open") return null;
-  }
-  return BILLING_COPY.stillChecking;
-}
+/**
+ * What is said of a plan that was found. The lower plan bought in the free month and not yet charged: the day it starts.
+ * Every other plan, the top plan bought in the free month among them (it was paid for on Stripe's page): that they are on it.
+ */
+const noteFor = (plan: FoundPlan) => planStartsNote(plan.tier, plan.firstPaymentAt) ?? BILLING_COPY.onPlan(TIER_NAMES[plan.tier]);
 
 export function PlanReturn() {
   const router = useRouter();
   const pathname = usePathname();
   const [note, setNote] = useState<string | null>(null);
+  // The first tries found no plan, and the note says Stripe is still being asked.
+  const [askingLater, setAskingLater] = useState(false);
   // The mark the address carried when the page loaded: not yet read (null), a mark still to be answered, or none
   // (false, and false again once it has been answered). Stripe always sends the browser back with a full page load,
   // so once is enough.
@@ -210,8 +199,8 @@ export function PlanReturn() {
     if (!marked.current) return;
 
     // An asking that is cut short (the page changed under it) is dropped, and this starts again from the first try.
-    let stale = false;
     if (marked.current === PLAN_MARK_CHANGED) {
+      let stale = false;
       // Back from Stripe's own page for the card, the bills or cancelling: one read of the plan, and no note.
       void refreshMyPlan()
         .catch(() => null)
@@ -227,18 +216,35 @@ export function PlanReturn() {
       };
     }
 
-    void askForPlan(
-      () => stale,
-      readAgain,
-    ).then((said) => {
-      if (stale) return;
+    const dropping = new AbortController();
+    void askForPlan(refreshMyPlan, FIRST_WAITS_MS, dropping.signal).then((found) => {
+      if (found.kind === "dropped") return;
       marked.current = false;
-      if (said !== null) setNote(said);
+      if (found.kind === "plan") {
+        readAgain();
+        setNote(noteFor(found));
+      } else if (found.kind === "not-yet") {
+        setNote(BILLING_COPY.stillChecking);
+        setAskingLater(true);
+      }
     });
-    return () => {
-      stale = true;
-    };
+    return () => dropping.abort();
   }, [pathname, router, readAgain]);
+
+  // Behind that note: a few more tries, spaced out. Apart from the first ones, so a walk to another page doesn't end them.
+  useEffect(() => {
+    if (!askingLater) return;
+    const dropping = new AbortController();
+    void askForPlan(refreshMyPlan, PLAN_LATER_WAITS_MS, dropping.signal).then((found) => {
+      if (found.kind === "dropped") return;
+      setAskingLater(false);
+      if (found.kind === "nothing-to-say") return setNote(null);
+      // With the plan or without it: Stripe's own message may have opened the account in the meantime.
+      readAgain();
+      if (found.kind === "plan") setNote((shown) => (shown === null ? null : noteFor(found)));
+    });
+    return () => dropping.abort();
+  }, [askingLater, readAgain]);
 
   if (note === null) return null;
   return (

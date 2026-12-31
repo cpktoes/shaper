@@ -6,6 +6,7 @@ import { BILLING_COPY, COPY_BY_EMAIL_WORDS, agreementWords, agreementWordsVersio
 import { BILLING_STAND_IN_TO, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
 import { PLAN_CHANNEL, PLAN_CHECK_EVERY_MS, PLAN_RETURN_PATH_KEY } from "../lib/billing/plan-return-rules";
 import { HOME_PATH, PLAN_MARK, PLAN_MARK_WELCOME } from "../lib/billing/return-path";
+import { PLAN_LATER_WAITS_MS } from "../components/billing/ask-for-plan";
 import { lockTierOf } from "../lib/entitlements/lock";
 import { LIMITS, TIER_NAMES, type PaidTierId, type TierId } from "../lib/entitlements/tier-table";
 import { TERMS_ROUTE } from "../lib/legal/documents";
@@ -20,6 +21,7 @@ import { billingStandIn, builtOnce, comeToFront, frontOnlyWhenTold, standInBack,
 import { brandStandIn } from "./helpers/brand";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { practiceCounts } from "./helpers/limits";
+import { goToScreen } from "./helpers/screens";
 import { storedOpenBoard } from "./helpers/open-board";
 import { asShaper, asVisitor } from "./helpers/plan";
 import { freshPracticeRack } from "./helpers/practice-rack";
@@ -843,6 +845,54 @@ test.describe("back where they were, and other tabs and devices (plan 29-11)", (
       await page.waitForTimeout(800);
     }
     expect(calls.length).toBe(quiet);
+  });
+
+  test("r6b. Stripe is slow to answer after a payment: the page goes on asking behind its note, and names the plan and opens for it by itself", async ({ page }) => {
+    await asShaper(page, "free");
+    await billingStandIn(page, "none");
+    await freshPracticeRack(page);
+    await practiceCounts(page, { saved: 2 });
+    await frontOnlyWhenTold(page);
+    await page.goto(`${RACK_STAND_IN_ROUTE}?boards=2&${PLAN_MARK}=${PLAN_MARK_WELCOME}`);
+    await expect(planNote(page)).toContainText(BILLING_COPY.stillChecking, SERVER);
+    await expect(rackLine(page)).toHaveText(rackLineFor("free", 2), SERVER);
+    const loads = countLoads(page);
+
+    // Stripe answers now. Nobody touches the page.
+    await standInNowHolds(page, HOLDING[LOW]);
+    await expect(planNote(page)).toContainText(BILLING_COPY.onPlan(TIER_NAMES[LOW]), SERVER);
+    await expect(rackLine(page)).toHaveText(rackLineFor(LOW, 2), SERVER);
+    expect(loads(), "the page was read again, never loaded again").toBe(0);
+  });
+
+  test("r6c. Stripe never answers, but its message opens the account: the page reads itself again after the last try, on whichever page the shaper has walked to, and asks no more", async ({ page }) => {
+    if (PRINT_TIER === "free") throw new Error("Full-size printing is free in the tier table, so there is no padlock to start from");
+    await asShaper(page, "free");
+    await billingStandIn(page, "none");
+    await frontOnlyWhenTold(page);
+    let asked = 0;
+    page.on("response", async (response) => {
+      if (isServerCall(response.request()) && (await response.text().catch(() => "")).includes('"kind":"no-plan"')) asked += 1;
+    });
+    await page.goto(`/design/rocker?${PLAN_MARK}=${PLAN_MARK_WELCOME}`);
+    await expect(planNote(page)).toContainText(BILLING_COPY.stillChecking, SERVER);
+    // The development server starts a page's first round twice, so the later tries are counted from here.
+    await expect.poll(() => asked).toBeGreaterThanOrEqual(5);
+    await page.waitForTimeout(1_000);
+    const first = asked;
+
+    // Stripe's own message reaches the account. The note is closed, and the shaper walks on to a locked button.
+    await tierView(page, PRINT_TIER);
+    await page.locator("[data-plan-note-dismiss]").click();
+    await goToScreen(page, "RAILS");
+    await railsReady(page);
+    const { print } = await openFullSized(page);
+    await expect(print.locator("[data-padlock]")).toHaveCount(1);
+    await expect(print.locator("[data-padlock]"), "opened by itself").toHaveCount(0, { timeout: 150_000 });
+    expect(asked).toBe(first + PLAN_LATER_WAITS_MS.length);
+    await page.waitForTimeout(3_000);
+    expect(asked, "nothing is asked after the last try").toBe(first + PLAN_LATER_WAITS_MS.length);
+    await expect(planNote(page), "a closed note stays closed").toHaveCount(0);
   });
 
   test("r7. sign in, then carry on: the card a visitor pressed is chosen for them once the page knows they are signed in, once only, and not at all if they closed the sign-in card", async ({
