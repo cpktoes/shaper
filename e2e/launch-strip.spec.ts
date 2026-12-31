@@ -527,7 +527,7 @@ test.describe("the note on the site until launch day (plan 31-07)", () => {
     }
   });
 
-  test("ls8b. on an iPhone upright with Safari's bars showing, the whole window fits without scrolling, Close included, and every link and Close is a finger tall", async ({ page }) => {
+  test("ls8b. on an iPhone upright with Safari's bars showing, the whole window fits without scrolling with all seven of its lines, Close included, and every link and Close is a finger tall", async ({ page }) => {
     test.skip(!onPhone(), "a phone's own size");
     const size = { width: 390, height: 664 };
     await page.setViewportSize(size);
@@ -539,10 +539,19 @@ test.describe("the note on the site until launch day (plan 31-07)", () => {
       await open(page, path);
       await expect(strip(page)).toBeVisible(SERVER);
       await openNote(page);
-      // Once the terms page and the privacy page carry their days there is a line about each, and with those the window may scroll.
-      for (const line of [newTermsLine(), newPrivacyLine()]) {
-        if (line !== null) await lines(page).filter({ hasText: line }).evaluate((el) => (el.style.display = "none"));
-      }
+      // The lines about the new terms and the new privacy policy are drawn only once those two pages carry their days. Until
+      // then each is put in here, in its place before the last line: the window's own words with an example day, in a copy
+      // of one of its own lines, so it wraps and stands as the real one does and the height measured is the real height.
+      const both = [newTermsLine() ?? WINDOW.newTerms(shortDayText("2098-01-17")), newPrivacyLine() ?? WINDOW.newPrivacy(shortDayText("2098-01-02"))].filter((line) => line !== null);
+      await lines(page).last().evaluate((last, wanted) => {
+        const drawn = [...last.parentElement!.children].map((one) => one.textContent);
+        for (const text of wanted.filter((one) => !drawn.includes(one))) {
+          const copy = last.cloneNode() as HTMLElement;
+          copy.textContent = text;
+          last.before(copy);
+        }
+      }, both);
+      await expect(lines(page)).toHaveText([...windowLines("2098-01-12").slice(0, 4), ...both, WINDOW.email]);
       await look(page, `launch-window-fits-${path === HOME ? "home" : "rails"}`);
       const { scrollHeight, clientHeight } = await note(page).evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
       expect(scrollHeight, `${path}: nothing to scroll to`).toBeLessThanOrEqual(clientHeight);
