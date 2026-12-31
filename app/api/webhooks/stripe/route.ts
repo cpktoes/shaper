@@ -1,7 +1,7 @@
 import { endPlanOfCharge } from "@/lib/billing/end-plan";
 import { billingDepsForServer } from "@/lib/billing/server-deps";
 import { STRIPE_WEBHOOK_SECRET_ENV, verifyStripeMessage } from "@/lib/billing/stripe-client";
-import { syncFromStripe } from "@/lib/billing/sync";
+import { customerHasLivePlan, syncFromStripe } from "@/lib/billing/sync";
 import { handleStripeWebhook, unreadyStripeWebhook, type StripeWebhookLogLevel } from "@/lib/billing/webhook";
 
 /**
@@ -41,6 +41,7 @@ export async function POST(request: Request): Promise<Response> {
     keyMode: deps.mode,
     sync: (stripeCustomerId) => syncFromStripe(deps, stripeCustomerId),
     knownCustomer: async (stripeCustomerId) => (await deps.store.rowOfCustomer(stripeCustomerId)) !== null,
+    customerHasLivePlan: (stripeCustomerId) => customerHasLivePlan(deps, stripeCustomerId),
     chargeOf: (chargeId) => deps.ending.chargeOf(chargeId),
     endPlanOfCharge: (charge) => endPlanOfCharge(deps, charge),
     noteRefund: (stripeCustomerId, refundedAt) => deps.store.noteRefund(stripeCustomerId, refundedAt),

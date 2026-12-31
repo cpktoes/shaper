@@ -52,6 +52,9 @@
  * to end it in Stripe before then.
  * Every line under the first is the two-plans note's own, so it carries nothing more about the customer.
  *
+ * **A payment from a customer no account here holds (Phase 32, plan 32-02; 29-REVIEW IN-06)** is the ninth kind. The
+ * plan, the name and the email are not known, so the note carries Stripe's customer id and says to look there.
+ *
  * A plan's name is read from the tier table, never typed here (`lib/entitlements/names-source.test.ts`), and so is the
  * normal price a plan's own is held against. The figure is written by `priceText`, like every price on the site.
  *
@@ -126,6 +129,11 @@ export const PLAN_NOTICE_COPY = {
     "first-payment-failed": {
       subject: "first payment failed",
       intro: "A shaper's first payment didn't go through on Shaper Assistant. They bought the plan in their free month. They keep it for 14 days while Stripe tries again.",
+    },
+    "unknown-customer": {
+      subject: "payment taken for a plan, but no account holds this customer",
+      intro:
+        "A payment was taken for a plan, from a customer no account on Shaper Assistant holds. Nothing was unlocked for anyone. Look at this customer in Stripe: the plan may need to be cancelled and the payment refunded.",
     },
   },
   /**

@@ -62,7 +62,8 @@
  * A refund and a disputed charge are told too, but they are not found here: Stripe's own message says so, and the
  * webhook sends those two notes itself (`lib/billing/webhook.ts`). `PlanChange` carries every kind so the note has
  * one shape to put into words. Those two also carry what became of the plan the charge paid for (`ChargePlanFate`),
- * because the note must never say a plan was ended when none was (29-REVIEW CR-01).
+ * because the note must never say a plan was ended when none was (29-REVIEW CR-01). So does the ninth kind, a payment
+ * for a plan from a customer no account here holds (29-REVIEW IN-06; Phase 32): there is no stored copy to compare.
  *
  * No Stripe SDK, no database, no clock. The normal prices are read from the tier table, the one place they are typed.
  * Whether a first payment is still to come is read from the stored copy's own shape and its price
@@ -74,7 +75,7 @@ import { WAITING_TIER, isEarlyPrice, isLiveStatus } from "./plan-state";
 import type { BillingInterval, Tier } from "./stripe-catalog";
 
 /** What happened to a plan that the founder is told about. */
-export type PlanChangeKind = "new-plan" | "moved-up" | "cancelled" | "two-plans" | "refunded" | "disputed" | "unearned-price" | "first-payment-failed";
+export type PlanChangeKind = "new-plan" | "moved-up" | "cancelled" | "two-plans" | "refunded" | "disputed" | "unearned-price" | "first-payment-failed" | "unknown-customer";
 
 /**
  * What became of the plan a refunded or disputed charge paid for. "ended": this message ended it. "already-ended": the

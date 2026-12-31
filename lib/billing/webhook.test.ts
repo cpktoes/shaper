@@ -9,7 +9,7 @@ import { fakeBilling } from "./__fixtures__/fake-billing";
 import { endPlanOfCharge } from "./end-plan";
 import type { PlanChange } from "./plan-change";
 import { STRIPE_WEBHOOK_SECRET_ENV, verifyStripeMessage } from "./stripe-client";
-import { syncFromStripe } from "./sync";
+import { customerHasLivePlan, syncFromStripe } from "./sync";
 import {
   STRIPE_EVENTS,
   STRIPE_SIGNATURE_HEADER,
@@ -67,12 +67,15 @@ function makeDeps(overrides: Partial<StripeWebhookDeps> = {}) {
   const endPlan = vi.fn<StripeWebhookDeps["endPlanOfCharge"]>(async () => ({ outcome: "nothing-to-end", planFound: false, subscriptionId: null, tier: null, interval: null }));
   const noteRefund = vi.fn<StripeWebhookDeps["noteRefund"]>(async () => null);
   const notify = vi.fn<(change: PlanChange, stripeCustomerId: string) => void>();
+  // What only a paid bill for a customer nobody here knows asks for (Phase 32, plan 32-02).
+  const hasLivePlan = vi.fn<StripeWebhookDeps["customerHasLivePlan"]>(async () => false);
   const deps: StripeWebhookDeps = {
     ready: true,
     verify,
     keyMode: "test",
     sync,
     knownCustomer,
+    customerHasLivePlan: hasLivePlan,
     chargeOf,
     endPlanOfCharge: endPlan,
     noteRefund,
@@ -80,7 +83,7 @@ function makeDeps(overrides: Partial<StripeWebhookDeps> = {}) {
     log: (level, line) => logs.push({ level, line }),
     ...overrides,
   };
-  return { deps, logs, sync, verify, knownCustomer, chargeOf, endPlan, noteRefund, notify };
+  return { deps, logs, sync, verify, knownCustomer, hasLivePlan, chargeOf, endPlan, noteRefund, notify };
 }
 
 const USER = "user_test_shaper";
@@ -97,6 +100,7 @@ function wired(overrides: Partial<StripeWebhookDeps> = {}) {
   const made = makeDeps({
     sync: (id) => syncFromStripe(fake.deps, id),
     knownCustomer: async (id) => (await fake.deps.store.rowOfCustomer(id)) !== null,
+    customerHasLivePlan: (id) => customerHasLivePlan(fake.deps, id),
     chargeOf: (id) => fake.ending.chargeOf(id),
     endPlanOfCharge: (charge) => endPlanOfCharge({ ending: fake.ending }, charge),
     noteRefund: (id, at) => fake.deps.store.noteRefund(id, at),
@@ -175,6 +179,7 @@ describe("a server that cannot take a message turns every one away", () => {
     expect(() => deps.verify("{}", "t=1,v1=none")).toThrow();
     await expect(deps.sync(CUSTOMER)).rejects.toThrow();
     await expect(deps.knownCustomer(CUSTOMER)).rejects.toThrow();
+    await expect(deps.customerHasLivePlan(CUSTOMER)).rejects.toThrow();
     await expect(deps.chargeOf("ch_test_1")).rejects.toThrow();
     await expect(deps.endPlanOfCharge({ id: "ch_test_1", customer: CUSTOMER, paymentIntent: null, refunded: true })).rejects.toThrow();
     await expect(deps.noteRefund(CUSTOMER, new Date(NOW_MS))).rejects.toThrow();
@@ -329,6 +334,90 @@ describe("a message only points at a customer: the app then asks Stripe (T-29-18
   });
 });
 
+// 29-REVIEW IN-06 (Phase 32, plan 32-02; D-08). Such a message used to be answered and forgotten.
+describe("a paid bill from a customer no account here holds: the founder is told (IN-06)", () => {
+  const STRANGER_LINE = "Stripe webhook: invoice.paid, A PAYMENT FOR A PLAN FROM A CUSTOMER NO ACCOUNT HERE HOLDS: nothing was unlocked; look at the customer in Stripe";
+  const IGNORED_LINE = (type: string) => `Stripe webhook: ${type}, about a customer no account here holds; nothing was written`;
+  const paidBill = (customer: unknown = CUSTOMER) => signedRequest(payloadOf("invoice.paid", { id: "in_test_1", object: "invoice", customer, status: "paid", customer_email: EMAIL }));
+  const nobody = () => vi.fn(async () => ({ kind: "no-record" }));
+
+  it("Stripe says the customer has a live plan: one note with that customer's id, one fixed line, 200", async () => {
+    const { deps, logs, notify, hasLivePlan } = makeDeps({ sync: nobody() });
+    hasLivePlan.mockResolvedValue(true);
+    const response = await handleStripeWebhook(paidBill(), deps);
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(text).toBe(STRIPE_WEBHOOK_BODIES.received);
+    expect(hasLivePlan).toHaveBeenCalledExactlyOnceWith(CUSTOMER);
+    expect(notify).toHaveBeenCalledExactlyOnceWith({ kind: "unknown-customer", tier: null, interval: null }, CUSTOMER);
+    expect(logs).toEqual([{ level: "error", line: STRANGER_LINE }]);
+    expectNothingLeaked(text, logs, [CUSTOMER, EMAIL]);
+  });
+
+  it("Stripe says the customer has no live plan: no note, and the line and the answer it always had", async () => {
+    const { deps, logs, notify, hasLivePlan } = makeDeps({ sync: nobody() });
+    const response = await handleStripeWebhook(paidBill(), deps);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.ignored);
+    expect(hasLivePlan).toHaveBeenCalledExactlyOnceWith(CUSTOMER);
+    expect(notify).not.toHaveBeenCalled();
+    expect(logs).toEqual([{ level: "info", line: IGNORED_LINE("invoice.paid") }]);
+  });
+
+  it.each(PLAN_MESSAGES.filter(([type]) => type !== "invoice.paid"))("%s about such a customer: Stripe is not asked and nobody is told", async (type, object) => {
+    const { deps, logs, notify, hasLivePlan } = makeDeps({ sync: nobody() });
+    hasLivePlan.mockResolvedValue(true);
+    const response = await handleStripeWebhook(signedRequest(payloadOf(type, object)), deps);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.ignored);
+    expect(hasLivePlan).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+    expect(logs).toEqual([{ level: "info", line: IGNORED_LINE(type) }]);
+  });
+
+  it("Stripe cannot be asked: 500 so the message comes again, no note, and nothing of what was thrown is logged", async () => {
+    const { deps, logs, notify, hasLivePlan } = makeDeps({ sync: nobody() });
+    hasLivePlan.mockRejectedValue(new Error(`could not list ${CUSTOMER} for ${EMAIL}`));
+    const response = await handleStripeWebhook(paidBill(), deps);
+    expect(response.status).toBe(500);
+    const text = await response.text();
+    expect(text).toBe(STRIPE_WEBHOOK_BODIES.failed);
+    expect(notify).not.toHaveBeenCalled();
+    expect(logs).toEqual([
+      { level: "error", line: "Stripe webhook: invoice.paid, about a customer no account here holds, and Stripe could not be asked whether they have a plan; answering 500 so Stripe sends the message again" },
+    ]);
+    expectNothingLeaked(text, logs, [CUSTOMER, EMAIL, "could not list"]);
+  });
+
+  it.each(PLAN_MESSAGES)("%s about a customer an account does hold: the question is never asked", async (type, object) => {
+    const { deps, notify, hasLivePlan } = makeDeps();
+    hasLivePlan.mockResolvedValue(true);
+    expect(await (await handleStripeWebhook(signedRequest(payloadOf(type, object)), deps)).text()).toBe(STRIPE_WEBHOOK_BODIES.received);
+    expect(hasLivePlan).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("a note that cannot be sent changes nothing: still 200", async () => {
+    const { deps, logs, hasLivePlan } = makeDeps({ sync: nobody(), notify: () => Promise.reject(new Error(`no mail for ${EMAIL}`)) });
+    hasLivePlan.mockResolvedValue(true);
+    expect((await handleStripeWebhook(paidBill(), deps)).status).toBe(200);
+    expect(logs).toEqual([{ level: "error", line: STRANGER_LINE }]);
+  });
+
+  it("joined to the real read: the founder is told, nothing is written to any account, and nobody gains a plan (T-32-15)", async () => {
+    const { deps, fake, row } = wired();
+    const stranger = fake.stripe.addCustomer("user_nobody_here_knows");
+    fake.stripe.addSubscription(stranger, { lookupKey: "high_year" });
+    const before = structuredClone(row());
+    const response = await handleStripeWebhook(paidBill(stranger), deps);
+    expect(response.status).toBe(200);
+    expect(fake.notes).toEqual([{ change: { kind: "unknown-customer", tier: null, interval: null }, stripeCustomerId: stranger }]);
+    expect(fake.calls).toEqual(["store.rowOfCustomer", "stripe.listSubscriptions", "notify"]);
+    expect(fake.store.rows.size).toBe(1);
+    expect(row()).toEqual(before);
+  });
+});
+
 describe("what is ignored", () => {
   it.each([
     ["no customer at all", { id: "cs_test_1" }],
@@ -380,6 +469,29 @@ describe("when the read of Stripe fails, Stripe is asked to send the message aga
     expect(text).toBe(STRIPE_WEBHOOK_BODIES.failed);
     expect(logs).toEqual([{ level: "error", line: "Stripe webhook: invoice.paid, the plan could not be read or written; answering 500 so Stripe sends the message again" }]);
     expectNothingLeaked(text, logs, [CUSTOMER, EMAIL, "could not write"]);
+  });
+
+  // 29-SECURITY UF-10 (Phase 32, plan 32-02).
+  it("joined to the real read, over a live plan whose customer Stripe does not know: 500, and the record is as it was", async () => {
+    const { deps, logs, fake, customerId, row } = wired();
+    fake.stripe.addSubscription(customerId);
+    expect((await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: customerId })), deps)).status).toBe(200);
+    const before = structuredClone(row());
+    expect(before).toMatchObject({ paidTier: "low", paidStatus: "active" });
+    logs.length = 0;
+    fake.notes.length = 0;
+
+    fake.stripe.loseCustomer(customerId);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const response = await handleStripeWebhook(signedRequest(payloadOf("customer.subscription.updated", { customer: customerId })), deps);
+    logged.mockRestore();
+    expect(response.status).toBe(500);
+    const text = await response.text();
+    expect(text).toBe(STRIPE_WEBHOOK_BODIES.failed);
+    expect(row()).toEqual(before);
+    expect(fake.notes).toEqual([]);
+    expect(logs).toEqual([{ level: "error", line: "Stripe webhook: customer.subscription.updated, the plan could not be read or written; answering 500 so Stripe sends the message again" }]);
+    expectNothingLeaked(text, logs, [customerId, USER]);
   });
 });
 
@@ -1168,6 +1280,7 @@ describe("the files themselves", () => {
     expect(route).toMatch(/process\.env\[STRIPE_WEBHOOK_SECRET_ENV\]/);
     expect(route).toMatch(/handleStripeWebhook\(/);
     expect(route).toMatch(/syncFromStripe\(deps, /);
+    expect(route).toMatch(/customerHasLivePlan\(deps, /);
     expect(route).not.toContain("STRIPE_WEBHOOK_SECRET\"");
   });
 

@@ -307,6 +307,10 @@ export function phase30Words(): WordsEntry[] {
   const unearned = buildPlanNotice({ kind: "unearned-price", tier: "low", interval: "month", amountCents: early("low", "month") }, JANE, LAUNCH.getTime());
   add(SCREENS.notes, "A plan at the early user's price that nobody should have: the subject", unearned.subject);
   add(SCREENS.notes, "The same note: its first line", unearned.text.split("\n")[0]);
+  // Added by Phase 32 (plan 32-02, D-08), beside the other notes that came after Phase 29's page was marked up.
+  const unknown = buildPlanNotice({ kind: "unknown-customer", tier: null, interval: null }, { name: null, email: null, stripeCustomerId: null }, LAUNCH.getTime());
+  add(SCREENS.notes, "A payment for a plan from a customer no account here holds (added in Phase 32): the subject", unknown.subject);
+  add(SCREENS.notes, "A payment for a plan from a customer no account here holds: the note's first line", unknown.text.split("\n")[0]);
 
   scriptWords((place, lines) => add(SCREENS.scripts, place, ...lines));
 

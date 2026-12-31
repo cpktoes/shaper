@@ -132,6 +132,8 @@ You have not seen or been asked about these six. Each has one suggested answer.
 | A first payment that doesn't go through: the note's first line | A shaper's first payment didn't go through on Shaper Assistant. They bought the plan in their free month. They keep it for 14 days while Stripe tries again. |
 | A plan at the early user's price that nobody should have: the subject | Shaper Assistant plan: a plan is at the early user's price on an account that is not an early user's (GOOD plan, monthly) |
 | The same note: its first line | A plan is at the early user's price on an account that is not an early user's. Nothing was changed. Look at this plan in Stripe. |
+| A payment for a plan from a customer no account here holds (added in Phase 32): the subject | Shaper Assistant plan: payment taken for a plan, but no account holds this customer |
+| A payment for a plan from a customer no account here holds: the note's first line | A payment was taken for a plan, from a customer no account on Shaper Assistant holds. Nothing was unlocked for anyone. Look at this customer in Stripe: the plan may need to be cancelled and the payment refunded. |
 
 ### 9. What the two scripts print for you
 

@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { foundingDates } from "@/lib/entitlements/founding";
 import { earlyStanding, entitlementsFor } from "@/lib/entitlements/reader";
 import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { FAKE_START, fakeBilling, paidInvoice, type FakeBilling, type FakeSubscription } from "./__fixtures__/fake-billing";
+import { LIVE_STATUSES } from "./plan-state";
 import { PRICES, lookupKeyFor } from "./stripe-catalog";
-import { syncForOwner, syncFromStripe, type SyncDeps } from "./sync";
+import { customerHasLivePlan, syncForOwner, syncFromStripe, type SyncDeps } from "./sync";
 
 /**
  * Reading a customer's plan from Stripe and writing the copy (Phase 29, plan 29-01), pinned as sentences about a
@@ -138,11 +139,15 @@ describe("syncFromStripe: what Stripe says is what is stored", () => {
     expect(outcome).toMatchObject({ kind: "synced", written: true, liveCount: 0, standing: null });
   });
 
-  it("a customer Stripe no longer has reads as no plan: a stored plan is emptied", async () => {
+  // Changed in the open by Phase 32 (plan 32-02, D-08): a stored LIVE plan used to be emptied here too. Now only a
+  // record with no live plan reads this way; over a live one the read is refused (the group of its own below).
+  it("a customer Stripe no longer has reads as no plan, where the record holds no live plan: an ended plan is emptied", async () => {
     const { fake, customerId, row } = account();
-    fake.stripe.addSubscription(customerId);
+    const plan = fake.stripe.addSubscription(customerId);
     await syncFromStripe(fake.deps, customerId);
-    expect(row().paidTier).toBe("low");
+    Object.assign(plan, { status: "canceled", ended_at: seconds(fake.clock.peek()) });
+    await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ paidTier: "low", paidStatus: "canceled" });
     fake.stripe.loseCustomer(customerId);
     const outcome = await syncFromStripe(fake.deps, customerId);
     expect(row()).toMatchObject({ paidTier: null, paidStatus: null, stripeSubscriptionId: null, paidPlanCount: 0 });
@@ -627,7 +632,9 @@ describe("what a plan really charges is stored beside its other facts (Phase 30)
     await syncFromStripe(fake.deps, customerId);
     expect(row()).toMatchObject({ paidTier: null, paidStatus: null, paidAmountCents: null, paidPlanCount: 0 });
 
-    fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+    // A customer Stripe no longer has, once the plan on the record has ended (over a live one the read is refused).
+    const ended = fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+    Object.assign(ended, { status: "canceled", ended_at: seconds(fake.clock.peek()) });
     await syncFromStripe(fake.deps, customerId);
     expect(row().paidAmountCents).toBe(centsOf("founders_low_month"));
     fake.stripe.loseCustomer(customerId);
@@ -744,6 +751,123 @@ describe("what is not synced", () => {
     await expect(syncFromStripe(fake.deps, customerId)).rejects.toThrow("Stripe is down");
     expect(row().paidTier).toBeNull();
     expect(fake.calls).not.toContain("store.writePaidFacts");
+  });
+});
+
+// 29-SECURITY UF-10 (Phase 32, plan 32-02; D-08). "No such customer" is also what Stripe answers a key of the wrong
+// kind or of another account, so over a live record it is never read as "no plan".
+describe("Stripe does not know the customer, and the record holds a live plan: the read is refused (UF-10, T-32-10)", () => {
+  const REFUSED = "plan not read: Stripe does not know this customer, and the record holds a live plan";
+  const REFUSED_LINE = "billing: a plan was not read, because Stripe does not know this customer and the record holds a live plan; nothing was changed";
+
+  /** An early user with a plan that was read and stored, and then a server whose key Stripe answers "no such customer". */
+  async function wrongKey(status = "active") {
+    const { fake, customerId, row } = account();
+    row().foundingLaunchAt = new Date("2027-01-05T17:00:00.000Z");
+    fake.stripe.addSubscription(customerId, { status, lookupKey: "founders_low_month" });
+    await syncFromStripe(fake.deps, customerId);
+    fake.stripe.loseCustomer(customerId);
+    fake.calls.length = 0;
+    fake.notes.length = 0;
+    return { fake, customerId, row };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(LIVE_STATUSES)("a stored plan that is %s: it throws one fixed sentence, logs one fixed line, and the record reads back exactly as before", async (status) => {
+    const { fake, customerId, row } = await wrongKey(status);
+    const before = structuredClone(row());
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(syncFromStripe(fake.deps, customerId)).rejects.toThrow(new Error(REFUSED));
+    expect(row()).toEqual(before);
+    expect(row().paidStatus).toBe(status);
+    expect(logged.mock.calls).toEqual([[REFUSED_LINE]]);
+    // Nothing was written, nobody was told and no plan was ended.
+    expect(fake.calls).toEqual(["store.rowOfCustomer", "stripe.listSubscriptions", "stripe.customerExists"]);
+    expect(fake.notes).toEqual([]);
+    for (const said of [REFUSED, REFUSED_LINE]) expect(said).not.toMatch(/cus_|user_/);
+  });
+
+  it("syncForOwner refuses the same way: it is the same read", async () => {
+    const { fake, row } = await wrongKey();
+    const before = structuredClone(row());
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(syncForOwner(fake.deps, USER)).rejects.toThrow(new Error(REFUSED));
+    expect(row()).toEqual(before);
+  });
+
+  it("once the right key is back, the next read goes through and the plan is as it was", async () => {
+    const { fake, customerId, row } = await wrongKey();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(syncFromStripe(fake.deps, customerId)).rejects.toThrow(REFUSED);
+    for (const customer of fake.stripe.customers) customer.gone = false;
+    expect(await syncFromStripe(fake.deps, customerId)).toMatchObject({ kind: "synced", written: true, liveCount: 1, changes: [] });
+    expect(row()).toMatchObject({ paidTier: "low", paidStatus: "active" });
+  });
+
+  it("the list is empty and Stripe does know the customer: the read goes on and stores what Stripe holds", async () => {
+    const { fake, customerId, row } = await wrongKey();
+    for (const customer of fake.stripe.customers) customer.gone = false;
+    fake.stripe.subscriptions.length = 0;
+    expect(await syncFromStripe(fake.deps, customerId)).toMatchObject({ kind: "synced", written: true, liveCount: 0, standing: null });
+    expect(row()).toMatchObject({ paidTier: null, paidStatus: null, stripeSubscriptionId: null, paidPlanCount: 0 });
+    expect(fake.calls).toEqual(["store.rowOfCustomer", "stripe.listSubscriptions", "stripe.customerExists", "store.writePaidFacts"]);
+  });
+
+  it.each([[null], ["canceled"], ["incomplete_expired"], ["paused"]])("the record holds no live plan (%s) and the list is empty: the extra question is not asked", async (paidStatus) => {
+    const { fake, customerId, row } = account();
+    Object.assign(row(), { paidStatus });
+    fake.stripe.loseCustomer(customerId);
+    expect(await syncFromStripe(fake.deps, customerId)).toMatchObject({ kind: "synced", written: true, standing: null });
+    expect(fake.calls).toEqual(["store.rowOfCustomer", "stripe.listSubscriptions", "store.writePaidFacts"]);
+  });
+
+  it("the list is not empty: the extra question is never asked, whatever the record holds", async () => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    await syncFromStripe(fake.deps, customerId);
+    await syncFromStripe(fake.deps, customerId);
+    // Over a live record, a list that holds only an ended plan is Stripe's own word for this customer.
+    Object.assign(plan, { status: "canceled", ended_at: seconds(fake.clock.peek()) });
+    expect(await syncFromStripe(fake.deps, customerId)).toMatchObject({ kind: "synced", written: true, standing: null });
+    expect(fake.calls).not.toContain("stripe.customerExists");
+  });
+
+  it("the question itself fails: the failure is the caller's, and nothing is written", async () => {
+    const { fake, customerId, row } = await wrongKey();
+    const before = structuredClone(row());
+    fake.stripe.failNext("customerExists", new Error("Stripe is down"));
+    await expect(syncFromStripe(fake.deps, customerId)).rejects.toThrow("Stripe is down");
+    expect(row()).toEqual(before);
+  });
+});
+
+describe("customerHasLivePlan: does Stripe hold a live plan for a customer (Phase 32, plan 32-02)", () => {
+  it.each(LIVE_STATUSES)("a plan that is %s is live", async (status) => {
+    const fake = fakeBilling();
+    const customerId = fake.stripe.addCustomer("user_nobody_here_knows");
+    fake.stripe.addSubscription(customerId, { status: "canceled" });
+    fake.stripe.addSubscription(customerId, { status });
+    expect(await customerHasLivePlan(fake.deps, customerId)).toBe(true);
+    expect(fake.calls).toEqual(["stripe.listSubscriptions"]);
+  });
+
+  it("no plan, only plans that have ended, and a customer Stripe does not know: false", async () => {
+    const fake = fakeBilling();
+    const customerId = fake.stripe.addCustomer("user_nobody_here_knows");
+    expect(await customerHasLivePlan(fake.deps, customerId)).toBe(false);
+    fake.stripe.addSubscription(customerId, { status: "canceled" });
+    fake.stripe.addSubscription(customerId, { status: "incomplete_expired" });
+    expect(await customerHasLivePlan(fake.deps, customerId)).toBe(false);
+    expect(await customerHasLivePlan(fake.deps, "cus_nobody_at_all")).toBe(false);
+  });
+
+  it("when Stripe cannot be asked, the failure is the caller's", async () => {
+    const fake = fakeBilling();
+    fake.stripe.failNext("listSubscriptions", new Error("Stripe is down"));
+    await expect(customerHasLivePlan(fake.deps, "cus_nobody_at_all")).rejects.toThrow("Stripe is down");
   });
 });
 
