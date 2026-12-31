@@ -21,7 +21,9 @@
  * again with that line under the button and the free choice still in it.
  *
  * **The box about news and offers is a question of its own and never required.** It starts unticked, or as the shaper's
- * own last answer. Whatever is pressed keeps its state with it, yes or no; Compare the Plans keeps nothing.
+ * own last answer. Whatever is pressed keeps its state with it, yes or no, when they touched it or have never answered.
+ * A box they left alone is not a new answer: this window may have stood open while they changed their mind in another
+ * tab, and then the newer answer stands (32-REVIEW-SCREENS IN-02). Compare the Plans keeps nothing.
  *
  * **One thing at a time.** It waits while the Pick a display name box is up, by that box's own rule
  * (`shouldAskDisplayName`), and while a board is named and saved for the first time (`holdPlanChoice`). It opens by itself
@@ -79,20 +81,20 @@ const heldOnTheServer = () => false;
 const noRequest = () => null;
 const noLine = () => null;
 
-/** Keeps an answer. The window never waits for it, and a failure is nothing a shaper has to act on. */
-function keep(pressed: PlanPress, saidYes: boolean): void {
+/** Keeps an answer; `saidYes` is null when the box gave none. The window never waits for it, and a failure is nothing a shaper has to act on. */
+function keep(pressed: PlanPress, saidYes: boolean | null): void {
   void answerPlanChoice(pressed, saidYes).catch(() => {});
 }
 
 /** A press on a paid plan's button in this window. `request` is the payment window's own number for it, once it is asked for. */
 interface PaidPress {
   tier: PaidTierId;
-  saidYes: boolean;
+  saidYes: boolean | null;
   request: number | null;
 }
 
 /** Follows a paid press: the payment window asked for, or a line under the button in its place. Answers what notes one. */
-function usePaidPress(): (tier: PaidTierId, saidYes: boolean) => void {
+function usePaidPress(): (tier: PaidTierId, saidYes: boolean | null) => void {
   const press = useRef<PaidPress | null>(null);
   useEffect(
     () =>
@@ -135,14 +137,18 @@ function Asked({ ask }: { ask: PlanChoiceAsk }) {
   const held = useSyncExternalStore(subscribeToPlanChoice, planChoiceHeld, heldOnTheServer);
   const naming = useNaming();
   const paying = useSyncExternalStore(subscribeToAgreementRequests, agreementRequest, noRequest) !== null;
-  // Kept here and not in the window, so it is as it was left if the window stands again.
-  const [saidYes, setSaidYes] = useState(EMAIL_BOX_STARTS_TICKED || ask.saidYesToEmail);
+  // The box as the shaper left it, or null until they touch it. Kept here and not in the window, so it is as it was if the
+  // window stands again.
+  const [touched, setTouched] = useState<boolean | null>(null);
+  const saidYes = touched ?? ask.saidYesToEmail ?? EMAIL_BOX_STARTS_TICKED;
+  // Their answer, or null for none: they have answered before, and left the box alone.
+  const answer = ask.saidYesToEmail === null ? saidYes : touched;
   const notePaidPress = usePaidPress();
   const title = useRef<HTMLHeadingElement | null>(null);
 
   const chooseFree = () => {
     shutPlanChoice();
-    keep(FREE_CHOICE[ask.askedAs], saidYes);
+    keep(FREE_CHOICE[ask.askedAs], answer);
   };
 
   return (
@@ -163,7 +169,7 @@ function Asked({ ask }: { ask: PlanChoiceAsk }) {
         <DialogTitle ref={title} tabIndex={-1} className="text-lg leading-snug font-bold text-surf-ink outline-none">
           {ask.askedAs === "early" ? EARLY.title : EVERYONE.title}
         </DialogTitle>
-        <Choices ask={ask} saidYes={saidYes} onSaidYes={setSaidYes} onFree={chooseFree} onPaid={(tier) => notePaidPress(tier, saidYes)} />
+        <Choices ask={ask} saidYes={saidYes} onSaidYes={setTouched} onFree={chooseFree} onPaid={(tier) => notePaidPress(tier, answer)} />
         <Link
           href={PRICING_ROUTE}
           data-choose-plan-compare

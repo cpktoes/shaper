@@ -76,6 +76,16 @@ describe("cw6. the action", () => {
     expect(written.rows).toEqual([emailRow(id, true)]);
   });
 
+  it("in02. a box the shaper left alone sends no answer: their last one stands, and the choice is kept", async () => {
+    const id = asked("everyone");
+    expect(await answerPlanChoice("fair", null)).toBe("saved");
+    expect(written.rows).toEqual([choiceRow(id, "fair", false)]);
+    written.rows = [];
+    asked("early");
+    expect(await answerPlanChoice("paid", null)).toBe("saved");
+    expect(written.rows).toEqual([]);
+  });
+
   it("the same answer again, and another tab's choice a moment earlier, are saved and not failures", async () => {
     asked("early");
     written.answers = false;
@@ -148,6 +158,12 @@ describe("cw3. the action with the stand-in's cookie in play", () => {
     caller.played = { state, saidYes: null };
     expect(await answerPlanChoice(pressed, saidYes)).toBe("saved");
     expect(jar.set).toEqual([[PLAN_CHOICE_COOKIE, next]]);
+  });
+
+  it("in02. no answer from the box: the cookie moves on with the answer it held", async () => {
+    caller.played = { state: "early", saidYes: false };
+    expect(await answerPlanChoice("good", null)).toBe("saved");
+    expect(jar.set).toEqual([[PLAN_CHOICE_COOKIE, "answered_no"]]);
   });
 
   it.each([["save-fails", "good"], ["answered", "good"], ["early", "fair"]])("%s, %s pressed: not saved, and the cookie stays", async (state, pressed) => {

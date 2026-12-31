@@ -265,6 +265,28 @@ test.describe("the choose-a-plan window (plan 32-06)", () => {
     await expectKept(last, "early", false);
   });
 
+  test("cw21. a window left open never turns a newer no back into a yes: only a box the shaper touched is an answer", async ({ page }) => {
+    await asEarlyUser(page, "early-free");
+    await planChoice(page, "early", true);
+    await openAsked(page, HOME);
+    await expect(emailBox(page)).toBeChecked();
+    // In another tab they turn emails off; this one still shows the box ticked from their earlier yes.
+    await planChoice(page, "early", false);
+    await press(freeChoice(page));
+    await expectKept(page, "answered", false);
+
+    // The same box, touched and left as it was: that is their answer.
+    const next = await nextVisit(page);
+    await planChoice(next, "early", true);
+    await openAsked(next, HOME);
+    await press(emailBox(next));
+    await press(emailBox(next));
+    await expect(emailBox(next)).toBeChecked();
+    await planChoice(next, "early", false);
+    await press(freeChoice(next));
+    await expectKept(next, "answered", true);
+  });
+
   test("cw13. a plan left unbought: nothing more is asked in that visit, on the way back from Stripe's page or after, and the next visit asks again with the box as it was", async ({ page }) => {
     await builtOnce(page, RAILS, HOME);
     await asShaper(page, "free");
