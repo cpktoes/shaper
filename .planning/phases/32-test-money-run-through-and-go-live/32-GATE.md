@@ -1,0 +1,23 @@
+# The gate before Friday's push
+
+## The night run, December 30, 2026
+
+All on commit 6e8b929b (the app's code; only planning pages may come after it).
+
+| Run | Result |
+|---|---|
+| Unit tests | exit 0: 25,487 passed, 2 skipped |
+| Types | exit 0 |
+| Lint | exit 0 |
+| The built site (`test:e2e:prod`) | exit 0: 134 passed, 19 skipped |
+| Browser tests, all 76 groups (desktop, iPhone, Android, desktop Safari) | 70 groups clean, 6 groups with one failure each |
+
+The six failures, each run again alone three times on the quiet Mac: 18 of 18 passed. They came while the Mac was at a load of 50 to 80.
+
+- desktop: board-lock-screens x-summary ("Failed to fetch"), shop-home s2 (cards had no size yet)
+- iPhone: rocker-top-view 820 × 1180 (no box yet), rocker-cut "switching to another blank keeps a start" (30-second limit), shop-unhide h1 (a star not yet pressed)
+- Android: three-d-export 16
+
+Not run yet: the rows that only run in the last two hours of a free month's day (early-window w1b, w1e, p4; pricing-early pe1b), after 3 PM Pacific on December 31.
+
+The gate itself is Task 1 of 32-11 and is not passed yet: the two sittings, the last look at the payment path and the security check are still to come.
