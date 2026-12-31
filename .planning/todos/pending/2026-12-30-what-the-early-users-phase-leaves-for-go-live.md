@@ -17,6 +17,8 @@ source: Phase 30, plan 30-05 (that phase's D-01, D-09, D-14, D-21, D-22); put in
 
 # What the early users phase leaves for go-live
 
+**This list is overtaken (2026-12-30). Follow only `.planning/phases/32-test-money-run-through-and-go-live/32-GO-LIVE.md`. What follows is kept as a record: type nothing from it.**
+
 Your ruling of 2026-12-29, in your own words: "Everybody who is signed up before launch gets the same deal. They are all
 early users, period." So the Pro tag you once set by hand counts for nothing from launch day: the EPIC plans it gave end
 at the launch moment, and those shapers get the free month and the half price like everyone else. Your own account is

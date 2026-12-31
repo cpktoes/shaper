@@ -21,6 +21,8 @@ source: Phase 31, plan 31-02 (that phase's D-05, D-06, D-11, D-14). The setting 
 
 # What the words phase leaves for go-live
 
+**This list is overtaken (2026-12-30). Follow only `.planning/phases/32-test-money-run-through-and-go-live/32-GO-LIVE.md`. What follows is kept as a record: type nothing from it.**
+
 This page says which days are filled in, by whom and when. **Go-live day** is the day the new terms, the new privacy page
 and the note on the site go live, with plans still off. **Launch day** is a few days later, when plans start.
 
