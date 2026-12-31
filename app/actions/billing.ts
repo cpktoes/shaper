@@ -39,6 +39,13 @@
  * `refreshMyPlan` answers the moment of that first payment beside the plan, read by the reader's own rule from the
  * caller's own record, so the note on the way back can say which day the plan starts.
  *
+ * **That note must never tell somebody who has just paid that they pay nothing (Phase 32, 32-REVIEW WR-01).** A shaper
+ * with a GOOD plan waiting for that first payment can buy the EPIC plan and pays for it that day. While Stripe still
+ * lists the EPIC plan as unpaid the plan in force is the GOOD one, so `refreshMyPlan` answers "try again" in place of
+ * it (`higherPlanUnpaid`), and the page asks again. Past the limit on reading Stripe there is no fresh list, so a stored
+ * plan that waits for its first payment is answered "try again" too. Backing out of Stripe's page, or leaving it after
+ * a refused card, brings the shaper back with no mark on the address, so no note is asked for at all.
+ *
  * **No window says who is selling (Phase 30, D-25).** The founder took his name and address off both payment
  * windows on 2026-12-30. The two settings that held them, the action that sent them to an open window and the rule
  * that a site without them sells nothing are gone, and nothing waits for them (`lib/billing/no-seller-source.test.ts`).
@@ -325,14 +332,18 @@ function firstPaymentIn(record: AccountRecord | null, now: Date): string | null 
 
 /**
  * The plan the account's own stored record holds, for a caller who has met the limit on reading Stripe. Never "no
- * plan": the record can be a moment behind Stripe, so with no plan in it the answer is to try again.
+ * plan": the record can be a moment behind Stripe, so with no plan in it the answer is to try again. The same for a
+ * plan bought in the free month and not yet charged (see the header).
  */
 async function storedPlan(userId: string): Promise<RefreshPlanResult> {
   try {
     const now = new Date();
     const record = await readAccountEntitlement(userId);
     const standing = paidStanding(record, now);
-    return standing === null ? { kind: "try-again" } : { kind: "plan", tier: standing.tier, firstPaymentAt: firstPaymentIn(record, now) };
+    // A plan still waiting for its first payment: they may have just paid for the plan above it, and the record can't
+    // say. So nothing is said about paying nothing.
+    if (standing === null || firstPaymentIn(record, now) !== null) return { kind: "try-again" };
+    return { kind: "plan", tier: standing.tier, firstPaymentAt: null };
   } catch {
     return { kind: "try-again" };
   }
@@ -674,6 +685,8 @@ export async function refreshMyPlan(): Promise<RefreshPlanResult> {
   try {
     const synced = await syncForOwner(deps, userId);
     if (synced.kind !== "synced" || synced.standing === null) return { kind: "no-plan" };
+    // The plan above this one is at Stripe and not yet paid: they may have just paid for it. Ask again in a moment.
+    if (synced.higherPlanUnpaid === true) return { kind: "try-again" };
     return { kind: "plan", tier: synced.standing.tier, firstPaymentAt: await firstPaymentOf(userId) };
   } catch (error) {
     console.error("billing: a plan could not be read from Stripe:", describeStripeError(error));

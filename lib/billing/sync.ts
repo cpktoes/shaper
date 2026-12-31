@@ -196,6 +196,12 @@ export type SyncOutcome =
        * then answered 500 so it is sent again; no other caller reads it.
        */
       lowerPlanNotEnded?: true;
+      /**
+       * True only when Stripe also lists a live plan above the one in force whose payment is unfinished or not known to
+       * be paid (Phase 32, 32-REVIEW WR-01). A shaper just back from paying for it would be told of the lower plan. Left
+       * out on every other read. Only `refreshMyPlan` reads it; nothing stored and nothing opened depends on it.
+       */
+      higherPlanUnpaid?: true;
     };
 
 /** The stored facts of a record, in the shape `plan-state.ts` works in. */
@@ -253,6 +259,11 @@ function planThatGivesWay(subscriptions: readonly StripeSubscriptionLike[], firs
   // The EPIC plan first: in force, and paid for. Anything less, and the GOOD plan stays exactly as it is.
   if (top.status !== "active" || !hasPaidBill(top)) return null;
   return opensBeforeFirstCharge(lower, firstCharge) && hasNoPaidBill(lower) ? lower : null;
+}
+
+/** A live top plan whose payment is unfinished, or whose latest bill is not known to be paid. */
+function unpaidTopPlan(subscription: StripeSubscriptionLike): boolean {
+  return tierOfSubscription(subscription) === "high" && isLiveStatus(subscription.status) && (subscription.status === UNFINISHED_STATUS || !hasPaidBill(subscription));
 }
 
 /** What a set of facts is worth at a moment, asked of the reader's own rule. */
@@ -362,16 +373,18 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
     }
   }
 
+  const standing = standingOf(stored, fetchedAt);
   return {
     kind: "synced",
     clerkUserId: before.clerkUserId,
     written,
     facts: stored,
     liveCount: live,
-    standing: standingOf(stored, fetchedAt),
+    standing,
     changes,
     // Left off altogether on every read that ended what it tried to end, or tried nothing.
     ...(lowerPlanNotEnded ? { lowerPlanNotEnded: true as const } : {}),
+    ...(standing?.tier === "low" && subscriptions.some(unpaidTopPlan) ? { higherPlanUnpaid: true as const } : {}),
   };
 }
 
