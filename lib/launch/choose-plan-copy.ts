@@ -75,6 +75,12 @@ export const CHOOSE_PLAN_COPY = Object.freeze({
 } as const);
 
 /**
+ * The name of the window's own wording (C1 to C12), kept with every plan chosen in it. It changes as the email
+ * question's does, below: a changed line is a new version, and the new wording joins the list in the same test.
+ */
+export const PLAN_CHOICE_VERSION = "choose-a-plan-1";
+
+/**
  * The name of the email question's wording, kept with every answer beside the words themselves. When the label or a line
  * under it changes, this changes with it, and the new wording joins the list in `words-page-32.test.ts`, which fails
  * until both are done.

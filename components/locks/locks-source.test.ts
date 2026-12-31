@@ -350,15 +350,17 @@ describe("a lock window stands clear of what is under it, and no other window in
   const CARD = "components/auth/sign-in-dialog.tsx";
   /** The app's own window for the Your plan page. It can be open over a design page, so it is kept off paper. */
   const YOUR_PLAN_WINDOW = "components/billing/your-plan-dialog.tsx";
+  /** The choose-a-plan window (Phase 32). It opens over a design page by itself, so it is kept off paper the same way. */
+  const CHOOSE_PLAN_WINDOW = "components/launch/choose-plan-window.tsx";
 
-  it("only the two lock windows and the full-rack window ask for a ground of their own, the Your plan window only keeps the ordinary one off paper, and the sign-in card only hands one on", () => {
+  it("only the two lock windows and the full-rack window ask for a ground of their own, the Your plan and choose-a-plan windows only keep the ordinary one off paper, and the sign-in card only hands one on", () => {
     const files = screenFiles();
     expect(files.length).toBeGreaterThan(100);
     expect(files).toEqual(expect.arrayContaining([CARD, LIMIT_WINDOW, ...WINDOWS]));
     const asking = files.filter((file) => file !== "components/ui/dialog.tsx" && asksForAGround(code(file)));
-    expect(asking.sort()).toEqual([YOUR_PLAN_WINDOW, CARD, LIMIT_WINDOW, ...WINDOWS].sort());
-    // The Your plan window stands on the ordinary ground: all it asks is that the ground is never printed (plan 29-12).
-    expect(code(YOUR_PLAN_WINDOW).match(/overlay=\{[^}]*\}\}?/g)).toEqual(['overlay={{ className: "print:hidden" }}']);
+    expect(asking.sort()).toEqual([YOUR_PLAN_WINDOW, CHOOSE_PLAN_WINDOW, CARD, LIMIT_WINDOW, ...WINDOWS].sort());
+    // Both stand on the ordinary ground: all they ask is that the ground is never printed (plan 29-12).
+    for (const file of [YOUR_PLAN_WINDOW, CHOOSE_PLAN_WINDOW]) expect(code(file).match(/overlay=\{[^}]*\}\}?/g), file).toEqual(['overlay={{ className: "print:hidden" }}']);
 
     const card = code(CARD);
     // What it hands on is the optional prop's own value, with no default, so left out there is no ground and no edge.
