@@ -7,7 +7,7 @@ import { LAUNCH_COPY } from "../lib/launch/launch-copy";
 import { launchNoticeAt, type LaunchNotice } from "../lib/launch/launch-day";
 import { LAUNCH_NOTE_CLOSED_KEY } from "../lib/launch/strip-dismissal";
 import { LEGAL_DOCUMENTS, TERMS_ROUTE } from "../lib/legal/documents";
-import { newTermsDayOf } from "../lib/legal/fill-days";
+import { newPolicyDayOf, newTermsDayOf } from "../lib/legal/fill-days";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
 import { PRIVACY_ROUTE } from "../lib/privacy/copy";
@@ -75,6 +75,12 @@ function newTermsLine(): string | null {
   return WINDOW.newTerms(day === null ? null : shortDayText(day));
 }
 
+/** The line about the new privacy policy, by the live privacy page as it stands: null while that page is today's. */
+function newPrivacyLine(): string | null {
+  const day = newPolicyDayOf(readFileSync(join(process.cwd(), LEGAL_DOCUMENTS.privacy.file), "utf8"));
+  return WINDOW.newPrivacy(day === null ? null : shortDayText(day));
+}
+
 /** Every line the window holds for a launch day, in order. */
 function windowLines(day: string): string[] {
   const notice = noticeFor(day);
@@ -84,6 +90,7 @@ function windowLines(day: string): string[] {
     WINDOW.needsLow(notice, TIER_NAMES),
     WINDOW.halfPrice(notice),
     newTermsLine(),
+    newPrivacyLine(),
     WINDOW.email,
   ].filter((line) => line !== null);
 }
@@ -232,10 +239,11 @@ test.describe("the note on the site until launch day (plan 31-07)", () => {
     }
   });
 
-  // It runs the half this checkout's terms page is in, and its name says which. The other half is held by
-  // `lib/launch/new-terms-day.test.ts` until the page is filled in on go-live day.
+  // It runs the half this checkout's two pages are in, and its name says which. The other half is held by
+  // `lib/launch/new-terms-day.test.ts` and `new-privacy-day.test.ts` until the pages are filled in on go-live day.
   const ls3Half = newTermsLine() === null ? "the terms page carries no new-terms day, so the window has no line about it" : "the terms page carries its new-terms day, so the window has a line that names it";
-  test(`ls3. the line about the new terms follows the terms page. This half: ${ls3Half}`, async ({ page }) => {
+  const ls3Privacy = newPrivacyLine() === null ? "the privacy page names no new policy, so there is no line about that either" : "the privacy page names its new policy's day, so a line about that stands straight after it";
+  test(`ls3. the line about the new terms follows the terms page, and the line about the new privacy policy the privacy page. This half: ${ls3Half}; ${ls3Privacy}`, async ({ page }) => {
     await dismissStrips(page);
     await launchDay(page, LAUNCH_DAY_AHEAD);
     await asShaperBeforePlans(page);
@@ -245,16 +253,22 @@ test.describe("the note on the site until launch day (plan 31-07)", () => {
     const line = newTermsLine();
     test.info().annotations.push({ type: "terms page", description: line === null ? "today's: no line" : "carries its new-terms day" });
     console.log(`ls3: the terms page ${line === null ? "is today's, so the window has no line about the new terms" : `carries its day, so the window says: ${line}`}`);
+    const policy = newPrivacyLine();
     const said = await lines(page).allTextContents();
+    // Both pages go live together: `lib/legal/drafts.test.ts` fails on one without the other.
+    expect(policy === null).toBe(line === null);
+    expect(said).toHaveLength(line === null ? 5 : 7);
     if (line === null) {
-      expect(said).toHaveLength(5);
       // The line's own fixed words are nowhere on the page.
       const [before] = WINDOW.newTerms(LAUNCH_DAY_AHEAD)!.split(LAUNCH_DAY_AHEAD);
       await expect(page.getByText(before.trim())).toHaveCount(0);
+      const [policyBefore] = WINDOW.newPrivacy(LAUNCH_DAY_AHEAD)!.split(LAUNCH_DAY_AHEAD);
+      await expect(page.getByText(policyBefore.trim())).toHaveCount(0);
     } else {
-      expect(said).toHaveLength(6);
       expect(said[4]).toBe(line);
       expect(line).toMatch(WRITTEN_DAY);
+      expect(said[5]).toBe(policy);
+      expect(policy).toMatch(WRITTEN_DAY);
     }
     expect(said[3]).toBe(WINDOW.halfPrice(noticeFor(LAUNCH_DAY_AHEAD)));
     expect(said.at(-1)).toBe(WINDOW.email);
@@ -371,8 +385,8 @@ test.describe("the note on the site until launch day (plan 31-07)", () => {
       await openNote(page);
       await expect(note(page).getByRole("heading")).toHaveText(WINDOW.title(notice)!);
       await expect(lines(page)).toHaveText(windowLines(LAUNCH_DAY_PAST));
-      // The day the new terms apply is the terms page's own and may stand; no other day does.
-      const said = (await note(page).innerText()).replace(newTermsLine() ?? "\u0000", "");
+      // The day the new terms apply and the new privacy policy's are those pages' own and may stand; no other day does.
+      const said = (await note(page).innerText()).replace(newTermsLine() ?? "\u0000", "").replace(newPrivacyLine() ?? "\u0000", "");
       expect(said).not.toMatch(WRITTEN_DAY);
       await look(page, `launch-window-soon-${path === HOME ? "home" : "rails"}`);
       await press(closeNote(page));
@@ -513,7 +527,7 @@ test.describe("the note on the site until launch day (plan 31-07)", () => {
     }
   });
 
-  test("ls8b. on an iPhone upright with Safari's bars showing, the whole window fits without scrolling, Close included, and every link and Close is a finger tall", async ({ page }) => {
+  test("ls8b. on an iPhone upright with Safari's bars showing, the whole window fits without scrolling with all seven of its lines, Close included, and every link and Close is a finger tall", async ({ page }) => {
     test.skip(!onPhone(), "a phone's own size");
     const size = { width: 390, height: 664 };
     await page.setViewportSize(size);
@@ -525,8 +539,19 @@ test.describe("the note on the site until launch day (plan 31-07)", () => {
       await open(page, path);
       await expect(strip(page)).toBeVisible(SERVER);
       await openNote(page);
-      // Once the terms page carries its day there is a line about it, and with that one the window may scroll.
-      if (newTermsLine() !== null) await lines(page).nth(4).evaluate((el) => (el.style.display = "none"));
+      // The lines about the new terms and the new privacy policy are drawn only once those two pages carry their days. Until
+      // then each is put in here, in its place before the last line: the window's own words with an example day, in a copy
+      // of one of its own lines, so it wraps and stands as the real one does and the height measured is the real height.
+      const both = [newTermsLine() ?? WINDOW.newTerms(shortDayText("2098-01-17")), newPrivacyLine() ?? WINDOW.newPrivacy(shortDayText("2098-01-02"))].filter((line) => line !== null);
+      await lines(page).last().evaluate((last, wanted) => {
+        const drawn = [...last.parentElement!.children].map((one) => one.textContent);
+        for (const text of wanted.filter((one) => !drawn.includes(one))) {
+          const copy = last.cloneNode() as HTMLElement;
+          copy.textContent = text;
+          last.before(copy);
+        }
+      }, both);
+      await expect(lines(page)).toHaveText([...windowLines("2098-01-12").slice(0, 4), ...both, WINDOW.email]);
       await look(page, `launch-window-fits-${path === HOME ? "home" : "rails"}`);
       const { scrollHeight, clientHeight } = await note(page).evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
       expect(scrollHeight, `${path}: nothing to scroll to`).toBeLessThanOrEqual(clientHeight);

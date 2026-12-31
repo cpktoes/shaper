@@ -11,7 +11,7 @@
  * **An early user's card (Phase 30, D-06, D-12).** For a shaper who had an account before launch day, a paid card draws
  * the early user's price in place of the usual one, with a line under it that says it is half price and what the usual
  * price is. While the free month is what they are on, the card of the plan it gives them also says the last day it is
- * free through, and its button offers to start paying now (`plan-button.tsx`). The early user's prices are not in the
+ * free through, and its button keeps that plan at the price on the card (`plan-button.tsx`). The early user's prices are not in the
  * tier table and are typed nowhere a browser loads: the server works them out for that one account and the pricing model
  * puts them on the card, with the usual price beside them (`usual`). For everyone else there is no `usual` and no free
  * month, and the card is exactly what it was.
@@ -195,7 +195,7 @@ export function PricingCard({
               {startsLine}
             </p>
           ) : (
-            <PlanButton tier={card.tier} name={card.name} interval={interval} current={current} freeMonth={freeMonth} />
+            <PlanButton tier={card.tier} name={card.name} interval={interval} current={current} freeMonth={freeMonth} price={card.cents && priceText(card.cents[interval])} />
           )}
         </div>
       </div>

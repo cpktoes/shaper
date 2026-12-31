@@ -89,8 +89,10 @@ describe("next.config.ts ships the founder's files with the pages that read them
   // Phase 30, D-17 (T-30-33). The day the Terms are dated is read from their file by the root layout and by the
   // billing Server Actions, which belong to no one page: without the file beside every route, no plan could be agreed
   // to from the live site. The key is the one that targets every route.
-  it("names the Terms file for every route as well, because their day is read wherever a plan can be chosen", () => {
-    expect(stripped).toMatch(/"\/\*":\s*\["\.\/content\/legal\/terms\.md"\]/);
+  // The Privacy file is beside every route for the launch window's line about the new policy, on the home page and the
+  // design pages: without it there the line would never show on the live site.
+  it("names both files for every route as well: the Terms' day is read wherever a plan can be chosen, the Privacy page's wherever the launch note stands", () => {
+    expect(stripped).toMatch(/"\/\*":\s*\["\.\/content\/legal\/terms\.md", "\.\/content\/legal\/privacy\.md"\]/);
     // One list, three entries: nothing else is packed with every route.
     const list = /outputFileTracingIncludes:\s*\{([\s\S]*?)\}/.exec(stripped)?.[1] ?? "";
     expect([...list.matchAll(/"([^"]+)":/g)].map((found) => found[1])).toEqual(["/terms", "/privacy", "/*"]);
@@ -189,7 +191,8 @@ describe("only the server reads the founder's files", () => {
     .sort();
 
   it("four files import it and no other: the legal pages' own component, the root layout, the billing actions and the launch day's reader", () => {
-    // The launch day's reader, because the note on the site names the day the new terms apply (Phase 31, plan 31-07).
+    // The launch day's reader, because the note on the site names the day the new terms apply (Phase 31, plan 31-07) and
+    // the day the new privacy policy does.
     expect(importers).toEqual(["app/actions/billing.ts", "app/layout.tsx", "components/legal/legal-page.tsx", "lib/launch-day-server.ts"]);
   });
 

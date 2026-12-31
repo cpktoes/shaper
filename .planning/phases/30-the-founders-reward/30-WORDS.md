@@ -21,7 +21,7 @@ Two rules behind the words are yours:
 
 You have not seen or been asked about these six. Each has one suggested answer.
 
-- (a) In the free month the GOOD card's button reads "Keep GOOD Plan" and the EPIC card's reads "Get EPIC Plan Now". Neither says anything is paid. Nothing is paid that day for the GOOD plan. The EPIC plan is paid for that day (your ruling of 2026-12-30), and its window says so before the yes. Suggested: keep both.
+- (a) Changed 2026-12-31, by your approval: the GOOD card's button says its price, because the choose-a-plan window has a button that keeps the same plan free. In the free month it reads "Keep GOOD Plan for $3 a Month", or "Keep GOOD Plan for $24 a Year" on Yearly, and the EPIC card's reads "Get EPIC Plan Now". Neither says anything is paid. Nothing is paid that day for the GOOD plan. The EPIC plan is paid for that day (your ruling of 2026-12-30), and its window says so before the yes. Suggested: keep both.
 - (b) A shaper who pays half price by the month still reads "or $48 a year" on that card once the 60 days are over. A yearly plan started then costs the usual price, so the line is true. Suggested: keep it.
 - (c) Two sentences on Your plan got shorter and no longer name the FAIR plan. A failed card reads "Your last payment didn't go through. Fix it by Mar 15, 2027 to keep your GOOD plan. You keep every board either way." A stopped plan reads "Your GOOD plan has stopped because the payment didn't go through. Pay what you owe to get it back. You keep every board." Suggested: keep both short. They say what to do and that no board is lost.
 - (d) Changed 2026-12-30, by your ruling that the EPIC plan is paid for when it is bought. The EPIC plan's window in the free month reads "You pay today, and the EPIC plan opens right away." Over a GOOD plan bought in the free month and not yet charged, the next line reads "This takes the place of your GOOD plan. Nothing was charged for it." Both fit a small phone with nothing cut off. Suggested: keep both.
@@ -41,7 +41,8 @@ You have not seen or been asked about these six. Each has one suggested answer.
 | The EPIC card, by the month | $7.50 a month<br>or $60 a year<br>Half price. Usually $15 a month. |
 | The EPIC card, by the year | $60 a year<br>$5 a month, paid once a year<br>Half price. Usually $120 a year. |
 | The GOOD card in the free month, under its price | Free through Feb 4, 2027. No card needed. |
-| The GOOD card's button in the free month, under Your plan | Keep GOOD Plan |
+| The GOOD card's button in the free month, under Your plan, by the month | Keep GOOD Plan for $3 a Month |
+| The GOOD card's button in the free month, under Your plan, by the year | Keep GOOD Plan for $24 a Year |
 | The EPIC card's button in the free month | Get EPIC Plan Now |
 | The GOOD card after the 60 days, for a shaper paying half price for it by the month | $3 a month<br>or $48 a year<br>Half price. Usually $6 a month. |
 

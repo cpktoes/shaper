@@ -111,6 +111,7 @@ export function effectiveDayOf(markdown: string): string | null {
 const DATED_LINE = /^(?:\*\*)?Effective date:/;
 const NEW_TERMS_SENTENCE = /\bapply to you from ([A-Za-z]+ \d{1,2}, \d{4}),/;
 const OLDER_TERMS_SENTENCE = /\bUntil then the Terms dated ([A-Za-z]+ \d{1,2}, \d{4}) apply to you\./;
+const OLDER_POLICY_SENTENCE = /\bUntil then, our policy dated ([A-Za-z]+ \d{1,2}, \d{4}) applies\./;
 
 /** The first line that starts with the Effective date label, and only that one: a day anywhere else is never read. */
 const datedLineOf = (markdown: string): string =>
@@ -126,6 +127,16 @@ const datedLineOf = (markdown: string): string =>
  */
 export function newTermsDayOf(markdown: string): string | null {
   return calendarDayOfLongText(NEW_TERMS_SENTENCE.exec(datedLineOf(markdown))?.[1]);
+}
+
+/**
+ * The day a new privacy policy takes effect, from the privacy page's own dated line, as `YYYY-MM-DD`; null when that line
+ * does not say an older policy applies until then. A page dated and nothing more is not a new policy: that is today's.
+ * Null too for a slot not filled in yet, or a day that is not real. Only the dated line is read, as for the terms.
+ */
+export function newPolicyDayOf(markdown: string): string | null {
+  if (calendarDayOfLongText(OLDER_POLICY_SENTENCE.exec(datedLineOf(markdown))?.[1]) === null) return null;
+  return effectiveDayOf(markdown);
 }
 
 /** The day of the older terms the new ones replace, as the new terms' dated line names it; null when it names none. */

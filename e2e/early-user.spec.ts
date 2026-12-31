@@ -161,8 +161,8 @@ test.describe("an early user buys a plan (plan 30-02, rewritten by plan 30-13 fo
     await expect(card(page, LOW).locator("[data-pricing-month]")).toHaveText(priceText(earlyCents));
     await expect(earlyPrice(page, LOW)).toHaveText(PRICING_COPY.early.halfPrice(usualPrice(LOW)));
 
-    // The button under the Your plan mark says the plan is kept. It says nothing of paying: nothing is paid today.
-    await expect(startPaying(page, LOW)).toHaveText(PRICING_COPY.early.keepPlan(TIER_NAMES[LOW]));
+    // The button under the Your plan mark says the plan is kept, and at what price. It says nothing of paying: nothing is paid today.
+    await expect(startPaying(page, LOW)).toHaveText(PRICING_COPY.early.keepPlan(TIER_NAMES[LOW], priceText(earlyCents), "month"));
     await expect(startPaying(page, LOW)).not.toContainText(/pay/i);
     await startPaying(page, LOW).click();
     const lookupKey = offeredLookupKey(LOW, "month");
@@ -389,7 +389,7 @@ test.describe("an early user buys a plan (plan 30-02, rewritten by plan 30-13 fo
     await expect(freeLine(page)).toHaveCount(0);
     await expect(page.locator("[data-pricing-start-paying]")).toHaveCount(0);
     for (const tier of PAID) await expect(card(page, tier).locator("[data-pricing-month]")).toHaveText(priceText(TIER_PRICE_CENTS[tier].month));
-    await expect(page.locator("[data-pricing-page]")).not.toContainText(PRICING_COPY.early.keepPlan(TIER_NAMES[LOW]));
+    await expect(page.locator("[data-pricing-page]")).not.toContainText(PRICING_COPY.early.keepPlan(TIER_NAMES[LOW], "", "month").split(" for ")[0]);
     await expect(page.locator("[data-pricing-page]")).not.toContainText(PRICING_COPY.early.getPlanNow(TIER_NAMES[HIGH]));
     await expect(page.locator("[data-pricing-page]")).not.toContainText(PRICING_COPY.early.halfPrice(usualPrice(LOW)));
   });

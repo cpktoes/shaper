@@ -113,7 +113,9 @@ export const LAUNCH_COPY = Object.freeze({
     /** S9: line 5, with the day the terms page carries, already written out. Null, so no line, when it carries none. */
     newTerms: (newTermsDay: string | null): string | null =>
       newTermsDay === null ? null : `Our new terms apply to you from ${newTermsDay}, or from the day you buy a plan if that comes first.`,
-    /** S10: line 6. */
+    /** S9A: line 6, with the day the privacy page carries, already written out. Null, so no line, when it has no new policy. */
+    newPrivacy: (newPrivacyDay: string | null): string | null => (newPrivacyDay === null ? null : `We have a new Privacy Policy, from ${newPrivacyDay}.`),
+    /** S10: line 7. */
     email: "We'll email you news and offers only if you say yes.",
     /** S11: its three links and its button, in this order. */
     links: Object.freeze({

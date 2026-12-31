@@ -183,7 +183,10 @@ Note: the plans, prices, board numbers and the side-by-side table are the ordina
 ### S9 · The window, line 5. Shown once the terms page carries the day.
 > Our new terms apply to you from [NEW TERMS DAY], or from the day you buy a plan if that comes first.
 
-### S10 · The window, line 6.
+### S9A · The window, line 6. Added: you approved these words on 2026-12-31. Shown once the privacy page says a new policy is coming and an older one applies until then; the day is that page's own.
+> We have a new Privacy Policy, from [NEW PRIVACY DAY].
+
+### S10 · The window, line 7.
 > We'll email you news and offers only if you say yes.
 
 ### S11 · The window's three links and its button, in this order.

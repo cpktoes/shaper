@@ -12,7 +12,7 @@ import { TermsNoticeStrip } from "@/components/launch/terms-notice-strip";
 import { RailLegendProvider } from "@/components/rails/rail-legend-provider";
 import { resolveCardFailedNotice } from "@/lib/billing/card-failed-server";
 import { resolveEarlyStripNotice } from "@/lib/early-user-server";
-import { resolveLaunchNotice, resolveNewTermsDay, resolveTermsNotice } from "@/lib/launch-day-server";
+import { resolveLaunchNotice, resolveNewPrivacyDay, resolveNewTermsDay, resolveTermsNotice } from "@/lib/launch-day-server";
 import { resolvePlanChoiceAsk } from "@/lib/plan-choice-server";
 
 /**
@@ -56,8 +56,9 @@ import { resolvePlanChoiceAsk } from "@/lib/plan-choice-server";
  * stands over the page and not in it, so it takes no room here, and in a Suspense boundary of its own, so the drawing
  * never waits to know whether to ask.
  *
- * `async` because it waits for answers from the server: what may be said about launch day, and the day the new terms
- * apply (`resolveLaunchNotice`, `resolveNewTermsDay`, `resolveTermsNotice`: a setting, and one line of the terms page); whether an early user's free month is in its last week
+ * `async` because it waits for answers from the server: what may be said about launch day, the day the new terms
+ * apply and the day the new privacy policy does (`resolveLaunchNotice`, `resolveNewTermsDay`, `resolveNewPrivacyDay`,
+ * `resolveTermsNotice`: a setting, and one line each of the terms page and the privacy page); whether an early user's free month is in its last week
  * (`resolveEarlyStripNotice`), which the root layout has already worked out, and whether this shaper's card failed
  * (`resolveCardFailedNotice`): remembered for the request, never asked of Stripe, and at most one read of the account's own record, made only for a
  * signed-in shaper on a paid plan once charging is on. Everyone else is answered from what the root layout has already
@@ -65,11 +66,12 @@ import { resolvePlanChoiceAsk } from "@/lib/plan-choice-server";
  * whenever the page is read again, which is what coming back from Stripe's page does (`components/billing/plan-return.tsx`).
  */
 export default async function DesignLayout(props: LayoutProps<"/design">) {
-  const [cardFailed, early, launch, newTermsDay, termsNotice] = await Promise.all([
+  const [cardFailed, early, launch, newTermsDay, newPrivacyDay, termsNotice] = await Promise.all([
     resolveCardFailedNotice(),
     resolveEarlyStripNotice(),
     resolveLaunchNotice(),
     resolveNewTermsDay(),
+    resolveNewPrivacyDay(),
     resolveTermsNotice(),
   ]);
   return (
@@ -77,7 +79,7 @@ export default async function DesignLayout(props: LayoutProps<"/design">) {
       <BoardLockScope>
         <div className="flex min-h-0 flex-1 flex-col">
           <SignInBanner />
-          <LaunchStrip notice={launch} newTermsDay={newTermsDay} place="design" />
+          <LaunchStrip notice={launch} newTermsDay={newTermsDay} newPrivacyDay={newPrivacyDay} place="design" />
           <TermsNoticeStrip notice={termsNotice} />
           <RackFullStrip />
           <CardFailedStrip notice={cardFailed} />

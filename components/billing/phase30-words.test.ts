@@ -79,6 +79,9 @@ const TERMS_DAY = termsEffectiveDay(readFileSync(fileURLToPath(new URL(`../../${
 const early = (tier: PaidTierId, interval: PlanInterval): number => foundersCents(tier, interval)!;
 const usual = (tier: PaidTierId, interval: PlanInterval): number => TIER_PRICE_CENTS[tier][interval];
 
+/** The button that keeps the free month's plan, at the early user's price its card shows. */
+const keepWords = (interval: PlanInterval): string => PRICING_COPY.early.keepPlan(GOOD, priceText(early("low", interval)), interval);
+
 const BY: Record<PlanInterval, string> = { month: "by the month", year: "by the year" };
 const INTERVALS: readonly PlanInterval[] = ["month", "year"];
 
@@ -202,7 +205,8 @@ export function phase30Words(): WordsEntry[] {
   }
   add(SCREENS.pricing, `The ${GOOD} card in the free month, under its price`, page.freeThrough(FREE_DAY));
   // The two buttons of the free month (plan 30-13, D-24): nothing is paid that day, and neither says it is.
-  add(SCREENS.pricing, `The ${GOOD} card's button in the free month, under Your plan`, page.keepPlan(GOOD));
+  // The one that keeps the plan says the card's own price (the founder's words of 2026-12-31).
+  for (const interval of INTERVALS) add(SCREENS.pricing, `The ${GOOD} card's button in the free month, under Your plan, ${BY[interval]}`, keepWords(interval));
   add(SCREENS.pricing, `The ${EPIC} card's button in the free month`, page.getPlanNow(EPIC));
   add(SCREENS.pricing, `The ${GOOD} card after the 60 days, for a shaper paying half price for it by the month`, ...cardLines(HALF_PAYER_AFTER, "low", "month"));
 
@@ -426,7 +430,7 @@ function firstDifference(page: string, code: string): string | null {
  */
 const SECOND_LOOK: Readonly<Record<string, readonly string[]>> = {
   // The free month's two buttons (plan 30-13, D-24).
-  a: [PRICING_COPY.early.keepPlan(GOOD), PRICING_COPY.early.getPlanNow(EPIC)],
+  a: [keepWords("month"), keepWords("year"), PRICING_COPY.early.getPlanNow(EPIC)],
   b: [PRICING_COPY.orAYear(priceText(usual("low", "year")))],
   c: [BILLING_COPY.yourPlan.cardFailed(GOOD, RENEWS.after), BILLING_COPY.yourPlan.stopped(GOOD)],
   // The top plan's window in the free month: paid for today, and over a lower plan not yet charged, in its place.
@@ -515,7 +519,7 @@ describe("the list leaves nothing out", () => {
     "PRICING_COPY.early.aboveMoveUp": [EPIC, HALF_DAY],
     "PRICING_COPY.early.freeThrough": [FREE_DAY],
     "PRICING_COPY.early.halfPrice": [`${priceText(usual("low", "month"))} ${PRICING_COPY.aMonth}`],
-    "PRICING_COPY.early.keepPlan": [GOOD],
+    "PRICING_COPY.early.keepPlan": [GOOD, priceText(early("low", "month")), "month"],
     "PRICING_COPY.early.getPlanNow": [EPIC],
     "EARLY_COPY.halfTheUsual": [priceText(usual("low", "month"))],
     "EARLY_COPY.halfPriceEnded": [HALF_DAY],
@@ -620,7 +624,7 @@ describe("every sentence of the founder's rulings on a plan bought in the free m
     // Changed by 32-CONTEXT D-14: moving up from a lower plan not yet charged is paid for today.
     ["W12", EARLY_USER_COPY.yourPlan.moveUpPaysToday(EPIC)],
     ["W13", EARLY_USER_COPY.yourPlan.cancelledNotCharged(FREE_DAY)],
-    ["W14", PRICING_COPY.early.keepPlan(GOOD)],
+    ["W14", keepWords("month")],
     ["W15", PRICING_COPY.early.getPlanNow(EPIC)],
   ];
 
@@ -636,6 +640,7 @@ describe("every sentence of the founder's rulings on a plan bought in the free m
 
   it("neither button of the free month says anything is paid", () => {
     for (const [name, words] of RULING.filter(([name]) => name === "W14" || name === "W15")) expect(words, name).not.toMatch(/\bpa(?:y|id)/i);
+    expect(keepWords("year")).not.toMatch(/\bpa(?:y|id)/i);
   });
 });
 

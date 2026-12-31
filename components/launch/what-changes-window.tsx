@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * What the launch strip's button opens (Phase 31, plan 31-07; D-05, D-06, D-12): what changes when plans start, in six
+ * What the launch strip's button opens (Phase 31, plan 31-07; D-05, D-06, D-12): what changes when plans start, in seven
  * short lines at most, three links, and Close. With the strip it is the notice in the app that the terms and the privacy
  * page promise before a change.
  *
@@ -10,10 +10,12 @@
  * behind it is every other window's, untouched: `components/locks/locks-source.test.ts` names the few that may ask for
  * anything of their own there.) It starts at its top: the focus goes to the title, because the first thing that can be pressed is a link under the last line, and on
  * a short screen the window would open scrolled down to it. On a narrow screen (width alone) its parts stand closer
- * together, so on an upright iPhone with Safari's bars showing it is whole without scrolling, Close included.
+ * together and it may take nearly the whole height of the screen, so on an upright iPhone with Safari's bars showing it is
+ * whole without scrolling, Close included, with every one of its lines drawn.
  *
  * The line about the new terms is drawn only when a day is handed in, and that day is the terms page's own
- * (`resolveNewTermsDay` in `lib/launch-day-server.ts`). Until that page carries one there is no such line.
+ * (`resolveNewTermsDay` in `lib/launch-day-server.ts`). Until that page carries one there is no such line. The line about the
+ * new Privacy Policy follows it by the same rule, with the privacy page's own day (`resolveNewPrivacyDay`).
  *
  * Every word is in `lib/launch/launch-copy.ts`, held to the founder's words page.
  */
@@ -43,6 +45,7 @@ const LINKS = [
 export function WhatChangesWindow({
   notice,
   newTermsDay,
+  newPrivacyDay,
   open,
   onOpenChange,
   finalFocus,
@@ -50,6 +53,8 @@ export function WhatChangesWindow({
   notice: LaunchNotice;
   /** The day the terms page says the new terms apply, already written out, or null for no such line. */
   newTermsDay: string | null;
+  /** The day the privacy page says a new policy takes effect, already written out, or null for no such line. */
+  newPrivacyDay: string | null;
   open: boolean;
   /** Called with what asked for the change: `outside-press` is a press on the ground behind the window. */
   onOpenChange: (open: boolean, details: { reason: string }) => void;
@@ -63,6 +68,7 @@ export function WhatChangesWindow({
     COPY.needsLow(notice, TIER_NAMES),
     COPY.halfPrice(notice),
     COPY.newTerms(newTermsDay),
+    COPY.newPrivacy(newPrivacyDay),
     COPY.email,
   ].filter((line) => line !== null);
 
@@ -74,7 +80,7 @@ export function WhatChangesWindow({
         showCloseButton={false}
         initialFocus={title}
         finalFocus={finalFocus}
-        className={cn("max-h-[85dvh] max-shell:gap-2 overflow-y-auto bg-surf-panel text-surf-ink sm:max-w-md print:hidden", LOCK_EDGE)}
+        className={cn("max-h-[85dvh] max-shell:max-h-[95dvh] max-shell:gap-2 overflow-y-auto bg-surf-panel text-surf-ink sm:max-w-md print:hidden", LOCK_EDGE)}
       >
         <DialogTitle ref={title} tabIndex={-1} className="leading-snug text-surf-ink outline-none">
           {COPY.title(notice)}

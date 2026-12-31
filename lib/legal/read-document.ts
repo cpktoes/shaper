@@ -14,8 +14,9 @@ import { LEGAL_DOCUMENTS, termsEffectiveDay, type LegalSlug } from "./documents"
  * value a visitor controls (T-261006-02), so nothing outside `content/legal/` can ever be read.
  *
  * On Vercel the files only exist beside the server code because `next.config.ts` names them under
- * `outputFileTracingIncludes` (T-261006-05): each against its own page, and the Terms against every route as well,
- * because their day is read wherever a shaper can press Choose (see `readTermsDay`).
+ * `outputFileTracingIncludes` (T-261006-05): each against its own page, the Terms against every route as well,
+ * because their day is read wherever a shaper can press Choose (see `readTermsDay`), and the Privacy Policy against every
+ * route too, because the launch note on the home page and the design pages reads its day (`lib/launch-day-server.ts`).
  *
  * Each path is written out as a string literal rather than looked up through the map: Next's build
  * traces the files a page needs by following literal paths, and a path it cannot read at build time

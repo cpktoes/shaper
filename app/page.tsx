@@ -14,7 +14,7 @@ import { listModels, readRackOrder } from "@/lib/db/queries";
 import { resolveEarlyStripNotice } from "@/lib/early-user-server";
 import { isFounderClaims } from "@/lib/founder";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
-import { resolveLaunchNotice, resolveNewTermsDay, resolveTermsNotice } from "@/lib/launch-day-server";
+import { resolveLaunchNotice, resolveNewPrivacyDay, resolveNewTermsDay, resolveTermsNotice } from "@/lib/launch-day-server";
 import { rackModelsFromRows, rackNeedsTipStyle, type RackModel } from "@/lib/models/rack-models";
 import { resolvePlanChoiceAsk } from "@/lib/plan-choice-server";
 
@@ -117,12 +117,17 @@ async function CardFailedAboveTheRack() {
   );
 }
 
-/** Asks the server what may be said about launch day and about the new terms, and draws the note and the notice. */
+/** Asks the server what may be said about launch day, the new terms and the new privacy policy, and draws the note and the notice. */
 async function LaunchNoteAboveTheRack() {
-  const [notice, newTermsDay, termsNotice] = await Promise.all([resolveLaunchNotice(), resolveNewTermsDay(), resolveTermsNotice()]);
+  const [notice, newTermsDay, newPrivacyDay, termsNotice] = await Promise.all([
+    resolveLaunchNotice(),
+    resolveNewTermsDay(),
+    resolveNewPrivacyDay(),
+    resolveTermsNotice(),
+  ]);
   return (
     <>
-      <LaunchStrip notice={notice} newTermsDay={newTermsDay} place="home" />
+      <LaunchStrip notice={notice} newTermsDay={newTermsDay} newPrivacyDay={newPrivacyDay} place="home" />
       <TermsNoticeStrip notice={termsNotice} />
     </>
   );

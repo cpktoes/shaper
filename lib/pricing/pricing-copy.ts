@@ -14,7 +14,7 @@
  * No React, Next, browser API or network import in this file.
  */
 
-import type { PricingBoards, PricingCell, PricingWord } from "./pricing-model";
+import type { PricingBoards, PricingCell, PricingInterval, PricingWord } from "./pricing-model";
 
 export const PRICING_COPY = Object.freeze({
   /** The browser tab's title. Set only when the page is shown at all. */
@@ -108,9 +108,11 @@ export const PRICING_COPY = Object.freeze({
     halfPrice: (usual: string): string => `Half price. Usually ${usual}.`,
     /**
      * The button under Your plan on the free month's own card (D-24, in place of the label that said paying starts
-     * now): nothing is paid that day, and the plan starts the day the free month ends. `name` is that plan's.
+     * now): nothing is paid that day, and the plan starts the day the free month ends. `name` is that plan's, and
+     * `price` is the one the card shows for the period picked. The price is in it because the choose-a-plan window's
+     * own button keeps the same plan free, and this one goes on to Stripe (the founder, 2026-12-31).
      */
-    keepPlan: (name: string): string => `Keep ${name} Plan`,
+    keepPlan: (name: string, price: string, interval: PricingInterval): string => `Keep ${name} Plan for ${price} a ${interval === "year" ? "Year" : "Month"}`,
     /**
      * The other paid card's button during the free month, in place of Choose (D-24): that plan is paid for the day it
      * is bought, and opens on that payment (plan 32-10, 32-CONTEXT D-14). `name` is that plan's.

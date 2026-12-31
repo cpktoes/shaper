@@ -23,7 +23,7 @@ const KEYS = [
   ...["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "F-END"],
   ...["PR1", "PR1-LATE", "PR2", "PR2-LATE", "PR3", "PR3-LATE", "PR4", "PR5"],
   ...["S1", "S1-LATE", "S2", "S3", "S4", "S4-LATE", "S5", "S5-LATE", "S6", "S6-LATE", "S7", "S7-LATE", "S8", "S8-LATE"],
-  ...["S9", "S10", "S11", "S12", "S12-LATE", "S13"],
+  ...["S9", "S9A", "S10", "S11", "S12", "S12-LATE", "S13"],
   ...["E1", "E2", "E3", "E4"],
 ];
 
@@ -99,8 +99,8 @@ describe("the reader of the words page", () => {
 });
 
 describe("the founder's words page", () => {
-  it("holds exactly the 55 entries of the phase, each once, in the order a shaper meets them", () => {
-    expect(KEYS).toHaveLength(55);
+  it("holds exactly the 56 entries of the phase, each once, in the order a shaper meets them", () => {
+    expect(KEYS).toHaveLength(56);
     expect([...phase31Words().keys()]).toEqual(KEYS);
   });
 

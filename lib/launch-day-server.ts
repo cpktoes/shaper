@@ -31,7 +31,8 @@
  *
  * **The day the new terms apply** (`resolveNewTermsDay`, plan 31-07) is here too, because the note on the site names it
  * beside the launch day. It is not a setting: it is read from the live terms page's own dated line, so the note can never
- * name a day that page does not carry.
+ * name a day that page does not carry. The day a new privacy policy takes effect (`resolveNewPrivacyDay`) is read the same
+ * way, from the live privacy page's own dated line.
  *
  * **The notice of the new terms** (`resolveTermsNotice`, Phase 32, D-10) reads that same line for its two days. It has
  * nothing to do with the launch day or the go-live switch: it is for every real signed-in session until the new terms
@@ -46,7 +47,7 @@ import { tierViewEnabled } from "./entitlements/reader";
 import { pacificDayAt, parseCalendarDay, shortDayText } from "./launch/calendar-day";
 import { LAUNCH_DAY_COOKIE, NO_LAUNCH_NOTICE, launchDayChoice, launchNoticeAt, type LaunchNotice } from "./launch/launch-day";
 import { TERMS_NOTICE_COOKIE, termsNoticeAt, termsNoticeChoice, type TermsNotice, type TermsPageDays } from "./launch/terms-notice";
-import { effectiveDayOf, newTermsDayOf } from "./legal/fill-days";
+import { effectiveDayOf, newPolicyDayOf, newTermsDayOf } from "./legal/fill-days";
 import { readLegalDocument } from "./legal/read-document";
 
 /** One of the stand-in's cookies, or undefined. Never opened in a production build. */
@@ -89,6 +90,28 @@ const readTermsPageDays = cache(async (): Promise<TermsPageDays | null> => {
  */
 export async function resolveNewTermsDay(): Promise<string | null> {
   const day = (await readTermsPageDays())?.newTermsDay ?? null;
+  return day === null ? null : shortDayText(day);
+}
+
+/** Said in the server's log when the privacy page could not be read. One fixed sentence: no path, no error text. */
+const NO_PRIVACY_PAGE = "launch: the Privacy Policy could not be read, so the site does not say that there is a new one";
+
+/** The day a new policy takes effect, from the live privacy page's own dated line, or null. Read once for a request. */
+const readPrivacyPageDay = cache(async (): Promise<string | null> => {
+  try {
+    return newPolicyDayOf(await readLegalDocument("privacy"));
+  } catch {
+    console.error(NO_PRIVACY_PAGE);
+    return null;
+  }
+});
+
+/**
+ * The day the new privacy policy takes effect, as the screens write a day (`Jan 2, 2027`), or null: while the privacy page
+ * doesn't say that an older policy applies until then, or when it can't be read. The note then has no line about it.
+ */
+export async function resolveNewPrivacyDay(): Promise<string | null> {
+  const day = await readPrivacyPageDay();
   return day === null ? null : shortDayText(day);
 }
 
