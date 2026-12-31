@@ -1053,7 +1053,8 @@ test.describe("A wing in a .brd (quick 261113-hyy)", () => {
     const dialog = dialogOf(page);
     await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await dialog.getByRole("button", { name: BRD_FIT_COPY.openBoard, exact: true }).click();
-    await expect(page).toHaveURL(/\/design\/outline$/);
+    // the first visit to a page has to be built first, so it gets the wait b10 has
+    await expect(page).toHaveURL(/\/design\/outline$/, { timeout: 30_000 });
     await expect.poll(async () => (await storedOpenBoard(page))?.snapshot.design.boardName, { timeout: 30_000 }).toBe("Winged");
 
     const kept = (await storedOpenBoard(page))!.snapshot.design as unknown as { outline: { wings?: Record<string, unknown>[] } };
