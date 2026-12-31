@@ -29,7 +29,7 @@ For each line: paste it in Terminal and **don't press Return yet**. Go and copy 
 1. Neon, the **production** branch, **Connect**, connection pooling **on**. Copy the connection string.
 
    ```bash
-   printf 'DATABASE_URL="%s"\n' "$(pbpaste)" > ~/Downloads/live-keys.txt
+   (umask 077; printf 'DATABASE_URL="%s"\n' "$(pbpaste)" > ~/Downloads/live-keys.txt)
    ```
 
 2. The same place, connection pooling **off**.
@@ -170,7 +170,7 @@ About 30 minutes. Do 17 to 22 in one go. It waits until after Friday's push beca
 - [ ] **19. You: get ready for the live key.** Stripe shows it once. In Vercel, start a new setting named `STRIPE_SECRET_KEY`, Production only, and leave the value empty. There is one with that name for Development. Don't change it. In Terminal, paste this and **don't press Return**:
 
   ```bash
-  printf 'STRIPE_SECRET_KEY=%s\n' "$(pbpaste)" > ~/Downloads/stripe-key.txt
+  (umask 077; printf 'STRIPE_SECRET_KEY=%s\n' "$(pbpaste)" > ~/Downloads/stripe-key.txt)
   ```
 
 - [ ] **20. You: make the live key.** Live dashboard, **API keys**, **Create secret key**. Choose the one for your own site, with full access, and name it `Shaper Assistant site`. Copy it. Press Return in Terminal. Paste it in Vercel and press **Save**.
@@ -302,8 +302,9 @@ If only the window is wrong, delete `SHAPER_PLAN_CHOICE` in Vercel and make a ne
 
 - [ ] **Every day for the first week:** look at support@ and at Stripe's failed payments.
 - [ ] **Stripe asks you about a refund:** answer within 48 hours, or it may give it by itself.
-- [ ] **A note says "two plans on one account":** end the GOOD plan in Stripe before February 4. If you don't, both are charged.
+- [ ] **A note says "two plans on one account":** end the GOOD plan in Stripe before February 4. If you don't, both are charged. If it holds two EPIC plans, end one and refund it.
 - [ ] **A note says "payment taken for a plan, but no account holds this customer":** somebody paid while their account was being deleted. Search Stripe for the customer the note names, cancel the plan and refund it.
+- [ ] **To end a plan, cancel it.** Never delete the customer in Stripe.
 - [ ] **A full refund ends the whole plan.** To let somebody keep it, refund only a part.
 - [ ] **Somebody asks for a copy of what they agreed to:** send it within five days.
 - [ ] **January 17:** the new terms reach everyone. Nothing to do.
