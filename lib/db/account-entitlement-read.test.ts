@@ -132,20 +132,28 @@ describe("the record as read, through the reader: every price in the price list 
     return (await readAccountEntitlement(USER))!;
   };
 
-  it("the price list holds four early prices and four usual ones, and the reader's answer is the price list's own rule for each", async () => {
+  it("the price list holds four early prices and four usual ones, and only the GOOD plan's early prices wait for a first payment (32 D-14)", async () => {
     expect(PRICES.filter((price) => price.set === "founders")).toHaveLength(4);
     expect(PRICES.filter((price) => price.set === "normal")).toHaveLength(4);
     for (const price of PRICES) {
       const record = await read({ paidTier: price.tier, paidInterval: price.interval, paidAmountCents: price.cents });
       const ahead = (earlyStanding(record, TEN_DAYS_IN)?.firstPaymentAt ?? null) !== null;
-      expect(ahead, price.lookupKey).toBe(isEarlyPrice(price.tier, price.interval, price.cents));
-      expect(ahead, price.lookupKey).toBe(price.set === "founders");
+      expect(isEarlyPrice(price.tier, price.interval, price.cents), price.lookupKey).toBe(price.set === "founders");
+      // The EPIC plan is paid for the day it is bought, so it never waits.
+      expect(ahead, price.lookupKey).toBe(price.set === "founders" && price.tier === "low");
     }
   });
 
-  it.each(PRICES.filter((price) => price.set === "founders").map((price) => [price.lookupKey, price] as const))("%s: the reader sees a first payment ahead", async (_key, price) => {
+  it.each(PRICES.filter((price) => price.set === "founders" && price.tier === "low").map((price) => [price.lookupKey, price] as const))("%s: the reader sees a first payment ahead", async (_key, price) => {
     const record = await read({ paidTier: price.tier, paidInterval: price.interval, paidAmountCents: price.cents });
     expect(earlyStanding(record, TEN_DAYS_IN)).toMatchObject({ firstPaymentAt: ENDS, firstPaymentTier: price.tier });
+  });
+
+  it.each(PRICES.filter((price) => price.set === "founders" && price.tier === "high").map((price) => [price.lookupKey, price] as const))("%s, paid for the day it was bought: the reader sees no first payment ahead", async (_key, price) => {
+    const record = await read({ paidTier: price.tier, paidInterval: price.interval, paidAmountCents: price.cents });
+    const standing = earlyStanding(record, TEN_DAYS_IN)!;
+    expect(standing.firstPaymentAt).toBeNull();
+    expect(Object.keys(standing)).not.toContain("firstPaymentTier");
   });
 
   it.each(PRICES.filter((price) => price.set === "normal").map((price) => [price.lookupKey, price] as const))(
