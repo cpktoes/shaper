@@ -144,7 +144,7 @@ About 40 minutes of your time, with a wait in the middle for the tests. Nobody c
   - Privacy: January 2, and it says the older policy applies until then.
   - Pricing: "Nothing can be bought before then", "Starts Jan 4, 2027" on the two paid plans, and no button that buys.
   - The FAQ opens, and the foot of the home page links to it and to Pricing.
-  - Signed in: a strip says "Paid plans start on Jan 4, 2027. You keep every board." **What Changes** opens. A line about the new terms names Jan 17, 2027.
+  - Signed in: a strip says "Paid plans start on Jan 4, 2027. You keep every board." **What Changes** opens. A line about the new terms names Jan 17, 2027. Under it: "We have a new Privacy Policy, from Jan 2, 2027."
   - App Default Settings has a new row, "Email me news and offers from Shaper Assistant", switched off.
   - Your designs open as before, and one saves.
 
