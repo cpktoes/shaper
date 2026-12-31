@@ -106,7 +106,8 @@ const SHOP_SERVER_FILES: Record<string, string[]> = {
   // (quick 261213-363) — the browser never reads a claim. `lib/entitlements/hand-mark.ts` (Phase 25) takes the role's
   // NAME alone, never the claims reader, so the founder's move script can tell his account apart; nothing in the app
   // imports that file (`lib/entitlements/hand-mark.test.ts`).
-  "lib/founder.ts": ["app/actions/shop.ts", "app/page.tsx", "lib/entitlements/hand-mark.ts", "lib/shop-server.ts"],
+  // `lib/plan-choice-asked-server.ts` asks it so that the site's owner is never asked to choose a plan (plan 32-06).
+  "lib/founder.ts": ["app/actions/shop.ts", "app/page.tsx", "lib/entitlements/hand-mark.ts", "lib/plan-choice-asked-server.ts", "lib/shop-server.ts"],
   // `components/shop/shop-shelf.tsx` is a SERVER component (no "use client"): the home page's shelf reads on the server.
   "lib/shop-server.ts": ["app/actions/shop-board.ts", "app/shop/page.tsx", "components/shop/shop-shelf.tsx"],
   // `lib/rack-stand-in-server.ts` asks it whether the practice rack's visitor plays the founder (quick 261213-363), so the

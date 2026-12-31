@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { CardFailedStrip } from "@/components/design/card-failed-strip";
 import { EarlyUserStrip } from "@/components/design/early-user-strip";
+import { ChoosePlanWindow } from "@/components/launch/choose-plan-window";
 import { LaunchStrip } from "@/components/launch/launch-strip";
 import { TermsNoticeStrip } from "@/components/launch/terms-notice-strip";
 import { rackSavedElsewhere } from "@/components/setup/rack-config";
@@ -15,6 +16,7 @@ import { isFounderClaims } from "@/lib/founder";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
 import { resolveLaunchNotice, resolveNewTermsDay, resolveTermsNotice } from "@/lib/launch-day-server";
 import { rackModelsFromRows, rackNeedsTipStyle, type RackModel } from "@/lib/models/rack-models";
+import { resolvePlanChoiceAsk } from "@/lib/plan-choice-server";
 
 export const metadata: Metadata = {
   title: "Shaper Assistant — Start a New Board",
@@ -69,6 +71,14 @@ export default async function Home() {
     </Suspense>
   );
 
+  // Phase 32 (plan 32-06, D-11): the choose-a-plan window, asked once of everyone signed in from launch day. It stands over
+  // the page and not in it, and nothing waits to know whether to ask.
+  const choosePlan = (
+    <Suspense fallback={null}>
+      <ChooseAPlan />
+    </Suspense>
+  );
+
   // No bottom bar here since quick 261003-q2f removed the old bottom tab bar: on a phone the six
   // screens are reached from the top bar's menu, so the page is just the setup screen.
   if (!userId) {
@@ -77,6 +87,7 @@ export default async function Home() {
         {launchNote}
         {cardFailed}
         <SetupScreen models={[]} shop={shop} />
+        {choosePlan}
       </>
     );
   }
@@ -87,6 +98,7 @@ export default async function Home() {
       <Suspense fallback={<SetupScreen models={[]} shop={shop} />}>
         <BoardRackData userId={userId} shop={shop} canUnhide={isFounderClaims(sessionClaims)} />
       </Suspense>
+      {choosePlan}
     </>
   );
 }
@@ -114,6 +126,11 @@ async function LaunchNoteAboveTheRack() {
       <TermsNoticeStrip notice={termsNotice} />
     </>
   );
+}
+
+/** Asks the server whether this shaper has a plan to choose, and draws nothing at all when they don't. */
+async function ChooseAPlan() {
+  return <ChoosePlanWindow ask={await resolvePlanChoiceAsk()} />;
 }
 
 /**

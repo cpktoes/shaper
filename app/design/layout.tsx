@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { SignInBanner } from "@/components/auth/sign-in-banner";
 import { BoardLockScope } from "@/components/design/board-lock-scope";
 import { CardFailedStrip } from "@/components/design/card-failed-strip";
@@ -5,12 +6,14 @@ import { EarlyUserStrip } from "@/components/design/early-user-strip";
 import { PhoneUndoBar } from "@/components/design/phone-undo-bar";
 import { RackFullStrip } from "@/components/design/rack-full-strip";
 import { ToolbarTip } from "@/components/design/toolbar-tip";
+import { ChoosePlanWindow } from "@/components/launch/choose-plan-window";
 import { LaunchStrip } from "@/components/launch/launch-strip";
 import { TermsNoticeStrip } from "@/components/launch/terms-notice-strip";
 import { RailLegendProvider } from "@/components/rails/rail-legend-provider";
 import { resolveCardFailedNotice } from "@/lib/billing/card-failed-server";
 import { resolveEarlyStripNotice } from "@/lib/early-user-server";
 import { resolveLaunchNotice, resolveNewTermsDay, resolveTermsNotice } from "@/lib/launch-day-server";
+import { resolvePlanChoiceAsk } from "@/lib/plan-choice-server";
 
 /**
  * Nested layout for every /design/* screen. Shared chrome now lives one level up, in the root
@@ -49,6 +52,10 @@ import { resolveLaunchNotice, resolveNewTermsDay, resolveTermsNotice } from "@/l
  * `flex-1`/`min-h-0` on its own root, so adding any bar here does not disturb that sizing chain —
  * and `PhoneUndoBar` is fixed to the window at every width, so it never changes the layout.
  *
+ * `ChooseAPlan` (Phase 32, plan 32-06) is the choose-a-plan window, asked once of everyone signed in from launch day. It
+ * stands over the page and not in it, so it takes no room here, and in a Suspense boundary of its own, so the drawing
+ * never waits to know whether to ask.
+ *
  * `async` because it waits for answers from the server: what may be said about launch day, and the day the new terms
  * apply (`resolveLaunchNotice`, `resolveNewTermsDay`, `resolveTermsNotice`: a setting, and one line of the terms page); whether an early user's free month is in its last week
  * (`resolveEarlyStripNotice`), which the root layout has already worked out, and whether this shaper's card failed
@@ -78,8 +85,16 @@ export default async function DesignLayout(props: LayoutProps<"/design">) {
           <ToolbarTip />
           {props.children}
           <PhoneUndoBar />
+          <Suspense fallback={null}>
+            <ChooseAPlan />
+          </Suspense>
         </div>
       </BoardLockScope>
     </RailLegendProvider>
   );
+}
+
+/** Asks the server whether this shaper has a plan to choose, and draws nothing at all when they don't. */
+async function ChooseAPlan() {
+  return <ChoosePlanWindow ask={await resolvePlanChoiceAsk()} />;
 }

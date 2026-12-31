@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { SLOTS, forbiddenPhrasesIn, planNameRuleBreaks } from "./__fixtures__/words-page";
 import { entriesOf, phase32Words, wordsOf32 } from "./__fixtures__/words-page-32";
-import { CHOOSE_PLAN_COPY, EMAIL_BOX_STARTS_TICKED, EMAIL_QUESTION_VERSION } from "./choose-plan-copy";
+import { CHOOSE_PLAN_COPY, EMAIL_BOX_STARTS_TICKED, EMAIL_QUESTION_VERSION, PLAN_CHOICE_VERSION } from "./choose-plan-copy";
 import { TERMS_NOTICE_COPY } from "./terms-notice-copy";
 
 /**
@@ -99,7 +99,30 @@ describe("the email question (D-12)", () => {
   });
 });
 
+/** Every wording the window's own twelve lines have had, by its version. A new wording is a new entry: an old one is never edited. */
+const WINDOW_WORDINGS: Record<string, readonly string[]> = {
+  "choose-a-plan-1": [
+    "Thanks for being an early user",
+    "You get the GOOD plan free through [LAST FREE DAY]. You don't need a card, and you're never charged for it.",
+    "You get half off the GOOD plan or the EPIC plan, for as long as you keep your plan current. Start by [HALF PRICE DAY].",
+    "You keep every board you've saved, on any plan.",
+    "Keep GOOD Plan Free",
+    "After [LAST FREE DAY] you're on the FAIR plan, which is free, unless you choose another.",
+    "Want the EPIC plan? The first payment is today, at half price, and it opens right away.",
+    "Choose a plan",
+    "Designing stays free, whichever you choose.",
+    "Start on the FAIR Plan",
+    "Paid plans add full-size templates and CNC files.",
+    "Compare the Plans",
+  ],
+};
+
 describe("the choose-a-plan window (D-11, D-14)", () => {
+  it("its version names exactly the words shown, so a changed word needs a new version", () => {
+    const shown = Object.entries(LINES).filter(([key]) => key.startsWith("C"));
+    expect(shown.map(([, line]) => line)).toEqual(WINDOW_WORDINGS[PLAN_CHOICE_VERSION]);
+  });
+
   it("no line says a choice is final, and none names a price", () => {
     for (const [key, line] of Object.entries(LINES)) {
       expect(line, key).not.toMatch(/\bfinal\b|for good|can't change|permanent/i);
@@ -110,6 +133,6 @@ describe("the choose-a-plan window (D-11, D-14)", () => {
   it("the file types no plan's name, day or number", () => {
     const source = readFileSync(fileURLToPath(new URL("./choose-plan-copy.ts", import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     for (const name of Object.values(TIER_NAMES)) expect(source).not.toMatch(new RegExp(`\\b${name}\\b`));
-    expect(source.replace("email-question-1", "")).not.toMatch(/\d/);
+    expect(source.replace(EMAIL_QUESTION_VERSION, "").replace(PLAN_CHOICE_VERSION, "")).not.toMatch(/\d/);
   });
 });
