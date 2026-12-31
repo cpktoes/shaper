@@ -3,7 +3,7 @@ import { PLAN_CHOICE_COOKIE, playedPlanChoiceOf, playedPlanChoiceText, type Plan
 
 /**
  * Plays the choose-a-plan window for this browser alone (Phase 32, plan 32-06; D-11): sets the stand-in's cookie, which
- * the dev server opens in place of the window's switch, the session and the account's record (`lib/plan-choice-server.ts`;
+ * the dev server opens in place of the window's switch, the session and the account's record (`lib/plan-choice-asked-server.ts`;
  * honoured only because `playwright.config.ts` turns the dev picker on, and never in a production build). Nothing is
  * written anywhere: an answer moves the cookie on, to `answered` or to the box as it was left.
  *

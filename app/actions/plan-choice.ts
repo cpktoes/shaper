@@ -6,7 +6,7 @@
  *
  * **Who is always the session.** It takes which button was pressed and whether the box was ticked, both as `unknown`,
  * and no account. It decides again on the server whether this account is one that is asked, and as what
- * (`lib/plan-choice-server.ts`); an account that isn't asked gets "not saved" and nothing is written.
+ * (`lib/plan-choice-asked-server.ts`); an account that isn't asked gets "not saved" and nothing is written.
  *
  * **What it keeps.** The email answer first, yes or no, with the words that were shown, then the choice. In that order,
  * so an answer that can't be kept leaves the account not yet asked, and it is asked again. A paid plan's button keeps the
@@ -25,7 +25,7 @@ import { db } from "@/lib/db/client";
 import { recordEmailAnswer, recordPlanChoice } from "@/lib/db/plan-choice-writes";
 import { CHOOSE_PLAN_COPY, EMAIL_QUESTION_VERSION, PLAN_CHOICE_VERSION } from "@/lib/launch/choose-plan-copy";
 import { PLAN_CHOICE_COOKIE, planPressOf, playedPlanChoiceText, type PlayedPlanChoice } from "@/lib/launch/plan-choice-rule";
-import { askedNow, playedPlanChoice } from "@/lib/plan-choice-server";
+import { askedNow, playedPlanChoice } from "@/lib/plan-choice-asked-server";
 import { peekVisitorWindow, recordVisitorHit, type VisitorWindowStore } from "@/lib/rate-limit/visitor-window";
 
 export type PlanChoiceResult = "saved" | "not-saved";

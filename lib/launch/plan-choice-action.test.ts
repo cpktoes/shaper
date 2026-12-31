@@ -10,7 +10,7 @@ import { PLAN_CHOICE_COOKIE, type AskedAs } from "./plan-choice-rule";
 
 const caller = vi.hoisted(() => ({ userId: null as string | null, asked: null as unknown, played: null as unknown }));
 vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: caller.userId }) }));
-vi.mock("@/lib/plan-choice-server", () => ({
+vi.mock("@/lib/plan-choice-asked-server", () => ({
   askedNow: async () => {
     if (caller.asked instanceof Error) throw caller.asked;
     return caller.asked;

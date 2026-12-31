@@ -277,16 +277,18 @@ describe("the switch, the server's file and the choice stay where they belong", 
 
   it("the switch's name stands in one file, once in its code as a literal, and has no public twin", () => {
     expect(files.length).toBeGreaterThan(400);
-    expect(files.filter(({ source }) => source.includes(SETTING)).map(({ path }) => path)).toEqual(["lib/plan-choice-server.ts"]);
-    const { source } = files.find(({ path }) => path === "lib/plan-choice-server.ts")!;
+    expect(files.filter(({ source }) => source.includes(SETTING)).map(({ path }) => path)).toEqual(["lib/plan-choice-asked-server.ts"]);
+    const { source } = files.find(({ path }) => path === "lib/plan-choice-asked-server.ts")!;
     expect(source.match(new RegExp(`process\\.env\\.${SETTING} === "1"`, "g"))).toHaveLength(1);
     expect(source).not.toContain(`PUBLIC_${SETTING}`);
   });
 
-  it("no browser file and nothing under components imports the server's file", () => {
-    const importers = files.filter(({ source }) => /from "[^"]*plan-choice-server"/.test(source));
-    expect(importers.map(({ path }) => path).sort()).toEqual(["app/actions/plan-choice.ts", "app/design/layout.tsx", "app/page.tsx"]);
-    for (const { path, source } of importers) expect(source.startsWith('"use client"'), path).toBe(false);
+  it("no browser file and nothing under components imports the server's two files, and the action takes only the one that knows no price", () => {
+    const importersOf = (name: string) => files.filter(({ source }) => source.includes(`from "@/lib/${name}"`));
+    const [drawing, asking] = ["plan-choice-server", "plan-choice-asked-server"].map(importersOf);
+    expect(drawing.map(({ path }) => path).sort()).toEqual(["app/design/layout.tsx", "app/page.tsx"]);
+    expect(asking.map(({ path }) => path).sort()).toEqual(["app/actions/plan-choice.ts", "lib/plan-choice-server.ts"]);
+    for (const { path, source } of [...drawing, ...asking]) expect(source.startsWith('"use client"'), path).toBe(false);
   });
 
   it("nothing that decides what an account may open, or what is paid, knows of a choice", () => {

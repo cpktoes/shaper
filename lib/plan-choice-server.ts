@@ -1,14 +1,10 @@
 /**
- * Whether the choose-a-plan window asks the shaper on this request, and what it is drawn from (Phase 32, plan 32-06;
- * D-11, D-12, D-14). Server only: a page's own server file asks here and hands the browser a finished answer.
+ * What the choose-a-plan window is drawn from on this request (Phase 32, plan 32-06; D-11, D-12, D-14). Server only: a
+ * page's own server file asks here and hands the browser a finished answer.
  *
- * **The window's own switch** is the server setting `SHAPER_PLAN_CHOICE`, read here and nowhere else, as a literal. It
- * is on only when it is exactly `1`. It is apart from the switch that starts plans, so the window can be turned on after
- * them and off without them. With plans off, or free for everybody, it asks nobody, and a Preview always has them off.
- *
- * **Who** is the rule's answer (`lib/launch/plan-choice-rule.ts`) over the record the one reader has already read for
- * this request (`resolveEntitlements`), and one read of whether the account has chosen. That read is made only for an
- * account that would be asked, and the read of its last email answer only for one that is.
+ * **Whether this account is asked, and as what,** is `lib/plan-choice-asked-server.ts`, which the window's action asks
+ * again. The two are apart because this file reaches the price list and nothing a browser can call may
+ * (`lib/billing/stripe-isolation.test.ts`).
  *
  * **It fails open.** Anything that can't be read is no window for this request. The log has one fixed line: the
  * database's own error can carry the account's id, so it is never written down.
@@ -16,63 +12,18 @@
  * **The prices** are the pricing page's own, from its model, for this shaper. The founders' prices leave the server only
  * inside the view of an account found to be an early user (`lib/early-user-server.ts`), so this file is never imported
  * by anything a browser loads.
- *
- * **A stand-in** for a test, or for the founder at a look: one cookie plays the switch, the session and the record. It is
- * opened only where the dev picker is on. `process.env.NODE_ENV` is read as a literal, which Next writes in as
- * "production" when it builds, so on the live site the cookie is never opened.
  */
 
-import { auth } from "@clerk/nextjs/server";
-import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/lib/db/client";
-import { latestEmailAnswer, planChoiceOf } from "@/lib/db/plan-choice-writes";
+import { latestEmailAnswer } from "@/lib/db/plan-choice-writes";
 import { earlyUserViewOf, resolveEarlyUser } from "@/lib/early-user-server";
-import { resolveEntitlements } from "@/lib/entitlements-server";
 import type { EarlyUserView } from "@/lib/entitlements/founding";
-import { earlyStanding, tierViewEnabled } from "@/lib/entitlements/reader";
-import { isFounderClaims } from "@/lib/founder";
-import {
-  PLAN_CHOICE_COOKIE,
-  planChoiceAskedAs,
-  playedPlanChoiceOf,
-  type AskedAs,
-  type OfferedPlan,
-  type PlanChoiceAsk,
-  type PlanChoiceFacts,
-  type PlayedPlanChoice,
-} from "@/lib/launch/plan-choice-rule";
+import { earlyStanding } from "@/lib/entitlements/reader";
+import type { AskedAs, OfferedPlan, PlanChoiceAsk, PlayedPlanChoice } from "@/lib/launch/plan-choice-rule";
+import { askedNow, playedPlanChoice } from "@/lib/plan-choice-asked-server";
 import { buildPricingModel } from "@/lib/pricing/pricing-model";
-
-/** What the stand-in's cookie plays on this request, or null. Never opened in a production build. */
-export async function playedPlanChoice(): Promise<PlayedPlanChoice | null> {
-  if (!tierViewEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_TIER_PICKER })) return null;
-  return playedPlanChoiceOf((await cookies()).get(PLAN_CHOICE_COOKIE)?.value);
-}
-
-/** The account the caller is signed in to and how it is asked, or null for an account that is not. A failed read throws. */
-export async function askedNow(): Promise<{ userId: string; askedAs: AskedAs } | null> {
-  // Asked first, so with the window off nothing else is looked at.
-  const switchOn = process.env.SHAPER_PLAN_CHOICE === "1";
-  if (!switchOn) return null;
-  const { userId, unreadable, view, entitlements, early, heldForGood } = await resolveEntitlements();
-  if (userId === null) return null;
-  const { sessionClaims } = await auth();
-  const facts: PlanChoiceFacts = {
-    switchOn,
-    plansOn: entitlements.live,
-    session: true,
-    recordRead: !unreadable && view === null,
-    owner: heldForGood || isFounderClaims(sessionClaims),
-    onFreeMonth: early !== null && early.freeUntil !== null,
-    onPaidPlan: entitlements.tier !== "free",
-    chosen: false,
-  };
-  if (planChoiceAskedAs(facts) === null) return null;
-  const askedAs = planChoiceAskedAs({ ...facts, chosen: (await planChoiceOf(db, userId)) !== null });
-  return askedAs === null ? null : { userId, askedAs };
-}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

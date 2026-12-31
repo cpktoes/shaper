@@ -1,7 +1,7 @@
 /**
  * Who the choose-a-plan window asks, and as what (Phase 32, plan 32-06; D-11). From launch day every signed-in shaper is
  * asked once which plan they want. This is the one rule for it: the page asks it before it draws the window, and the
- * action asks it again before it keeps an answer (`lib/plan-choice-server.ts`).
+ * action asks it again before it keeps an answer (`lib/plan-choice-asked-server.ts`).
  *
  * - `early`: the free month is what the account is on. The window thanks them and offers to keep the free plan.
  * - `everyone`: every other account that is asked, an early user whose free month is over among them.

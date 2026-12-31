@@ -943,11 +943,11 @@ describe("what the file may do, and who may import it", () => {
     return out.sort();
   }
 
-  it("is imported by server files only: the pricing page, the root layout and the billing actions, and by nothing a browser loads", () => {
+  it("is imported by server files only: the pricing page, the root layout, the billing actions and the choose-a-plan window's server file (plan 32-06), and by nothing a browser loads", () => {
     const importers = codeFiles("app", "components", "lib", "scripts")
       .filter((file) => !/\.test\.tsx?$/.test(file) && file !== "lib/early-user-server.ts")
       .filter((file) => /from "@\/lib\/early-user-server"/.test(strip(readFileSync(join(REPO_ROOT, file), "utf8"))));
-    expect(importers).toEqual(["app/actions/billing.ts", "app/design/layout.tsx", "app/layout.tsx", "app/page.tsx", "app/pricing/page.tsx"]);
+    expect(importers).toEqual(["app/actions/billing.ts", "app/design/layout.tsx", "app/layout.tsx", "app/page.tsx", "app/pricing/page.tsx", "lib/plan-choice-server.ts"]);
     for (const file of importers) {
       expect(file.startsWith("components/"), file).toBe(false);
       expect(/^\s*["']use client["']/.test(readFileSync(join(REPO_ROOT, file), "utf8")), file).toBe(false);
