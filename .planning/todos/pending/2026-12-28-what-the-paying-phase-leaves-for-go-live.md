@@ -12,6 +12,8 @@ files:
   - scripts/move-hand-marks.ts
 ---
 
+**This list is overtaken (2026-12-30). Follow only `.planning/phases/32-test-money-run-through-and-go-live/32-GO-LIVE.md`. What follows is kept as a record: type nothing from it.**
+
 ## Due before the next push of this branch, not at go-live: migration 0023
 
 The live site is at interim, and it reads the new plan columns the moment this branch's code goes live. So the real
