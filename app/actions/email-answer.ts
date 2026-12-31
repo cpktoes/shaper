@@ -2,22 +2,23 @@
 
 /**
  * Server Actions for the shaper's answer to "may we email you news and offers?" (Phase 32, plan 32-07; D-12): reading it
- * for the switch in App Default Settings, and changing it there.
+ * for the switch in App Default Settings, and changing it there. And, for the Your data page, reading what is kept: that
+ * answer and the plan they chose (D-11).
  *
- * Each awaits `auth()` first and works for the session's own account. Neither takes an account from the browser
+ * Each awaits `auth()` first and works for the session's own account. None takes an account from the browser
  * (`lib/db/ownership.test.ts` walks this file). `setEmailAnswer` takes one thing, as `unknown`, and only true and false
  * are answers: the place, the version and the words kept beside it are the server's own.
  *
- * A failure is an answer and never an error on the screen: the switch is not drawn when the answer can't be read, and
- * stays as it was when one can't be saved. The log gets one fixed line, never the database's own error, which can carry
- * the account's id.
+ * A failure is an answer and never an error on the screen: the switch and the lines are not drawn when they can't be
+ * read, and the switch stays as it was when a change can't be saved. The log gets one fixed line, never the database's
+ * own error, which can carry the account's id.
  *
  * One account may change its answer `CHANGE_LIMIT` times in `CHANGE_WINDOW_MS`. The count is kept in this server copy's
  * memory (`lib/rate-limit/visitor-window.ts` says what that does and does not hold back).
  */
 
 import { auth } from "@clerk/nextjs/server";
-import { emailAnswerFor, keepEmailAnswer, type MyEmailAnswer } from "@/lib/email-answer-server";
+import { emailAnswerFor, keepEmailAnswer, keptAnswersFor, type MyEmailAnswer, type MyKeptAnswers } from "@/lib/email-answer-server";
 import { peekVisitorWindow, recordVisitorHit, type VisitorWindowStore } from "@/lib/rate-limit/visitor-window";
 
 /** How many times one account may change its answer inside the window below. */
@@ -37,6 +38,17 @@ export async function myEmailAnswer(): Promise<MyEmailAnswer> {
     return await emailAnswerFor(userId);
   } catch {
     console.error("email answer: an answer could not be read");
+    return { known: false };
+  }
+}
+
+/** What is kept of the signed-in shaper's answers, or that it is not known: nobody signed in, or a failed read. */
+export async function myKeptAnswers(): Promise<MyKeptAnswers> {
+  const { userId } = await auth();
+  try {
+    return await keptAnswersFor(userId);
+  } catch {
+    console.error("email answer: what is kept could not be read");
     return { known: false };
   }
 }

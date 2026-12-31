@@ -43,6 +43,8 @@ const planLine = (page: Page) => section(page).locator("[data-delete-plan-line]"
 
 /** True for a request that is one of the page's calls to the server (a Server Action). */
 const isServerCall = (request: Request) => request.method() === "POST" && !!request.headers()["next-action"];
+/** Which of the server's actions a call is for. */
+const actionOf = (request: Request) => request.headers()["next-action"];
 
 async function quietPage(page: Page) {
   await page.addInitScript(
@@ -75,9 +77,17 @@ async function play(page: Page, as: Player, holds: BillingStandInChoice): Promis
   await billingStandIn(page, holds);
 }
 
-async function openYourData(page: Page): Promise<void> {
+/**
+ * Opens the page and waits for the one thing it asks the server as it opens: what the shaper told us (plan 32-07). This
+ * spec plays none, so nothing is drawn for it. Answers that question's own mark, so it is never taken for one about the
+ * plan: a page on the development server asks it twice, and the second may come late.
+ */
+async function openYourData(page: Page): Promise<string> {
+  const answered = page.waitForResponse((response) => isServerCall(response.request()) && response.ok(), SERVER);
   await page.goto(ROUTE);
   await expect(page.getByRole("heading", { level: 1, name: YOUR_DATA_COPY.heading })).toBeVisible(SERVER);
+  await (await answered).finished();
+  return actionOf((await answered).request());
 }
 
 /**
@@ -93,8 +103,9 @@ async function openTheBox(page: Page): Promise<void> {
 }
 
 /** Opens the box and waits for the server's answer about the plan, which the box asks for as it opens. */
-async function openTheBoxAndHearBack(page: Page): Promise<void> {
-  const answered = page.waitForResponse((response) => isServerCall(response.request()) && response.ok(), SERVER);
+async function openTheBoxAndHearBack(page: Page, askedAtOpening: string): Promise<void> {
+  const aboutThePlan = (request: Request) => isServerCall(request) && actionOf(request) !== askedAtOpening;
+  const answered = page.waitForResponse((response) => aboutThePlan(response.request()) && response.ok(), SERVER);
   await openTheBox(page);
   await (await answered).finished();
 }
@@ -160,8 +171,8 @@ test.describe("Delete my account and a paid plan (plan 29-07)", () => {
   ] as const) {
     test(`${name}: the server is asked, and the box reads exactly as it always has`, async ({ page }) => {
       await play(page, as, holds);
-      await openYourData(page);
-      await openTheBoxAndHearBack(page);
+      const askedAtOpening = await openYourData(page);
+      await openTheBoxAndHearBack(page, askedAtOpening);
       await expect(lines(page)).toHaveText(ALWAYS);
       await expect(planLine(page)).toHaveCount(0);
       await look(page, `delete-box-${as}-${holds}`);
@@ -171,17 +182,17 @@ test.describe("Delete my account and a paid plan (plan 29-07)", () => {
   for (const as of ["live-today", "live-interim"] as const) {
     test(`${as}, with a paid plan at Stripe: the server is not asked, and the box reads exactly as it does today`, async ({ page }) => {
       await play(page, as, "good-month");
-      const calls: string[] = [];
+      const calls: Request[] = [];
       page.on("request", (request) => {
-        if (isServerCall(request)) calls.push(request.url());
+        if (isServerCall(request)) calls.push(request);
       });
-      await openYourData(page);
+      const askedAtOpening = await openYourData(page);
       await openTheBox(page);
       await expect(section(page).getByLabel(COPY.fieldLabel)).toBeFocused();
       await expect(lines(page)).toHaveText(ALWAYS);
       // Long enough for a call to have left and its answer to have been drawn, had one been made.
       await page.waitForTimeout(2_000);
-      expect(calls).toEqual([]);
+      expect(calls.filter((request) => actionOf(request) !== askedAtOpening).map((request) => request.url())).toEqual([]);
       await expect(lines(page)).toHaveText(ALWAYS);
       await expect(planLine(page)).toHaveCount(0);
       await look(page, `delete-box-${as}`);

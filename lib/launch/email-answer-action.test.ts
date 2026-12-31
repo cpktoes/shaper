@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMAIL_ANSWER_COOKIE, playedAnswersOf, playedAnswersText, type PlayedAnswers } from "@/lib/email-answer-stand-in";
+import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { CHOOSE_PLAN_COPY, EMAIL_QUESTION_VERSION } from "./choose-plan-copy";
 
 /**
- * The switch in App Default Settings, as the server sees it (Phase 32, plan 32-07; D-12): the two actions against a fake
- * session, a fake store and a fake cookie jar, so nothing here reaches Clerk or a database. The store's own rules are held
- * in `lib/db/plan-choice-writes.test.ts`; the switch on the screen in `e2e/email-answer.spec.ts`.
+ * The switch in App Default Settings and the Your data page's lines, as the server sees them (Phase 32, plan 32-07; D-11,
+ * D-12): the three actions, and what Export my designs holds of the answers, against a fake session, a fake store and a
+ * fake cookie jar, so nothing here reaches Clerk or a database. The store's own rules are held in
+ * `lib/db/plan-choice-writes.test.ts`; what a shaper sees in `e2e/email-answer.spec.ts`.
  *
  * It stands here and not beside the actions, because the unit suite walks `lib/` and `components/` alone.
  */
@@ -21,10 +23,11 @@ const opened = vi.hoisted(() => ({ jar: 0 }));
 const store = vi.hoisted(() => ({
   recordEmailAnswer: vi.fn(),
   latestEmailAnswer: vi.fn(),
+  emailAnswersOf: vi.fn(),
   planChoiceOf: vi.fn(),
 }));
 
-vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn(async () => ({ userId: session.userId })) }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn(async () => ({ userId: session.userId })), clerkClient: vi.fn() }));
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => {
     opened.jar += 1;
@@ -34,10 +37,12 @@ vi.mock("next/headers", () => ({
     };
   }),
 }));
-vi.mock("@/lib/db/client", () => ({ db: { fake: "database" } }));
+// An account with no board and no settings of its own, for the export.
+vi.mock("@/lib/db/client", () => ({ db: { select: () => ({ from: () => ({ where: () => Object.assign(Promise.resolve([]), { limit: async () => [] }) }) }) } }));
 vi.mock("@/lib/db/plan-choice-writes", async (original) => ({ ...(await original<typeof import("@/lib/db/plan-choice-writes")>()), ...store }));
 
-import { myEmailAnswer, setEmailAnswer } from "@/app/actions/email-answer";
+import { exportMyDesigns } from "@/app/actions/account";
+import { myEmailAnswer, myKeptAnswers, setEmailAnswer } from "@/app/actions/email-answer";
 
 const said: string[] = [];
 
@@ -48,6 +53,7 @@ beforeEach(() => {
   said.length = 0;
   store.recordEmailAnswer.mockReset().mockResolvedValue(true);
   store.latestEmailAnswer.mockReset().mockResolvedValue(null);
+  store.emailAnswersOf.mockReset().mockResolvedValue([]);
   store.planChoiceOf.mockReset().mockResolvedValue(null);
   vi.stubEnv("SHAPER_TIER_PICKER", "1");
   for (const way of ["error", "warn", "log", "info"] as const) vi.spyOn(console, way).mockImplementation((...words) => void said.push(words.map(String).join(" ")));
@@ -199,5 +205,84 @@ describe("ea7. the stand-in cookie", () => {
     for (const text of [undefined, "", "none", "yes", "yes_none", "none_none_none", "none_low.1799956800000", "yes.soon_none", "YES.1799956800000_none", "none_none_fails_"]) {
       expect(playedAnswersOf(text), String(text)).toBeNull();
     }
+  });
+});
+
+describe("yd1, yd2. what the Your data page is told", () => {
+  const CHOSEN = new Date("2027-01-12T20:00:00.000Z");
+
+  it("the last email answer and the plan's name, each with its moment and nothing else of the row", async () => {
+    store.latestEmailAnswer.mockResolvedValue({ saidYes: true, answeredAt: ASKED, clerkUserId: ACCOUNT, words: "x", place: "choose-a-plan" });
+    store.planChoiceOf.mockResolvedValue({ choice: "good", chosenAt: CHOSEN, clerkUserId: ACCOUNT, askedAsEarlyUser: true });
+    expect(await myKeptAnswers()).toEqual({
+      known: true,
+      email: { saidYes: true, answeredAt: ASKED.toISOString() },
+      plan: { name: TIER_NAMES.low, chosenAt: CHOSEN.toISOString() },
+    });
+    expect(store.latestEmailAnswer).toHaveBeenCalledExactlyOnceWith(expect.anything(), ACCOUNT);
+    expect(store.planChoiceOf).toHaveBeenCalledExactlyOnceWith(expect.anything(), ACCOUNT);
+  });
+
+  it.each([
+    ["fair", TIER_NAMES.free],
+    ["good", TIER_NAMES.low],
+    ["epic", TIER_NAMES.high],
+  ])("a stored %s is the %s plan", async (choice, name) => {
+    store.planChoiceOf.mockResolvedValue({ choice, chosenAt: CHOSEN });
+    expect(await myKeptAnswers()).toMatchObject({ plan: { name } });
+  });
+
+  it("neither kept: known, and empty (yd4: so is a deleted account's)", async () => {
+    expect(await myKeptAnswers()).toEqual({ known: true, email: null, plan: null });
+  });
+
+  it("not known for nobody signed in, and for a read that failed, with one fixed line in the log", async () => {
+    store.planChoiceOf.mockRejectedValue(DATABASE_ERROR);
+    expect(await myKeptAnswers()).toEqual({ known: false });
+    expectOneFixedLine();
+    session.userId = null;
+    store.latestEmailAnswer.mockClear();
+    expect(await myKeptAnswers()).toEqual({ known: false });
+    expect(store.latestEmailAnswer).not.toHaveBeenCalled();
+  });
+
+  it("the stand-in's cookie plays both, for a caller with no session alone", async () => {
+    play({ email: { saidYes: false, answeredAt: ASKED }, plan: { choice: "epic", chosenAt: CHOSEN } });
+    expect(await myKeptAnswers()).toEqual({ known: true, email: null, plan: null });
+    session.userId = null;
+    expect(await myKeptAnswers()).toEqual({
+      known: true,
+      email: { saidYes: false, answeredAt: ASKED.toISOString() },
+      plan: { name: TIER_NAMES.high, chosenAt: CHOSEN.toISOString() },
+    });
+  });
+});
+
+describe("yd3. Export my designs", () => {
+  it("holds the choice and every email answer, oldest first, and never the account's id", async () => {
+    const answer = { id: "a", clerkUserId: ACCOUNT, saidYes: true, answeredAt: ASKED, place: "choose-a-plan", wordsVersion: "v", words: "The words." };
+    store.planChoiceOf.mockResolvedValue({ clerkUserId: ACCOUNT, choice: "good", askedAsEarlyUser: true, wordsVersion: "v", chosenAt: ASKED });
+    store.emailAnswersOf.mockResolvedValue([answer, { ...answer, id: "b", saidYes: false, place: "app-default-settings" }]);
+    const result = await exportMyDesigns();
+    if (!result.exported) throw new Error("nothing was exported");
+    const at = ASKED.toISOString();
+    expect(result.file.whatYouToldUs).toEqual({
+      plan: { choice: "good", chosenAt: at },
+      emailAnswers: [
+        { saidYes: true, answeredAt: at, place: "choose-a-plan", words: "The words." },
+        { saidYes: false, answeredAt: at, place: "app-default-settings", words: "The words." },
+      ],
+    });
+    expect(store.planChoiceOf).toHaveBeenCalledExactlyOnceWith(expect.anything(), ACCOUNT);
+    expect(store.emailAnswersOf).toHaveBeenCalledExactlyOnceWith(expect.anything(), ACCOUNT);
+    expect(JSON.stringify(result.file)).not.toContain(ACCOUNT);
+  });
+
+  it("holds an empty place for a shaper who told us nothing, and reads nothing for nobody signed in", async () => {
+    expect(await exportMyDesigns()).toMatchObject({ exported: true, file: { whatYouToldUs: { plan: null, emailAnswers: [] } } });
+    session.userId = null;
+    store.planChoiceOf.mockClear();
+    expect(await exportMyDesigns()).toEqual({ exported: false });
+    expect(store.planChoiceOf).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { YOUR_DATA_COPY } from "../components/account/your-data-copy";
+import { TIER_NAMES } from "../lib/entitlements/tier-table";
+import { shortDayText } from "../lib/launch/calendar-day";
 import { CHOOSE_PLAN_COPY } from "../lib/launch/choose-plan-copy";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { keptAnswers, playAnswers } from "./helpers/email-answer";
@@ -9,8 +12,11 @@ import { asShaper, asVisitor } from "./helpers/plan";
 import { openAppSettings } from "./helpers/settings";
 
 /**
- * The email question's switch in App Default Settings (Phase 32, plan 32-07; D-12), on a computer, an iPhone and an
- * Android phone. The suite is signed out and has no database, so a stand-in cookie holds the answer
+ * What a shaper told us (Phase 32, plan 32-07; D-11, D-12), on a computer, an iPhone and an Android phone: the email
+ * question's switch in App Default Settings, and the lines on the Your data page that say what is kept. Clerk never draws
+ * its account window under the suite's fake keys, so that page is walked at `/test-your-data`, as `your-data-plan.spec.ts` does.
+ *
+ * The suite is signed out and has no database, so a stand-in cookie holds the answer
  * (`e2e/helpers/email-answer.ts`). What a real account's press writes is held in `lib/launch/email-answer-action.test.ts`.
  *
  * Every sentence checked here is read from the words file the app reads, never typed.
@@ -19,8 +25,9 @@ import { openAppSettings } from "./helpers/settings";
 /** A page's first visit is built by the development server on the way, and so is a Server Action's first call. */
 const SERVER = { timeout: 90_000 };
 const COPY = CHOOSE_PLAN_COPY.email;
-/** Noon in California, so the day is the same one wherever this runs. */
+/** Noon in California, which is the same day anywhere from there to Europe. */
 const ASKED = new Date("2027-01-14T20:00:00.000Z");
+const CHOSEN = new Date("2027-01-12T20:00:00.000Z");
 
 const row = (page: Page) => page.locator("[data-email-answer]");
 const theSwitch = (page: Page) => row(page).getByRole("switch", { name: COPY.label, exact: true });
@@ -133,8 +140,79 @@ test.describe("the email question's switch in App Default Settings (plan 32-07)"
     // Everything else is still there and can be reached: the last button of the pop-up is under the row, on the screen.
     const done = dialog.getByRole("button", { name: "Done", exact: true });
     await done.scrollIntoViewIfNeeded();
-    await expect(done).toBeInViewport({ ratio: 1 });
+    // All of it but a rounding: an iPhone scrolls to a whole dot, and the button may end on a part of one.
+    await expect(done).toBeInViewport({ ratio: 0.99 });
     expect((await done.boundingBox())!.y).toBeGreaterThan((await row(page).boundingBox())!.y);
     await look(page, "app-default-settings-switch-off");
+  });
+});
+
+test.describe("what we keep, on the Your data page (plan 32-07)", () => {
+  const WORDS = CHOOSE_PLAN_COPY.yourData;
+  const lines = (page: Page) => page.locator("[data-kept-answers] > p");
+
+  /** Opens the page and, for a signed-in shaper, waits for the server's word on what is kept. */
+  async function openYourData(page: Page, { asked }: { asked: boolean }): Promise<void> {
+    const answered = asked ? page.waitForResponse((response) => response.request().method() === "POST" && "next-action" in response.request().headers(), SERVER) : null;
+    await page.goto("/test-your-data");
+    await expect(page.getByRole("heading", { level: 1, name: YOUR_DATA_COPY.heading })).toBeVisible(SERVER);
+    if (answered) await (await answered).finished();
+  }
+
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(240_000);
+    await dismissStrips(page);
+    await hideDevBadge(page);
+  });
+
+  for (const [name, answers, wanted] of [
+    ["a yes and a plan", { email: { saidYes: true, answeredAt: ASKED }, plan: { choice: "good", chosenAt: CHOSEN } }, [WORDS.emailYes(shortDayText("2027-01-14")), WORDS.plan(TIER_NAMES.low, shortDayText("2027-01-12"))]],
+    ["a no alone", { email: { saidYes: false, answeredAt: ASKED } }, [WORDS.emailNo]],
+    ["a plan alone", { plan: { choice: "fair", chosenAt: CHOSEN } }, [WORDS.plan(TIER_NAMES.free, shortDayText("2027-01-12"))]],
+    ["neither", {}, [WORDS.nothing]],
+  ] as const) {
+    test(`yd1. ${name}: the page says exactly that, under its first words, and nothing is pushed sideways`, async ({ page }) => {
+      await asShaper(page, "low");
+      await playAnswers(page, answers);
+      await openYourData(page, { asked: true });
+      await expect(lines(page)).toHaveText([...wanted], SERVER);
+      const block = await page.locator("[data-kept-answers]").boundingBox();
+      const exportTitle = await page.getByRole("heading", { name: YOUR_DATA_COPY.export.title }).boundingBox();
+      if (!block || !exportTitle) throw new Error("no box");
+      expect(block.y + block.height).toBeLessThanOrEqual(exportTitle.y);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      await look(page, `your-data-${name.replaceAll(" ", "-")}`);
+    });
+  }
+
+  test("yd2. nothing is drawn while the server is asked, for an answer it can't give, and for a visitor", async ({ page }) => {
+    await asShaper(page, "low");
+    await playAnswers(page);
+    let letGo = () => {};
+    const held = new Promise<void>((resolve) => (letGo = resolve));
+    await page.route("**/test-your-data", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    await page.goto("/test-your-data");
+    await expect(page.getByRole("heading", { level: 1, name: YOUR_DATA_COPY.heading })).toBeVisible(SERVER);
+    await page.waitForTimeout(1_000);
+    await expect(lines(page)).toHaveCount(0);
+    letGo();
+    await expect(lines(page)).toHaveText([WORDS.nothing], SERVER);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+
+    await page.context().clearCookies();
+    await asShaper(page, "low");
+    await openYourData(page, { asked: true });
+    await page.waitForTimeout(500);
+    await expect(lines(page)).toHaveCount(0);
+
+    await page.context().clearCookies();
+    await asVisitor(page);
+    await playAnswers(page, { email: { saidYes: true, answeredAt: ASKED } });
+    await openYourData(page, { asked: false });
+    await page.waitForTimeout(1_000);
+    await expect(lines(page)).toHaveCount(0);
   });
 });

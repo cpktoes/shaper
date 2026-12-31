@@ -1,5 +1,6 @@
 /**
- * A shaper's own answer to the email question, read and changed on the server (Phase 32, plan 32-07; D-12). Reached only
+ * What a shaper has told us, on the server (Phase 32, plan 32-07; D-11, D-12): their answer to the email question, read
+ * and changed, and the plan they chose, read for the Your data page. Reached only
  * from the Server Actions in `app/actions/email-answer.ts`, which hand it the session's account and nothing a browser sent.
  *
  * - **A real account** is read from and written to the store (`lib/db/plan-choice-writes.ts`), and never the cookie.
@@ -17,13 +18,22 @@
 
 import { cookies } from "next/headers";
 import { db } from "./db/client";
-import { latestEmailAnswer, recordEmailAnswer } from "./db/plan-choice-writes";
+import { latestEmailAnswer, planChoiceOf, recordEmailAnswer, type PlanChoice } from "./db/plan-choice-writes";
 import { EMAIL_ANSWER_COOKIE, playedAnswersOf, playedAnswersText, type PlayedAnswers } from "./email-answer-stand-in";
 import { tierViewEnabled } from "./entitlements/reader";
+import { TIER_NAMES } from "./entitlements/tier-table";
 import { CHOOSE_PLAN_COPY, EMAIL_QUESTION_VERSION } from "./launch/choose-plan-copy";
 
 /** What the switch is told: whether the answer is known, and then what it was. `null` is a shaper never asked. */
 export type MyEmailAnswer = { known: false } | { known: true; saidYes: boolean | null };
+
+/** What the Your data page is told: the last email answer and the plan chosen, each null when there is none. A moment is text. */
+export type MyKeptAnswers =
+  | { known: false }
+  | { known: true; email: { saidYes: boolean; answeredAt: string } | null; plan: { name: string; chosenAt: string } | null };
+
+/** A stored choice's plan, by the name the screens use. */
+const PLAN_NAMES: Record<PlanChoice, string> = { fair: TIER_NAMES.free, good: TIER_NAMES.low, epic: TIER_NAMES.high };
 
 const NOT_KNOWN = { known: false } as const;
 
@@ -60,4 +70,16 @@ export async function keepEmailAnswer(userId: string | null, saidYes: boolean): 
     (await cookies()).set(EMAIL_ANSWER_COOKIE, playedAnswersText({ ...played, email: { saidYes, answeredAt: new Date() } }), { path: "/", sameSite: "lax" });
   }
   return true;
+}
+
+/** The last email answer and the plan chosen, for the account's own Your data page. Only what the page draws is handed on. */
+export async function keptAnswersFor(userId: string | null): Promise<MyKeptAnswers> {
+  const played = userId === null ? await playedAnswers() : null;
+  if (userId === null && played === null) return NOT_KNOWN;
+  const [email, plan] = userId === null ? [played!.email, played!.plan] : await Promise.all([latestEmailAnswer(db, userId), planChoiceOf(db, userId)]);
+  return {
+    known: true,
+    email: email && { saidYes: email.saidYes, answeredAt: email.answeredAt.toISOString() },
+    plan: plan && { name: PLAN_NAMES[plan.choice as PlanChoice], chosenAt: plan.chosenAt.toISOString() },
+  };
 }

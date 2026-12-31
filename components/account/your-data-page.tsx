@@ -34,17 +34,25 @@
  * Stripe is still running; for everyone else, and with the switch off or at interim, the box reads exactly
  * as it always has and the server is not asked. The line is for reading only: whether a plan is ended is
  * decided by the server when Delete is pressed, never by what this page was told.
+ *
+ * Phase 32 (plan 32-07, D-11, D-12): under the page's first words, what the shaper told us: their answer about news and
+ * offers by email, and the plan they chose when plans started, each with its day in the shaper's own time zone. The page
+ * asks for its signed-in shaper once, as it opens, and draws nothing until it hears or when it couldn't be read. Every
+ * line is the words file's (`lib/launch/choose-plan-copy.ts`). The answer is changed in App Default Settings, not here.
  */
 
 import { useEffect, useRef, useState } from "react";
 import { useClerk } from "@clerk/nextjs";
 import { deleteMyAccount, exportMyDesigns } from "@/app/actions/account";
 import { readMyPlan } from "@/app/actions/billing";
+import { myKeptAnswers } from "@/app/actions/email-answer";
 import { designsExportFileName, isDeleteConfirmed } from "@/lib/account/account-data";
 import { ImportDesignsSection } from "@/components/account/import-designs-section";
 import { YOUR_DATA_CLASSES as CLASSES } from "@/components/account/your-data-classes";
 import { YOUR_DATA_COPY as COPY, deletePlanLine } from "@/components/account/your-data-copy";
 import { useEntitlements } from "@/components/entitlements-provider";
+import { planDayText } from "@/lib/billing/plan-view";
+import { CHOOSE_PLAN_COPY } from "@/lib/launch/choose-plan-copy";
 
 // The page's class strings, shared with Import my designs' section since quick 261103-k8o.
 const SECTION_CLASS = CLASSES.section;
@@ -54,6 +62,50 @@ const BUTTON_BASE_CLASS = CLASSES.buttonBase;
 
 type ExportStatus = { text: string } | null;
 type DeleteStatus = { text: string; tone: "plain" | "warning" } | null;
+
+type KeptAnswers = Awaited<ReturnType<typeof myKeptAnswers>>;
+
+/** The lines that say what is kept: one for each of the two that is there, or the one that says neither is. */
+function keptLines(kept: Extract<KeptAnswers, { known: true }>): string[] {
+  const words = CHOOSE_PLAN_COPY.yourData;
+  const { email, plan } = kept;
+  if (email === null && plan === null) return [words.nothing];
+  const lines: string[] = [];
+  if (email !== null) lines.push(email.saidYes ? words.emailYes(planDayText(email.answeredAt) ?? "") : words.emailNo);
+  if (plan !== null) lines.push(words.plan(plan.name, planDayText(plan.chosenAt) ?? ""));
+  return lines;
+}
+
+/** What the shaper told us, in the words file's lines. Nothing for a visitor, while the server is asked, and when it can't say. */
+function KeptLines() {
+  const { signedIn } = useEntitlements();
+  const [lines, setLines] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    let gone = false;
+    myKeptAnswers().then(
+      (answers) => {
+        if (!gone && answers.known) setLines(keptLines(answers));
+      },
+      () => {
+        // The server couldn't be reached: no lines.
+      },
+    );
+    return () => {
+      gone = true;
+    };
+  }, [signedIn]);
+
+  if (lines === null) return null;
+  return (
+    <div data-kept-answers="" className={`mt-1 flex flex-col gap-1 ${BODY_CLASS}`}>
+      {lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </div>
+  );
+}
 
 export function YourDataPage() {
   // The page's own root: the export's temporary download link is placed inside it, never on the
@@ -190,6 +242,7 @@ export function YourDataPage() {
       <div className="flex flex-col gap-1">
         <h1 className="text-base font-semibold text-surf-ink">{COPY.heading}</h1>
         <p className={BODY_CLASS}>{COPY.intro}</p>
+        <KeptLines />
       </div>
 
       <section className={SECTION_CLASS} aria-labelledby="your-data-export-title">

@@ -1,5 +1,5 @@
 import { BRAND_PREFERENCE_KEYS } from "@/lib/brand-preference";
-import type { ModelRow, UserPreferenceRow } from "@/lib/db/schema";
+import type { EmailAnswerRow, ModelRow, PlanChoiceRow, UserPreferenceRow } from "@/lib/db/schema";
 
 /**
  * Quick 261006-g4u (2026-10-06): the pure half of the Your data page — what Export my designs puts
@@ -34,12 +34,20 @@ export type ExportedSettings = {
     : UserPreferenceRow[Key];
 };
 
+/** What the shaper told us (Phase 32, plan 32-07): the plan they chose, and every answer about news and offers by email,
+ * oldest first, with the words they were shown. */
+export type ExportedAnswers = {
+  plan: { choice: string; chosenAt: string } | null;
+  emailAnswers: { saidYes: boolean; answeredAt: string; place: string; words: string }[];
+};
+
 export type DesignsExport = {
   about: string;
   fileVersion: 1;
   exportedAt: string;
   boards: ExportedBoard[];
   settings: ExportedSettings | null;
+  whatYouToldUs: ExportedAnswers;
 };
 
 /** What exportMyDesigns answers: the file, or `exported: false` when no one is signed in. */
@@ -49,7 +57,8 @@ export const DESIGNS_EXPORT_ABOUT =
   "Your saved surfboard designs from Shaper Assistant (www.shaperassistant.com). " +
   "Each board's design is exactly as the app stores it: lengths in millimetres, angles in degrees " +
   "and volume in litres, whichever units you view it in. settings holds your App Default Settings " +
-  "as stored; a blank (null) setting means you never changed it from the app's own default.";
+  "as stored; a blank (null) setting means you never changed it from the app's own default. " +
+  "whatYouToldUs holds the plan you chose when we asked, and each answer you gave about news and offers by email.";
 
 function settingsForExport(preferences: UserPreferenceRow): ExportedSettings {
   // Copy the row whole and drop only the account id, so a column added later travels too, except the
@@ -71,6 +80,7 @@ export function buildDesignsExport(
   rows: readonly ModelRow[],
   preferences: UserPreferenceRow | null,
   now: Date,
+  told: { plan: PlanChoiceRow | null; emailAnswers: readonly EmailAnswerRow[] } = { plan: null, emailAnswers: [] },
 ): DesignsExport {
   const boards = [...rows]
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
@@ -87,6 +97,15 @@ export function buildDesignsExport(
     exportedAt: now.toISOString(),
     boards,
     settings: preferences === null ? null : settingsForExport(preferences),
+    whatYouToldUs: {
+      plan: told.plan === null ? null : { choice: told.plan.choice, chosenAt: told.plan.chosenAt.toISOString() },
+      emailAnswers: told.emailAnswers.map((answer) => ({
+        saidYes: answer.saidYes,
+        answeredAt: answer.answeredAt.toISOString(),
+        place: answer.place,
+        words: answer.words,
+      })),
+    },
   };
 }
 

@@ -250,7 +250,9 @@ describe("buildDesignsExport (D-02)", () => {
     expect(result.about).toContain("millimetres");
     expect(result.fileVersion).toBe(1);
     expect(result.exportedAt).toBe("2026-10-06T18:45:00.000Z");
-    expect(Object.keys(result)).toEqual(["about", "fileVersion", "exportedAt", "boards", "settings"]);
+    expect(Object.keys(result)).toEqual(["about", "fileVersion", "exportedAt", "boards", "settings", "whatYouToldUs"]);
+    // Every part of the file that needs saying is named in the line it opens with.
+    for (const part of ["settings", "whatYouToldUs"]) expect(result.about).toContain(part);
   });
 });
 
