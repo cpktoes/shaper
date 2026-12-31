@@ -8,11 +8,11 @@ Say `start the app`, and an agent starts it. Then open `localhost:3010` in Chrom
 
 ## Look
 
-- [ ] **1. Set the stage.** Sign in as yourself. Open App Default Settings. Under **SEE THE APP AS**, press **FAIR**.
+- [x] **1. Set the stage.** Sign in as yourself. Open App Default Settings. Under **SEE THE APP AS**, press **FAIR**.
 
   Your own account holds the EPIC plan for good, so it is never asked. The next steps play a shaper who is.
 
-- [ ] **2. An early user.** Press Option, Command and J. A panel opens. Click in it, paste this line and press Return. The page reloads by itself.
+- [x] **2. An early user.** Press Option, Command and J. A panel opens. Click in it, paste this line and press Return. The page reloads by itself.
 
   ```js
   sessionStorage.removeItem("shaper-choose-plan-answered"); document.cookie = "shaper-choose-plan-stand-in=early; path=/"; location.reload()
@@ -29,13 +29,13 @@ Say `start the app`, and an agent starts it. Then open `localhost:3010` in Chrom
 
   The days on it are made up: they start from yesterday.
 
-- [ ] **3. The box.** "Email me news and offers from Shaper Assistant" is not ticked. Tick it, and untick it. Nobody has to.
+- [x] **3. The box.** "Email me news and offers from Shaper Assistant" is not ticked. Tick it, and untick it. Nobody has to.
 
-- [ ] **4. Try to slip out of it.** Press Escape. Click beside the window. It stays. There is no cross, because one press on **Keep GOOD Plan Free** is the way out.
+- [x] **4. Try to slip out of it.** Press Escape. Click beside the window. It stays. There is no cross, because one press on **Keep GOOD Plan Free** is the way out.
 
-- [ ] **5. One press.** Press **Keep GOOD Plan Free**. The window goes at once. Reload the page, and open a board. It doesn't come back.
+- [x] **5. One press.** Press **Keep GOOD Plan Free**. The window goes at once. Reload the page, and open a board. It doesn't come back.
 
-- [ ] **6. Everyone else.** Paste this and press Return.
+- [x] **6. Everyone else.** Paste this and press Return.
 
   ```js
   sessionStorage.removeItem("shaper-choose-plan-answered"); document.cookie = "shaper-choose-plan-stand-in=everyone; path=/"; location.reload()
@@ -43,21 +43,23 @@ Say `start the app`, and an agent starts it. Then open `localhost:3010` in Chrom
 
   You should see "Choose a plan", with **Start on the FAIR Plan**, then the GOOD plan at $6 and the EPIC plan at $15.
 
-- [ ] **7. A paid choice.** Press **Choose GOOD Plan**. This window goes and the payment window opens in its place. Press **Cancel** there. You are back on the page, and nothing asks again.
+- [x] **7. A paid choice.** Press **Choose GOOD Plan**. This window goes and the payment window opens in its place. Press **Cancel** there. You are back on the page, and nothing asks again.
 
-- [ ] **8. Compare the Plans.** Paste the line from step 6 again. Press **Compare the Plans**. The pricing page opens with nothing over it. Go back, and the window asks again, because looking isn't an answer.
+- [x] **8. Compare the Plans.** Paste the line from step 6 again. Press **Compare the Plans**. The pricing page opens with nothing over it. Go back, and the window asks again, because looking isn't an answer.
 
-- [ ] **9. A phone's width.** Pull the side of the Chrome window in as far as it goes. Paste the line from step 2, look, then the line from step 6, and look. A long one scrolls inside itself.
+- [x] **9. A phone's width.** Pull the side of the Chrome window in as far as it goes. Paste the line from step 2, look, then the line from step 6, and look. A long one scrolls inside itself.
 
-- [ ] **10. The order form.** Paste the line from step 2 again, but don't press anything in the window. Click in the address bar, type `localhost:3010/design/summary` and press Return. No window: a shaper there is printing. Press **RAILS**, and it asks.
+- [x] **10. The order form.** Paste the line from step 2 again, but don't press anything in the window. Click in the address bar, type `localhost:3010/design/summary` and press Return. No window: a shaper there is printing. Press **RAILS**, and it asks.
 
-- [ ] **11. Put it all back.** Paste this and press Return. Then press **My own account** in App Default Settings.
+- [x] **11. Put it all back.** Paste this and press Return. Then press **My own account** in App Default Settings.
 
   ```js
   sessionStorage.removeItem("shaper-choose-plan-answered"); document.cookie = "shaper-choose-plan-stand-in=; path=/; max-age=0"; location.reload()
   ```
 
-- [ ] **12.** Say `walked the window`, with a line for anything that looked wrong.
+- [x] **12.** Say `walked the window`, with a line for anything that looked wrong.
+
+**Walked:** 2026-12-31. The founder did steps 1 to 11 and said `walked the window`, with one line: "If user selects compare plans, then chooses good or epic on that plan, it takes them, to pay for it."
 
 ## One real pass
 
