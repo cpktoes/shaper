@@ -41,6 +41,7 @@ import { db } from "@/lib/db/client";
 import { deleteAccountData } from "@/lib/db/account-deletion";
 import { billingRowOf } from "@/lib/db/billing-writes";
 import { boardCounts, guardedBoardInsert, ownerLock, wroteARow } from "@/lib/db/board-writes";
+import { emailAnswersOf, planChoiceOf } from "@/lib/db/plan-choice-writes";
 import { readDisplayNamePreference } from "@/lib/db/queries";
 import { models, userPreferences } from "@/lib/db/schema";
 import { limitsInForce, roomOf } from "@/lib/entitlements/board-limits";
@@ -154,7 +155,8 @@ function practiceImportAnswer(practice: StandInLimits, boards: unknown, includeC
 
 /**
  * Export my designs (D-02): every saved board of the signed-in shaper and their settings row, as
- * stored, built into the download file by `buildDesignsExport`. Signed out, nothing is read and
+ * stored, and since Phase 32 (plan 32-07) the plan they chose and their answers about email, built
+ * into the download file by `buildDesignsExport`. Signed out, nothing is read and
  * the answer is `exported: false`. A database failure rejects; the page says the export failed.
  */
 export async function exportMyDesigns(): Promise<ExportMyDesignsResult> {
@@ -169,7 +171,9 @@ export async function exportMyDesigns(): Promise<ExportMyDesignsResult> {
     .where(eq(userPreferences.clerkUserId, userId))
     .limit(1);
 
-  return { exported: true, file: buildDesignsExport(rows, preferenceRows[0] ?? null, new Date()) };
+  const [plan, emailAnswers] = await Promise.all([planChoiceOf(db, userId), emailAnswersOf(db, userId)]);
+
+  return { exported: true, file: buildDesignsExport(rows, preferenceRows[0] ?? null, new Date(), { plan, emailAnswers }) };
 }
 
 /**
