@@ -1,6 +1,6 @@
 # Test money: the extra steps, and what they prove
 
-This page adds five short steps to your two sittings on Thursday, December 31. No real money moves. An agent folds them into your one walk sheet before you start, so you only follow that sheet.
+**You don't need this page on the day.** Its five extra steps are now in your one sheet, `30-WALK.md` in the `30-the-founders-reward` folder. This page keeps the list of what is proven where.
 
 ## The day
 
@@ -13,41 +13,15 @@ If you start after 12:50 PM, everything moves later by the same amount. The agen
 
 This time it runs on the app the way the live site runs it, not the version we build with. If something breaks and can't be mended the same day, we go back to that one and carry on.
 
-## The extra steps
+## The extra steps, and where they are on the sheet
 
-For every card: any future date, any three numbers, any name.
-
-**Extra 1. The bank asks first.** Sitting one, when B pays for the EPIC plan. It takes the place of the 4242 card there.
-
-- [ ] Pay with **4000 0027 6000 3184**. A test page stands in for your bank. Let the payment through.
-
-  You should see: nothing opens until you let it through. Then EPIC is open, and One Long Sheet has no padlock.
-
-  Use this card for B only. On a GOOD plan it would block the first payment later in the day.
-
-**Extra 2. A card that is turned down.** Sitting one, when C moves up from GOOD to EPIC. It comes just before the payment on the sheet.
-
-- [ ] Pay with **4000 0000 0000 0002** first. Stripe says the card was declined. Press Stripe's arrow back to the app and open Your plan.
-
-  You should see: C still has the GOOD plan with its first payment day, and nothing was charged. Then move up again and pay with 4242 as the sheet says. If the app asks you to wait, write that down.
-
-**Extra 3. A full refund.** Sitting one, after the last purchase.
-
-- [ ] In Stripe's dashboard, check that it says **Sandbox**. Open the payments, pick B's payment of about $60, and refund all of it. Then sign in as B and open Your plan.
-
-  You should see: the EPIC plan is gone, the padlock is back on One Long Sheet, and B has the GOOD plan free until the free month ends.
-
-**Extra 4. A payment the buyer disputes with their bank.** Straight after the refund, still as B.
-
-- [ ] Buy the EPIC plan by the month with **4000 0000 0000 0259**. Wait a minute and reload.
-
-  You should see: EPIC opens, then ends by itself, and B is back on the GOOD plan, free. On the live site you'd also get an email about it. This Mac can't send one.
-
-**Extra 5. Deleting an account that has a plan.** The very last step of sitting two, as D, after its move up.
-
-- [ ] Your picture's menu, **Your data**, **Delete my account…**, type DELETE and confirm.
-
-  You should see: the box says the plan ends now, that you aren't charged again, and what the refund rule is. Then you're signed out. The agent checks that Stripe ended the plan.
+| Extra | What | Step |
+|---|---|---|
+| 1 | The bank asks first | 8, as B. In step 6, as C, the bank's page is walked away from |
+| 2 | A card that is turned down | 6, as C |
+| 3 | A full refund | 9, as B |
+| 4 | A payment the buyer disputes with their bank | 10, as B. It can be skipped |
+| 5 | Deleting an account that has a plan | 17, as D |
 
 Because of extras 3 and 4, B is on the FAIR plan in sitting two, and does not say "Renews on".
 
@@ -81,8 +55,8 @@ You can skip this part. "Phase 29" is the sitting recorded in `29-SANDBOX.md`, o
 |---|---|---|---|
 | Buy | Phase 29, parts 5 and 6 | `lib/billing/checkout.test.ts`, `e2e/billing.spec.ts`, `e2e/early-window.spec.ts`, `e2e/prod/billing-stand-in.spec.ts` | Walk: A, B, C and D |
 | Unlock | Phase 29, part 5 | `lib/entitlements/reader.test.ts`, `e2e/billing.spec.ts` | Walk: B, One Long Sheet |
-| Cancel | Phase 29, part 2 | `lib/billing/sync.test.ts`, `e2e/your-plan.spec.ts` | Walk: the GOOD plan cancelled before its first payment |
-| Re-lock | Phase 29, part 4 | `lib/billing/plan-view.test.ts` ("a cancelled plan whose cancel time has passed has ended") | Extra 3, and that cancelled account on FAIR in sitting two |
+| Cancel | Phase 29, part 2 | `lib/billing/sync.test.ts`, `e2e/your-plan.spec.ts` | Walk: F, the GOOD plan cancelled before its first payment |
+| Re-lock | Phase 29, part 4 | `lib/billing/plan-view.test.ts` ("a cancelled plan whose cancel time has passed has ended") | Extra 3, and F on the FAIR plan in sitting two |
 | A declined renewal | Phase 29, part 3 | `lib/billing/sync.test.ts`, `lib/entitlements/reader.test.ts` ("a failed card: paid until 14 days after the first failure") | Walk: E. It is a first payment, on the same road |
 | The bank's extra check | Phase 29, part 5 | `lib/billing/plan-state.test.ts` | Extra 1 |
 | A refund | Phase 29, part 4 | `lib/billing/webhook.test.ts` ("a charge refunded in full ends the plan it paid for"), `lib/billing/end-plan.test.ts` | Extra 3 |
@@ -112,4 +86,4 @@ You can skip this part. "Phase 29" is the sitting recorded in `29-SANDBOX.md`, o
 - Bills made after 4 PM Pacific on December 31 are dated January 1 by Stripe. California's new tax may be on them. That isn't a fault.
 - The minutes for the free month: those left until 4:10 PM Pacific on December 31, and never fewer than 200. No free month can end that day before 4 PM Pacific.
 - "Finish buying by" is two hours and five minutes before the free month ends. "Come back at" is an hour and five minutes after it.
-- If Extra 4 shows EPIC still open after five minutes, read Stripe's events. If Stripe sent no message about the dispute, write that down: it isn't the app's fault, and on the live site a dispute would then be ended by hand.
+- If Extra 4 shows EPIC still open after five minutes, read B's plan at Stripe and what the app printed. The test tool's list of events leaves out refunds and disputes. If Stripe sent no message about the dispute, write that down: it isn't the app's fault, and on the live site a dispute would then be ended by hand.

@@ -1,173 +1,244 @@
-# Phase 30: what to walk
+# Your test-money walk
 
-This is your list for two short sittings with test money, on the same day.
+Two short sittings on Thursday, December 31, 2026. This is the only page you need. No real money moves, and nothing here touches the live site.
 
-- **Sitting one:** about 25 minutes. You buy plans in the free month. Nothing is charged for the GOOD plan. The EPIC plan is paid for that day, with test money. (Your ruling of 2026-12-30.)
-- **Sitting two:** under 10 minutes, about four and a half hours after sitting one. You see the GOOD plans' first payments.
+- **Sitting one, about 25 minutes.** Start whenever you're ready. You buy plans in a pretend free month.
+- **Sitting two, about 10 minutes.** Come back at about **5:15 PM Pacific**. You see the first payments.
 
-**Sitting one can start from 12:40 PM Pacific on Thursday, December 31, 2026.** In the 24 hours before that, a free month can't be made to end the same day. Any later day works too, up to March 27, 2027.
+**Finish buying by 2:05 PM Pacific.** The pretend free month ends at 4:10 PM. If you start after 12:50 PM, all three times move later, and the agent tells you the new ones.
 
-## Before this branch is pushed again
+## Before you start
 
-This part is not a sitting. Do it any day before the push.
+- **Chrome,** and **Terminal.**
+- **Stripe's dashboard,** signed in, in a second tab. It must say **Sandbox**.
+- **This Mac plugged in and awake,** lid open, until sitting two is over. The app has to hear from Stripe at 4:10 PM.
+- Nothing else running at localhost:3000. If you started an app there, stop it.
 
-**The real database needs migrations 0023 and 0024 first.**
+Four things that hold all the way through:
 
-Why: the live site reads the new columns the moment this branch goes live. Without them it can't read anybody's plan. Both migrations only add, so today's site keeps working after them.
+- **Open the app only as http://localhost:3000.** No other address can take a payment, and neither can your phone.
+- **For every card:** any future date, any three numbers, any name, any United States address. If Stripe fills in somebody's details, press **Pay without Link**.
+- **Prices here are before tax.** Stripe adds tax if there is any.
+- **Never use your own account.** Yours has the EPIC plan for nothing.
 
-You run it yourself, from this branch. No agent does. `<file>` is the small file you write by hand with the real database's address in it.
-
-1. Look first. Note the number after `drizzle migrations recorded:`.
-
-   ```bash
-   CHECK_ENV_FILE=<file> npx --no-install tsx scripts/check-preference-columns.ts
-   ```
-
-2. Run both migrations with one line.
-
-   ```bash
-   MIGRATE_ENV_FILE=<file> npx --no-install drizzle-kit migrate
-   ```
-
-3. Look again, with the first line. This is the proof:
-
-   - the `account_entitlements` line says `(19 of 19 columns)`
-   - the `billing_consents` line says `(11 of 11 columns)`
-   - `drizzle migrations recorded:` is two higher than before
-
-4. Delete your file. A build on this Mac could pick it up.
-
-The sittings below need none of this. They use the practice copy, which has both already.
-
-## Who does what
-
-**You:** sign up and sign in, type test cards, cancel on Stripe's page, confirm a move up, and paste one line. That line changes your Stripe test account, so it stays yours.
-
-**The agent:** everything else. It starts the app, plays launch day, and reads every plan back from Stripe. Its lines are at the end of this page.
-
-- **Use new test accounts only, never your own.** Yours holds the EPIC plan for nothing and is never charged. (D-21)
-- **Leave this Mac on and awake from sitting one to sitting two.** The app has to hear Stripe when the first payments arrive.
-- Nothing here touches the live site, and no real money moves. If something looks wrong, write a line under it and move on.
-
-For any card: any future date, any three numbers, any name. Every price here is before tax. Stripe adds tax if there is any.
+If you see something else than what is written, write a line under the step and go on. If you can't go on, say `stop` and what the screen shows.
 
 ## Sitting one, about 25 minutes
 
-- [ ] **1.** Stop any app you have running on this Mac, paste this one line in Terminal, then say `ready`.
+- [ ] **1. Get Stripe ready.** (2 minutes) Paste this in Terminal, press Return, then say `ready`.
 
   ```bash
   cd ~/Code/shaper/.claude/worktrees/photo-trace-int && npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-catalog.ts
   ```
 
-  You should see: `portal setups: 7 of 7 as expected`, and a last line that starts `catalogue as expected: 2 products, 8 prices, 7 portal setups; livemode false`. Above them, four lines that start `made portal setup founders-` and one that starts `switched off portal setup founders`, or `nothing to change` if it was run before. A line that starts `left switched on: portal setup normal` is fine. The agent then tells you the app is up at localhost, port 3000.
+  You should see: a last line that starts `catalogue as expected: 2 products, 8 prices, 7 portal setups`. If not, read the agent the last line.
 
-- [ ] **2.** Sign up six new test accounts, A, B, C, D, E and F, then say `signed up` and wait for two clock times.
+  Wait until the agent says the app is up. Then open http://localhost:3000.
 
-  **Finish buying by:** ______________ (after this a plan is charged at once, which is not what we are testing)
+- [ ] **2. Sign up six test accounts.** (4 minutes) Press **Sign in** and type the address. The code is always **424242**, and no email is sent. If it asks for a password, use one for all six. Sign out between them, from your picture at the top.
 
-  **Come back at:** ______________
+  Do them in this order, so you end as A:
 
-  Reload. You should read: all six on the GOOD plan, free. If App Default Settings shows **See the App As**, press **My own account** first. The days look odd, because a month is squeezed into a few hours. "Free through" says yesterday, and the first payment's day is today.
+  ```
+  walk-f+clerk_test@example.com
+  walk-e+clerk_test@example.com
+  walk-d+clerk_test@example.com
+  walk-c+clerk_test@example.com
+  walk-b+clerk_test@example.com
+  walk-a+clerk_test@example.com
+  ```
 
-- [ ] **3.** As A: on the pricing page press **Monthly**, then **Keep GOOD Plan**, pay with 4242 4242 4242 4242, say `A bought`, and wait for one line back.
+  Say `signed up`, and wait for "go" and two times.
 
-  You should read, in the window: "You pay nothing today. Your plan starts (the day), when your free month ends." Then the Terms of Service line, and "Email support@shaperassistant.com for a copy of this and our refund policy." Beside the box: "I agree that my plan renews until I cancel, and I ask for it to start on (the day)." Nothing says who is selling.
+  **Finish buying by:** ______________  **Come back at:** ______________
 
-  On Stripe's page: $0.00 due today, then $3.00 a month starting on a date. Write the date:
+  You should see: your picture at the top, each time. If 424242 isn't taken, use six addresses of your own. Those codes may land in spam.
 
-  Back in the app: "Your GOOD plan starts (the day). You pay nothing until then." In Your plan: "First payment on (the day), when your free month ends."
+- [ ] **3. As A: the GOOD plan, by the month.** (3 minutes) Open http://localhost:3000/pricing. Press **Keep GOOD Plan**, tick the box, and press **Continue to Payment**. Pay with **4242 4242 4242 4242**.
 
-- [ ] **4.** As B: press **Yearly**, then **Get EPIC Plan Now**, and pay with 4242 4242 4242 4242.
+  You should see, in this order:
+  - in the window: "You pay nothing today. Your plan starts Dec 31, 2026, when your free month ends."
+  - on Stripe's page: $0.00 due today
+  - back in the app: "Your GOOD plan starts Dec 31, 2026. You pay nothing until then."
 
-  You should read, in the window: "You pay today, and the EPIC plan opens right away." Beside the box: "I ask for it to start now." Nothing in the window says you pay nothing today. On Stripe's page: $60.00 due today. Back in the app: "You're on the EPIC plan." In Your plan: "Renews on" a day a year from today, and no line about a first payment. Then open a board, go to TEMPLATE and press Print Template: One Long Sheet has no padlock.
+  The GOOD card says it is free through yesterday. That's right: a whole month is squeezed into today. Stripe may write the day as January 1. That's fine too.
 
-- [ ] **5.** As C: **Monthly**, **Keep GOOD Plan**, 4242 4242 4242 4242; then Your plan, **Move Up to EPIC Plan**. On Stripe's page, press the back arrow at the top without paying. Then **Move Up to EPIC Plan** again and pay: first with the card Stripe refuses, 4000 0000 0000 0002, then on the same page with 4242 4242 4242 4242.
+  If there is no **Keep GOOD Plan** button, or the app says "Payment isn't open yet.", say `stop`.
 
-  You should read, in Your plan above the button: "Move up to the EPIC plan and you pay today. It opens right away." In the window: "You pay today, and the EPIC plan opens right away." and "This takes the place of your GOOD plan. Nothing was charged for it." On Stripe's page: $7.50 due today.
+  Say `A bought` and go on. If the agent answers "stop", stop there.
 
-  After the back arrow, in Your plan: still the GOOD plan, with "First payment on (the day), when your free month ends." Nothing was lost and nothing was charged.
+- [ ] **4. As D: the GOOD plan, by the year.** (2 minutes) The same, but press **Yearly** first. Pay with **4242 4242 4242 4242**.
 
-  After the refused card: Stripe's page says the card was declined, and stays open. After 4242, back in the app: "You're on the EPIC plan." In Your plan: the EPIC plan at $7.50 a month, and "Renews on" a day a month from today.
+  You should see: $24 a year in the window, and $0.00 due today at Stripe.
 
-  If the refused card sent you back to the app with no plan change, write that here, then press **Move Up to EPIC Plan** once more and pay with 4242:
+- [ ] **5. As E: a card that will fail tonight.** (2 minutes) The GOOD plan by the month, like A, but pay with **4000 0000 0000 0341**.
 
-- [ ] **6.** As F: **Monthly**, **Keep GOOD Plan**, 4242 4242 4242 4242; then Your plan, **Cancel Plan**, and confirm on Stripe's page.
+  You should see the same as A. Stripe takes this card now and fails it later, on purpose.
 
-  You should read, after the cancel, in Your plan: "Your plan is cancelled, and you won't be charged." with its last day.
+- [ ] **6. As C: move up to the EPIC plan, with two cards that don't go through first.** (5 minutes) Start only when the agent has said "go on" about A.
 
-  Did Stripe's page offer to take the plan back? Write yes or no:
+  1. Buy the GOOD plan by the month with **4242 4242 4242 4242**, like A.
+  2. Open the pricing page again and press **Choose EPIC Plan**. Tick, and go on. Stripe's page says $7.50 due today. Pay with **4000 0000 0000 0002**.
 
-- [ ] **7.** As D: **Yearly**, **Keep GOOD Plan**, 4242 4242 4242 4242.
+     You should see: Stripe says the card was declined, and its page stays open.
+  3. On that same page, pay with **4000 0027 6000 3184**. A test page for your bank opens. **Press nothing on it.** Press Chrome's Back button until you're in the app again. Say `declined`.
+  4. Open your picture's menu, then **Your plan**.
 
-  You should read, in the window: $24 a year, and "You pay nothing today." On Stripe's page: $0.00 due today.
+     You should see: "GOOD plan", and "First payment on Dec 31, 2026, when your free month ends." Nothing was lost.
+  5. There, press **Move Up to EPIC Plan**. The pricing page opens. Press **Choose EPIC Plan**, tick, and pay with **4242 4242 4242 4242**.
 
-- [ ] **8.** As E: **Monthly**, **Keep GOOD Plan**, with this other card: 4000 0000 0000 0341.
+     You should see: "You're on the EPIC plan."
 
-  You should read the same as A. Stripe saves this card now and fails it later, so E's first payment fails on purpose.
+  If the app says "Your last payment wasn't finished, so you weren't charged", wait two minutes and press again. If it says "You pay nothing until then" after you paid in part 5, write that down. If you let the bank's payment through by mistake, C has the EPIC plan already: say so and go to step 7.
 
-- [ ] **9.** Say `walked one`, with a line for anything that looked wrong.
+- [ ] **7. As F: cancel before the first payment.** (2 minutes) Buy the GOOD plan by the month with **4242 4242 4242 4242**. Open **Your plan** and press **Cancel Plan**. Confirm on Stripe's page, which opens in a new tab.
 
-## Sitting two, under 10 minutes
+  You should see, in Your plan: "Your plan is cancelled, and you won't be charged." Its last day reads as yesterday. That's the squeezed month again.
 
-Start at or after the **Come back at** time above. The agent has already read every first payment back from Stripe, and tells you when it is ready.
+- [ ] **8. As B: the EPIC plan by the year, and the bank asks first.** (3 minutes) Open any board and go to **TEMPLATE**. In the same tab, open http://localhost:3000/pricing. Press **Yearly**, then **Get EPIC Plan Now**. Stripe's page says $60.00 due today. Pay with **4000 0027 6000 3184**, and this time **let the payment through** on the bank's page.
 
-- [ ] **10.** Sign in as A, D, B, C, F and E in turn, and open Your plan.
+  You should see: you're back on TEMPLATE, and it says "You're on the EPIC plan." Press **Print Template** and pick **One Long Sheet**. **Download PDF** has no padlock.
 
-  You should read: A and D say "Renews on" a day. They were charged when the free month ended. B and C say "Renews on" the same day as in sitting one. They paid in sitting one and nothing more was charged. F is on the FAIR plan, with every board kept. E says "Your last payment didn't go through. Fix it by (a day) to keep your GOOD plan." That day is 14 days on.
+- [ ] **9. Still B: a full refund.** (2 minutes) In Stripe's dashboard, check that it says **Sandbox**. Open **Payments**, find the one for $60.00 at the top, press its three dots, and refund all of it. Refund only. Delete nothing there. Then go back to TEMPLATE, reload, and say `refunded`.
 
-- [ ] **11.** As A: Your plan, **Move Up to EPIC Plan**, confirm on Stripe's page, and say the amount it showed as due today.
+  You should see: the padlock is back on **Download PDF** for One Long Sheet. **Your plan** says "GOOD plan" and that it is free. If not, wait a minute and reload.
 
-  You should read, in the window: $7.50 a month. The amount should be close to $4.50. Write it:
+- [ ] **10. Still B: a payment the buyer disputes.** (2 minutes more. Skip it if you've had enough.) On the pricing page press **Get EPIC Plan Now**, by the month. Pay $7.50 with **4000 0000 0000 0259**. Wait a minute, reload, and say `disputed`.
 
-- [ ] **12.** Say `day 61` and wait for the answer; then as D: reload, look at the pricing page, then Your plan, **Move Up to EPIC Plan**, confirm, and say the amount due today.
+  You should see: the EPIC plan ends by itself, and Your plan says "GOOD plan", free, again. If the EPIC plan is still there after five minutes, say so and go on. The agent looks at whether Stripe sent it at all.
 
-  You should read, on the pricing page: the EPIC plan at $120 a year, and nothing about being an early user. In the window: "The last day for half price was (a day)." and $120 a year. The amount should be close to $96. Write it:
+- [ ] **11. Say `walked one`,** with a line for anything that looked wrong. Leave the Mac on.
 
-- [ ] **13.** If a receipt reached A's inbox, open Link's own page from it, and say whether a plan or its price can be changed there. Don't change anything. Skip this if no email came.
+**If the finishing time comes too soon:** steps 3 to 7 must be done by then. Steps 8 to 10 can run past it. The window then says "You pay today, and your free month ends today." That's right.
 
-- [ ] **14.** Say `walked two`, with a line for anything that looked wrong.
+## Sitting two, about 10 minutes
 
-Any time after: read `30-WORDS.md`, in this folder. It has every new word, and six that are worth a second look.
+Start when the agent says it is ready, at or after the **Come back at** time. The days below are right for December 31.
+
+- [ ] **12. As B,** still signed in: reload, and open **Your plan**. (1 minute)
+
+  You should see: "FAIR plan", and "Your EPIC plan has ended."
+
+- [ ] **13. As C, then as F:** open **Your plan**. (2 minutes)
+
+  You should see: C has the EPIC plan and "Renews on Jan 31, 2027." F has the FAIR plan and "Your GOOD plan has ended. You're on the FAIR plan. You keep every board."
+
+- [ ] **14. As E:** open **Your plan**. (1 minute)
+
+  You should see: "Your last payment didn't go through. Fix it by Jan 14, 2027 to keep your GOOD plan."
+
+- [ ] **15. As A: move up after the first payment.** (2 minutes) Open **Your plan**.
+
+  You should see: "Renews on Jan 31, 2027."
+
+  Press **Move Up to EPIC Plan**, then **Choose EPIC Plan** on the pricing page. Tick, go on, and confirm on Stripe's page.
+
+  You should see: about $4.50 due today, then "You're on the EPIC plan." Write the amount: ______________
+
+- [ ] **16. As D: move up after the 60 days.** (2 minutes) Say `day 61` and wait for "go". Sign in as D, open the pricing page, and press **Yearly**.
+
+  You should see: the EPIC plan at $120 a year.
+
+  Press **Choose EPIC Plan**. The window says "The last day for half price was" and a day. Tick, go on, and confirm.
+
+  You should see: about $96 due today. Write the amount: ______________
+
+- [ ] **17. Still D: delete the account.** (1 minute) Be sure it is D. Open your picture's menu, **Your data**, **Delete my account…**
+
+  You should see, in the box: "Your EPIC plan ends as soon as your account is deleted, and you aren't charged again."
+
+  Type DELETE and press **Delete my account forever**. You're signed out. If it says the account or the plan couldn't be ended, say `stop`.
+
+- [ ] **18. Say `walked two`,** with a line for anything that looked wrong. That's all of it.
 
 ## What the agent does for you
 
-You can skip this part. Every line is here in full, so it could be run by hand if no agent is there. All are typed in the folder step 1 names. All work on the practice copy and in Stripe's test account, never on the live site.
+You can skip this part. Every line is typed in the folder step 1 names. All of them work on the practice copy and in Stripe's test account. None may carry `--live` or `--production`.
+
+The real database needs three changes before the pages go up. They are on `32-GO-LIVE.md`, under Friday, and nothing here needs them.
+
+### In the morning, before he sits down
+
+1. **The practice copy.**
+
+   ```bash
+   npx --no-install vercel env run -- npx --no-install tsx scripts/check-preference-columns.ts
+   npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --check
+   npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-catalog.ts --check
+   ```
+
+   The first must say `(19 of 19 columns)`, `(11 of 11 columns)`, `(5 of 5 columns)` for `plan_choices` and `(7 of 7 columns)` for `email_answers`. Without the last two, step 17 ends the plan and then can't delete the account. Keep the second one's line for the site owner's own plan. The third may exit 1 until he has done step 1. If it already passes, tell him he can skip the line in step 1.
+
+2. **A new build,** after the last change to the app. An older one refuses every payment.
+
+   ```bash
+   SHAPER_TIERS_LIVE=1 npx vercel env run -- npm run build
+   ```
+
+   No file of production settings may be in the folder. The build names the settings files it used: only this Mac's own practice one may be there. If it names another, stop, delete nothing, and ask him. From its list of pages, write down whether the home page, the pricing page and a design page are made fresh on every visit.
+
+3. **Start it once,** see that it comes up, and stop it. Nobody has signed in on a built app on this Mac yet, so his first sign-up is the first proof of that.
 
 ### After `ready`: start the app, and leave it running until sitting two is over
 
-```bash
-SHAPER_TIERS_LIVE=1 npx vercel env run -- npx tsx scripts/stripe-dev.ts
-```
-
-It is up when it says `Ready: the app is up at http://localhost:3000 and Stripe's test messages reach it.` If it says Stripe's tool is not signed in, you sign it in with this line, choose the sandbox, and the agent starts the app again:
+See first that nothing holds port 3000. Never stop a program you didn't start.
 
 ```bash
-~/.stripe/bin/stripe login --new-session
+SHAPER_TIERS_LIVE=1 npx vercel env run -- npx tsx scripts/stripe-dev.ts --built
 ```
+
+Start it so that it outlives you, keep what it prints, and write its process number on the record's page. It is up when it says:
+
+```
+This is the built app, the way the live site runs it.
+Ready: the app is up at http://localhost:3000 and Stripe's test messages reach it.
+```
+
+- **If it isn't up in five minutes,** or something in the app has to be mended the same day, use the same line without `--built` and write that down. That app may have **See the App As** in App Default Settings. If it does, he presses **My own account** there.
+- **If it says Stripe's tool is not signed in,** he types this, chooses the sandbox, and you start the app again:
+
+  ```bash
+  ~/.stripe/bin/stripe login --new-session
+  ```
+
+- **On a built app** there is no See the App As, and a mend needs a new build. No note goes to support@ from this Mac. What would have been a note shows only in what the app prints.
 
 ### After `signed up`: two lines, in this order
 
-First, launch day is now. This marks the six new accounts, because they were made before this moment:
+First, launch day is now. This marks the six, because they were made before this moment:
 
 ```bash
 npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --move-launch-to now
 ```
 
-Second, the free month ends 200 minutes from now. This moves every marked account's launch to about a month ago:
+Then work out the minutes until 4:10 PM Pacific on December 31, never fewer than 200:
 
 ```bash
-npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --free-month-ends-in 200
+END=$(TZ=America/Los_Angeles date -j -f "%Y-%m-%d %H:%M:%S" "2026-12-31 16:10:00" +%s)
+MINUTES=$(( (END - $(date +%s)) / 60 ))
+if [ "$MINUTES" -lt 200 ]; then MINUTES=200; fi
+echo "minutes: $MINUTES"
+TZ=America/Los_Angeles date -v+"$((MINUTES - 125))"M "+Finish buying by: %-I:%M %p"
+TZ=America/Los_Angeles date -v+"$((MINUTES + 65))"M "+Come back at: %-I:%M %p"
 ```
 
-- Both end `Read back from the record: everything is as it should be.` Both have the line `The site owner's own plan: EPIC, no end date`.
-- The second also counts marked accounts made at or after their launch moment, and says that is allowed off production only. **Expect that here.** The six were marked a moment ago and stay marked.
-- The other way round, the six would never be marked. They would stay on the FAIR plan.
-- If the second line stops with "no launch moment has a free month that ends 200 minutes from now", it wrote nothing. It names the hour, in world time (UTC), from which it will work. The agent tells you that hour in Pacific time and waits. For this sitting it is 12:40 PM Pacific on December 31, 2026.
-- The agent looks at the six accounts' own rows, to see that they hold the new launch moment. Then it tells you the two times and writes them in step 2. **Finish buying by** is 75 minutes after the second line. **Come back at** is four and a half hours after it: the free month ends after 3 hours and 20 minutes, and Stripe can take about an hour more to charge.
+Look, read the time the free month ends, then run it. `<minutes>` is the number above:
+
+```bash
+npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --check --free-month-ends-in <minutes>
+npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --free-month-ends-in <minutes>
+```
+
+- The first line and the last end `Read back from the record: everything is as it should be.` The look ends `This was a look: nothing was written.` All have the line `The site owner's own plan: EPIC, no end date`.
+- **The order matters.** The other way round, the six are never marked and stay on the FAIR plan.
+- It also counts marked accounts made at or after their launch moment, and says that is allowed off production only. Expect that here.
+- If it says "no launch moment has a free month that ends" then, it wrote nothing, and it names the hour from which it will work.
+- See in the record that all six hold the new launch moment. Tell him "go" and the two times, and write them in step 2 and on the record's page.
+- **On any later day** the minutes are 200, the days written in the steps move with it, and he needs six new addresses.
 
 ### After `A bought`: what Stripe really holds before the first payment
 
-Nobody has seen this yet, and the app rests on it. Three lines: the first lists what happened, the second takes the checkout's id from it, and the third takes the customer's id from the second.
+He goes on with steps 4 and 5 while you read. The first line lists what happened, the second takes the checkout's id from it, and the third takes the customer's id from the second.
 
 ```bash
 npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts events --minutes 30
@@ -175,55 +246,78 @@ npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-chec
 npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts subscription <customer id>
 ```
 
-It settles the two questions the code review left open, and writes Stripe's own words down either way:
+Write Stripe's own words down either way, and answer him in one line, "go on" or "stop", before step 6:
 
-1. **Does Stripe make a $0 bill and mark it paid?** (IN-01) Good: `last bill: none`, or a bill that is not marked `paid`. If there is a $0 bill marked `paid`, **stop before step 5**: the app would tell C "you already have a plan" and never sell the EPIC plan. That needs a fix before launch.
-2. **What are the plan's status and dates?** (IN-02) Good: `status: active` or `status: trialing`, with a `billing anchor` at the free month's end and `still ahead`. The lines `period started` and `paid period ends` are written down too. If the status or the anchor is anything else, **stop**: the plan would not open before it is paid, and a failed first payment would get no 14 days.
+1. **Does Stripe make a $0 bill and mark it paid?** Good: `last bill: none`, or a bill that isn't `paid`. If there is a $0 bill marked `paid`, say **stop**: the app would tell C "You already have a plan, and it's unlocked." and never sell the EPIC plan.
+2. **What are the plan's status and dates?** Good: `status: active` or `status: trialing`, with a `billing anchor` at the free month's end and `still ahead`. Anything else, say **stop**: the plan would not open before it is paid, and a failed first payment would get no 14 days.
 
-It answers you in one line: go on, or stop.
+If the finishing time is near and one of steps 3 to 7 isn't done, tell him at once.
+
+### After `declined`: C, before the payment that goes through
+
+Read C's plans at once with `subscription`, while he looks at Your plan. One GOOD plan, live, with nothing charged. Beside it there may be one `incomplete` EPIC plan with refused or unfinished charges. Write down what Stripe calls it. His next press must open a new payment page and close the old one. Nobody has seen any of this beside a waiting GOOD plan.
+
+### After `refunded`, and after `disputed`
+
+The `events` line doesn't list refunds or disputes. Read them in two places: B's `subscription`, where the charge says `refunded:` and `disputed:`, and what the app printed:
+
+- `Stripe webhook: charge.refunded, the plan the charge paid for was ended and the customer's plan was read from Stripe again`
+- the same with `charge.dispute.created`
+
+After each, B holds no live plan at Stripe. If there is no `charge.dispute.created` at all, Stripe didn't send it. Write that down as Stripe's: on the live site a dispute would then be ended by hand. If the message came and the EPIC plan is still live, it is a fault of the app.
 
 ### After `walked one`: read all six back
 
-The same three lines for each account, with `--minutes 120` on the first, and one check of your Stripe test account:
+The `subscription` line for each account, with `events --minutes` as far back as sitting one began, then `scripts/stripe-catalog.ts --check`, which must now exit 0.
 
-```bash
-npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-catalog.ts --check
-```
+| Account | Plan | Price before tax | Charged | What Stripe must hold now |
+|---|---|---|---|---|
+| A | GOOD, by the month | $3.00 | when the free month ends | one live plan, nothing charged |
+| B | EPIC, by the year | $60.00 | at once, then refunded | plan ended |
+| B, step 10 | EPIC, by the month | $7.50 | at once, then disputed | plan ended, none left live |
+| C | GOOD, by the month | $3.00 | never | plan ended, nothing charged |
+| C | EPIC, by the month | $7.50 | at once | one live plan, bill `paid` today, paid to a month from today |
+| D | GOOD, by the year | $24.00 | when the free month ends | one live plan, nothing charged |
+| E | GOOD, by the month | $3.00 | tried when the free month ends | one live plan, nothing charged |
+| F | GOOD, by the month | $3.00 | never | set to end at the free month's end, nothing charged |
 
-- A, D, E and F: one GOOD plan each, at the half price, nothing charged, with a `billing anchor` at the free month's end. F's is set to end at that moment.
-- B: one EPIC plan, `status: active`, with a $60.00 bill marked `paid` today. Its `period started` is today and its `paid period ends` a year from today. No `billing anchor` at the free month's end.
-- C: one EPIC plan, `status: active`, with a $7.50 bill marked `paid` today, and a `paid period ends` a month from today. The GOOD plan is ended, with nothing charged for it at any time. In the `events` list the EPIC plan's bill is paid before the GOOD plan ends, never after. No plan is left `incomplete` from the refused card or from the page you backed out of. If one is, the agent writes Stripe's own words down and tells you: the app closes it at C's next press, but it should not outlast the sitting.
-- If C's GOOD plan ended before the EPIC plan's bill was paid, or C holds both plans, or the EPIC plan is `active` with no paid bill: **stop**. That needs a fix before launch.
-- The app is left running, and the practice copy is left as it is.
+- **Stop, and it needs a mend before launch:** C's GOOD plan ended before the EPIC plan's bill was paid; C holds both plans; the EPIC plan is `active` with no paid bill; anything was charged at the bank's page he walked away from.
+- No plan of C's is left `incomplete`.
+- **In what the app printed, none of these should be there.** If one is, stop:
+  - `A PAYMENT FOR A PLAN FROM A CUSTOMER NO ACCOUNT HERE HOLDS`: a payment came in for somebody the app doesn't know. On the live site this sends a note to support@.
+  - `Stripe does not know this customer and the record holds a live plan`: the key belongs to another Stripe account, or somebody deleted that customer. The shaper reads "try again" and keeps the plan.
+- Leave the app running, and the practice copy as it is.
 
 ### Before sitting two: the first payments
 
-The app must still be running. Then the `subscription` line again, for each account:
+See that the app is still up. Then the `subscription` line for each account:
 
-- A $3.00 and D $24.00, each paid, and neither before the free month ended.
-- B $60.00 and C $7.50: paid in sitting one, and nothing more charged to either. Nothing was ever charged for C's GOOD plan.
-- F: no plan running, and nothing charged at any time.
+- A $3.00 and D $24.00: `paid`, and neither before the free month ended.
+- C: nothing more than the $7.50 of sitting one. B: no live plan.
+- F: no live plan, and nothing charged at any time.
 - E: a $3.00 bill, not paid, and the plan `past_due`.
 
-If a bill is neither paid nor failed yet, the agent tells you when to look again.
+If a bill is neither paid nor failed yet, tell him when to look again. **A must not move up while its $3.00 bill is still a draft.** If he does, both amounts are charged within the hour. Write both down: they should add up to about $7.50.
+
+A bill made after 4 PM Pacific is dated January 1 by Stripe, so California's new tax may be on it. That isn't a fault.
 
 ### After `day 61`: 61 days have passed since launch
 
-It works the date out by itself:
+A's move up must be done first. The line works the date out by itself:
 
 ```bash
 npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --move-launch-to "$(date -u -v-61d +%Y-%m-%dT%H:%M:%SZ)"
 ```
 
-Expect the same note about accounts made after the launch moment. The last line is `Read back from the record: everything is as it should be.`
+Expect the same note about accounts made after the launch moment. The last line is `Read back from the record: everything is as it should be.` Then tell him "go".
 
 ### After `walked two`: read it all once more, then put the practice copy back
 
-The `subscription` line for each account again. Then:
+The `subscription` line for each account again. D's plan is ended at Stripe, seconds before or after the account went. Then:
 
 ```bash
 npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --move-launch-to now
 npx --no-install vercel env run -- npx --no-install tsx scripts/mark-early-users.ts --check
 ```
 
-The last line is `Read back from the record: everything is as it should be.`, and the line for the site owner's own plan reads as it did before sitting one. Then the agent stops the app it started, and writes the record in `30-SITTING.md`.
+The last line is `Read back from the record: everything is as it should be.`, and the line for the site owner's own plan reads as it did in the morning. Then stop the app by the process number on the record's page and no other, and finish the record in `30-SITTING.md`.
