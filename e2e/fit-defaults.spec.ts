@@ -292,7 +292,10 @@ test.describe("Fit & Tip Defaults — the fit part of App Default Settings", () 
 
     // Done stays reachable inside the viewport — the dialog scrolls rather than running off it.
     const done = dialog.getByRole("button", { name: "Done" });
-    await done.scrollIntoViewIfNeeded();
-    await expect(done).toBeInViewport();
+    // (scrolled to again if a section that loads a moment after the window opens has pushed it down)
+    await expect(async () => {
+      await done.scrollIntoViewIfNeeded();
+      await expect(done).toBeInViewport({ timeout: 500 });
+    }).toPass({ timeout: 10_000 });
   });
 });
