@@ -2,8 +2,8 @@
 
 This is your list for one look, about fifteen minutes. It holds only what needs your own eyes. Tests have done the rest.
 
-- **Part one is reading,** about six minutes. Any time will do, even the wait between Phase 30's two sittings.
-- **Part two is on the screen,** about nine minutes. Do it after you have said `walked two` in Phase 30, or on another day. The sittings use the same app and the same accounts.
+- **Part one is reading,** about six minutes. Any time will do.
+- **Part two is on the screen,** about nine minutes. The look has its own address, `localhost:3010`, so the test app at `localhost:3000` can keep running for the sittings.
 
 Nothing here touches the live site, sends an email or costs money. If something looks wrong, write a line under it and move on.
 
@@ -37,13 +37,13 @@ cd ~/Code/shaper/.claude/worktrees/photo-trace-int/.planning/phases/31-terms-pri
   open -e ../32-test-money-run-through-and-go-live/32-WORDS.md
   ```
 
-  Change any quoted line right there, save it, and say `words changed`. The window and the email question aren't in the app yet. This is the time to change their words.
+  Change any quoted line right there, save it, and say `words changed`. You see the window and the email question on the screen in `32-WINDOW-LOOK.md`.
 
   (The email's sample was here. The launch email is not sent.)
 
 ## Part two: look
 
-Say `start the app`, and an agent starts it. Then open `localhost:3000` in Chrome on this Mac.
+Say `start the app`, and an agent starts it. Then open `localhost:3010` in Chrome on this Mac.
 
 - [ ] **4. Set the stage.** Sign in as yourself. Open App Default Settings. Under **SEE THE APP AS**, press **As the live site will be until charging starts**.
 
@@ -101,7 +101,7 @@ Say `start the app`, and an agent starts it. Then open `localhost:3000` in Chrom
 
   - Open a board. The same line is above the drawing.
   - Pull the window in to a phone's width. It takes two lines and no more.
-  - Press its cross and reload. It's gone. Open `localhost:3000` in a new tab. It's back, because the cross only lasts for one visit.
+  - Press its cross and reload. It's gone. Open `localhost:3010` in a new tab. It's back, because the cross only lasts for one visit.
 
   On the live site it takes its days from the Terms page and goes by itself on January 17. To take it away here, paste this and reload.
 
@@ -127,4 +127,4 @@ Nothing here is open any more.
 
 What happens on go-live day is on its own page: `32-GO-LIVE.md`, in the next phase's folder.
 
-For the agent, at `start the app`: in `~/Code/shaper/.claude/worktrees/photo-trace-int`, run `npm run dev` on port 3000, after Phase 30's app has been stopped.
+For the agent, at `start the app`: in `~/Code/shaper/.claude/worktrees/photo-trace-int`, start the dev server on port 3010, beside Phase 30's app, which stays on 3000.
