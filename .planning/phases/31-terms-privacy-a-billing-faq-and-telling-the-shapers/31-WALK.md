@@ -45,11 +45,11 @@ cd ~/Code/shaper/.claude/worktrees/photo-trace-int/.planning/phases/31-terms-pri
 
 Say `start the app`, and an agent starts it. Then open `localhost:3010` in Chrome on this Mac.
 
-- [ ] **4. Set the stage.** Sign in as yourself. Open App Default Settings. Under **SEE THE APP AS**, press **As the live site will be until charging starts**.
+- [x] **4. Set the stage.** Sign in as yourself. Open App Default Settings. Under **SEE THE APP AS**, press **As the live site will be until charging starts**.
 
   If you can't see that part of the settings, stop and ask an agent. Nothing below works without it.
 
-- [ ] **5. Play a launch day.** Press Option, Command and J. A panel opens. Click in it, paste this line, press Return, and reload the page.
+- [x] **5. Play a launch day.** Press Option, Command and J. A panel opens. Click in it, paste this line, press Return, and reload the page.
 
   ```js
   document.cookie = "shaper-launch-day-stand-in=2027-01-04; path=/"
@@ -57,25 +57,25 @@ Say `start the app`, and an agent starts it. Then open `localhost:3010` in Chrom
 
   Chrome may ask you to type `allow pasting` first. The line changes this browser only. If today is past January 4, 2027, put in a day two weeks ahead.
 
-- [ ] **6. The note.** On the home page, a thin strip reads "Paid plans start on Jan 4, 2027. You keep every board." Press **What Changes**.
+- [x] **6. The note.** On the home page, a thin strip reads "Paid plans start on Jan 4, 2027. You keep every board." Press **What Changes**.
 
   You should see a small window with five short lines and three links. The line about the new terms isn't there yet. It comes by itself on go-live day.
 
-- [ ] **7. The pricing page.** In the window, press **Compare the Plans**.
+- [x] **7. The pricing page.** In the window, press **Compare the Plans**.
 
   You should see the day above the plans, what early users get, and "Starts Jan 4, 2027" where each buying button will be. Nothing there can be bought.
 
-- [ ] **8. The questions and answers.** Under the plans, press **Plan questions and answers**. Read it as a shaper would.
+- [x] **8. The questions and answers.** Under the plans, press **Plan questions and answers**. Read it as a shaper would.
 
-- [ ] **9. The foot of a page.** Go to the home page and scroll to the end. It reads Pricing, FAQ, Terms, Privacy.
+- [x] **9. The foot of a page.** Go to the home page and scroll to the end. It reads Pricing, FAQ, Terms, Privacy.
 
-- [ ] **10. A design page.** Open a board. The strip is above the drawing. Does it take too much room?
+- [x] **10. A design page.** Open a board. The strip is above the drawing. Does it take too much room?
 
-- [ ] **11. A phone's width.** Pull the side of the Chrome window in as far as it goes. Look at the strip, its window and the pricing page again.
+- [x] **11. A phone's width.** Pull the side of the Chrome window in as far as it goes. Look at the strip, its window and the pricing page again.
 
-- [ ] **12. Put it away.** Press the cross on the strip and reload. It's gone, and it stays gone.
+- [x] **12. Put it away.** Press the cross on the strip and reload. It's gone, and it stays gone.
 
-- [ ] **13. If launch day slips.** Paste this and reload.
+- [x] **13. If launch day slips.** Paste this and reload.
 
   ```js
   document.cookie = "shaper-launch-day-stand-in=2026-12-01; path=/"
@@ -83,15 +83,15 @@ Say `start the app`, and an agent starts it. Then open `localhost:3010` in Chrom
 
   The strip is back, because the day moved. Now the strip, its window and the pricing page all say "soon" and name no launch day.
 
-- [ ] **14. What a visitor reads.** Sign out, and paste the line from step 5 again. The home page says "Plans start on Jan 4, 2027. Designing stays free. From that day, printing needs a free account."
+- [x] **14. What a visitor reads.** Sign out, and paste the line from step 5 again. The home page says "Plans start on Jan 4, 2027. Designing stays free. From that day, printing needs a free account."
 
-- [ ] **15. Put it all back.** Paste this and reload. Then sign in and press **My own account** in App Default Settings.
+- [x] **15. Put it all back.** Paste this and reload. Then sign in and press **My own account** in App Default Settings.
 
   ```js
   document.cookie = "shaper-launch-day-stand-in=; path=/; max-age=0"
   ```
 
-- [ ] **16. The line about the new terms.** It is how shapers get their 14 days' notice. Paste this and reload the home page.
+- [x] **16. The line about the new terms.** It is how shapers get their 14 days' notice. Paste this and reload the home page.
 
   ```js
   document.cookie = "shaper-terms-notice-stand-in=2027-01-01_2027-01-17; path=/"
@@ -111,7 +111,7 @@ Say `start the app`, and an agent starts it. Then open `localhost:3010` in Chrom
 
   (The email's send sheet was here. The launch email is not sent.)
 
-- [ ] **17.** Say `walked 31`, with a line for anything that looked wrong.
+- [x] **17.** Say `walked 31`, with a line for anything that looked wrong.
 
 ## What only you can decide
 
@@ -128,3 +128,5 @@ Nothing here is open any more.
 What happens on go-live day is on its own page: `32-GO-LIVE.md`, in the next phase's folder.
 
 For the agent, at `start the app`: in `~/Code/shaper/.claude/worktrees/photo-trace-int`, start the dev server on port 3010, beside Phase 30's app, which stays on 3000.
+
+**Walked:** 2026-12-31. The founder did part two, steps 4 to 16, and said `walked 31` with nothing marked wrong.
