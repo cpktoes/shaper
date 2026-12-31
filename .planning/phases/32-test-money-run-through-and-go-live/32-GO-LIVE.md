@@ -82,6 +82,8 @@ All in Stripe's **live** dashboard. If the top says Sandbox or Test, switch firs
 
 You can't break anything here: nobody can buy yet. Don't make a live key yet. Stripe shows it once, and you want to use it that same minute.
 
+**If you have ten more minutes before Friday, do step 23 now.** Then a word you want changed goes up with the push.
+
 ## Friday, January 1: the new site goes up
 
 About 40 minutes of your time, with a wait in the middle for the tests. Nobody can buy after this. Shapers can read the plans, the new terms and the day.
@@ -143,6 +145,7 @@ About 40 minutes of your time, with a wait in the middle for the tests. Nobody c
   - Pricing: "Nothing can be bought before then", "Starts Jan 4, 2027" on the two paid plans, and no button that buys.
   - The FAQ opens, and the foot of the home page links to it and to Pricing.
   - Signed in: a strip says "Paid plans start on Jan 4, 2027. You keep every board." **What Changes** opens. A line about the new terms names Jan 17, 2027.
+  - App Default Settings has a new row, "Email me news and offers from Shaper Assistant", switched off.
   - Your designs open as before, and one saves.
 
   If a day is wrong or a page is missing, tell the agent. It can put the last version back, and the additions to the database can stay.
@@ -184,7 +187,7 @@ About 30 minutes. Do 17 to 22 in one go. It waits until after Friday's push beca
   CATALOG_ENV_FILE=~/Downloads/stripe-key.txt npx --no-install tsx scripts/stripe-catalog.ts --live --check --account acct_YOURS
   ```
 
-  You should see `key: sk_live (live mode)`, then your own `acct_` number with (Shaper Assistant) after it, then `products: 0 of 2 as expected`. Below that is a list of what is missing, and a line saying the key file is still there. That is right for now. If the name isn't Shaper Assistant, stop: the key is another business's.
+  You should see `key: sk_live (live mode)`, then your own `acct_` number with the account's name after it, `ShaperAssistant.com` or `Shaper Assistant`, then `products: 0 of 2 as expected`. Below that is a list of what is missing, and a line saying the key file is still there. That is right for now. If it names any other business, stop: the number and the key are both from the wrong account.
 
   Then the same line without `--check`:
 
@@ -203,7 +206,7 @@ About 30 minutes. Do 17 to 22 in one go. It waits until after Friday's push beca
 
   If it stops halfway, it is safe to run again. If it still doesn't end like this, leave Terminal open and ask. When it couldn't finish it keeps the key file, and prints the line that deletes it.
 - [ ] **22. You: put the old product away.** Live dashboard, **Product catalogue**, "Shaper Assistant subscription" at $6.00 a month. Choose **Archive**, not Delete. The two new ones stay.
-- [ ] **23. You: look at the choose-a-plan window.** Ten minutes, on this Mac, with `32-WINDOW-LOOK.md`. An agent starts the app.
+- [ ] **23. You: look at the choose-a-plan window,** if you haven't yet. Ten minutes, on this Mac, with `32-WINDOW-LOOK.md`. An agent starts the app. The window is on the live site from Friday, switched off. If something in it is wrong, plans can start without it: leave out step 33.
 - [ ] **24. You: make a new deploy** (C above). The site can't see the two settings before it. Nothing is pushed.
 - [ ] **25. You and an agent: the keys are in place.** The agent sends one blank message to the address in step 17. In Vercel, open **Logs** and look for `Stripe webhook`.
 
@@ -255,7 +258,7 @@ At **about 7 AM Pacific**. Steps 26 to 33 take about 40 minutes, and buying one 
   rm ~/Downloads/live-keys.txt
   ```
 
-- [ ] **33. You: turn the choose-a-plan window on.** Add `SHAPER_PLAN_CHOICE` in Vercel, value `1`, Production only, then make a new deploy. Skip this if the second push didn't go out. It comes after step 31 because each account is asked once, and somebody who signed up in those minutes must be asked as an early user.
+- [ ] **33. You: turn the choose-a-plan window on.** Add `SHAPER_PLAN_CHOICE` in Vercel, value `1`, Production only, then make a new deploy. Skip this if step 23 showed something wrong. It comes after step 31 because each account is asked once, and somebody who signed up in those minutes must be asked as an early user.
 
   You should see nothing yourself: your own account is never asked.
 - [ ] **34. You: clear the old Pro tags.** Nothing waits for this, so any day will do. In Clerk, **Production**, open each account that has the tag, about a dozen. Under **Public metadata**, delete only `"plan": "pro"`. On your own account, leave `"role": "founder"`. If you miss one, nothing happens.
@@ -265,13 +268,15 @@ At **about 7 AM Pacific**. Steps 26 to 33 take about 40 minutes, and buying one 
 On your phone, with your computer beside it. Use a **new** account, never your own, and a real card.
 
 - [ ] **35. You: sign up on your phone.** Did the code reach your inbox, or spam? Write it down: ____________
+
+  The choose-a-plan window opens. Press **Start on the FAIR Plan**. It goes, and it doesn't ask this account again. If you left out step 33, no window opens.
 - [ ] **36. You: sign in to the same new account on your computer,** in a private window (Shift, Command and N), because your usual one is signed in as you. Open a board, then TEMPLATE, then Print Template. **One Long Sheet** has a padlock.
 - [ ] **37. You: buy the EPIC plan by the month, on the phone.** Open Pricing from the foot of the home page. Press **Monthly**, then **Choose EPIC Plan**. It is $15.00 a month, plus tax if there is any. This account pays the normal price: it is new.
 
   You should see: "You're on the EPIC plan" on the phone. On the computer, click on another app and back. The padlock is gone.
 
   If you were charged and nothing opened, tell the agent at once. Then look at Stripe, **Webhooks**, your address, **Event deliveries**. "Failed" there most often means the signing secret in Vercel is wrong. Copy it again, make a new deploy, and press **Resend** on the failed ones.
-- [ ] **38. You: check three things.**
+- [ ] **38. You: check four things.**
   - Stripe, **Event deliveries**: every message says Delivered.
   - The receipt in your inbox: the price, that it renews, how to cancel, and the refund rule. If one is missing, tell the agent. The plan for an email of our own is written and waits for that. You decide whether selling goes on meanwhile.
   - If the receipt links to Stripe's own page for the plan (it may be called Link), open it. It must not let you change the plan or its price there. If it does, tell the agent.
@@ -291,13 +296,14 @@ If something is badly wrong with plans on, edit `SHAPER_TIERS_LIVE` back to `int
 - **Anyone who has bought is still being charged by Stripe.** Their features work, but Your plan is closed, so they can't cancel in the app. Cancel the plan in Stripe by hand the same day, refund it, and write to them. **Never delete a customer in Stripe to end a plan.** Cancel the plan.
 - The early users keep their marks and their days. Before you turn plans on again on a later day, ask the agent. The free month may need to move, and that isn't safe once somebody has paid.
 
-If only the window is wrong, delete `SHAPER_PLAN_CHOICE` and make a new deploy. Plans stay on.
+If only the window is wrong, delete `SHAPER_PLAN_CHOICE` in Vercel and make a new deploy. Plans stay on. If you turn plans off, the window stops by itself.
 
 ## The month after
 
 - [ ] **Every day for the first week:** look at support@ and at Stripe's failed payments.
 - [ ] **Stripe asks you about a refund:** answer within 48 hours, or it may give it by itself.
 - [ ] **A note says "two plans on one account":** end the GOOD plan in Stripe before February 4. If you don't, both are charged.
+- [ ] **A note says "payment taken for a plan, but no account holds this customer":** somebody paid while their account was being deleted. Search Stripe for the customer the note names, cancel the plan and refund it.
 - [ ] **A full refund ends the whole plan.** To let somebody keep it, refund only a part.
 - [ ] **Somebody asks for a copy of what they agreed to:** send it within five days.
 - [ ] **January 17:** the new terms reach everyone. Nothing to do.
