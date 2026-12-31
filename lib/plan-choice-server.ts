@@ -41,7 +41,7 @@ function plansFor(askedAs: AskedAs, early: EarlyUserView | null): OfferedPlan[] 
 }
 
 /** What the window is drawn from, or null where an early user's days or prices are not all there. */
-function askOf(askedAs: AskedAs, early: EarlyUserView | null, saidYesToEmail: boolean): PlanChoiceAsk | null {
+function askOf(askedAs: AskedAs, early: EarlyUserView | null, saidYesToEmail: boolean | null): PlanChoiceAsk | null {
   if (askedAs === "everyone") return { askedAs, days: null, plans: plansFor(askedAs, early), saidYesToEmail };
   if (early === null || early.freeUntil === null || early.halfPriceUntil === null || early.cents === null) return null;
   return { askedAs, days: { freeUntil: early.freeUntil, halfPriceUntil: early.halfPriceUntil }, plans: plansFor(askedAs, early), saidYesToEmail };
@@ -50,8 +50,8 @@ function askOf(askedAs: AskedAs, early: EarlyUserView | null, saidYesToEmail: bo
 async function playedAsk({ state, saidYes }: PlayedPlanChoice): Promise<PlanChoiceAsk | null> {
   if (state === "answered") return null;
   const early = await resolveEarlyUser();
-  if (state === "everyone") return askOf("everyone", early, saidYes === true);
-  return askOf("early", early?.freeUntil ? early : pretendEarlyUser(new Date()), saidYes === true);
+  if (state === "everyone") return askOf("everyone", early, saidYes);
+  return askOf("early", early?.freeUntil ? early : pretendEarlyUser(new Date()), saidYes);
 }
 
 /** Said in the server's log when it could not be told whether to ask. One fixed sentence: no id and no error text. */
@@ -65,7 +65,7 @@ export async function resolvePlanChoiceAskNow(): Promise<PlanChoiceAsk | null> {
     const asked = await askedNow();
     if (asked === null) return null;
     const [early, last] = await Promise.all([resolveEarlyUser(), latestEmailAnswer(db, asked.userId)]);
-    return askOf(asked.askedAs, early, last?.saidYes === true);
+    return askOf(asked.askedAs, early, last?.saidYes ?? null);
   } catch (error) {
     // Next's own signal that a page can't be built ahead of time is not a failed read.
     unstable_rethrow(error);

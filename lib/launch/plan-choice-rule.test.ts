@@ -148,7 +148,7 @@ describe("cw2, cw3. the server's answer", () => {
       askedAs: "early",
       days: { freeUntil: "2027-02-04T15:00:00.000Z", halfPriceUntil: "2027-03-05T15:00:00.000Z" },
       plans: [{ tier: "high", name: TIER_NAMES.high, cents: foundersCents("high", "month"), usualCents: TIER_PRICE_CENTS.high.month }],
-      saidYesToEmail: false,
+      saidYesToEmail: null,
     });
     expect(kept.reads.sort()).toEqual([`choice ${ID}`, `email ${ID}`]);
   });
@@ -156,7 +156,7 @@ describe("cw2, cw3. the server's answer", () => {
   it("everyone else: both paid plans at the usual price, and no days", async () => {
     account("free");
     const usual = (tier: "low" | "high") => ({ tier, name: TIER_NAMES[tier], cents: TIER_PRICE_CENTS[tier].month, usualCents: null });
-    expect(await resolvePlanChoiceAskNow()).toEqual({ askedAs: "everyone", days: null, plans: [usual("low"), usual("high")], saidYesToEmail: false });
+    expect(await resolvePlanChoiceAskNow()).toEqual({ askedAs: "everyone", days: null, plans: [usual("low"), usual("high")], saidYesToEmail: null });
   });
 
   it("an early user whose free month is over is asked as everyone else, at the prices the pricing page shows them", async () => {
@@ -167,9 +167,9 @@ describe("cw2, cw3. the server's answer", () => {
     expect(ask?.plans.map(({ cents, usualCents }) => [cents, usualCents])).toEqual((["low", "high"] as const).map((tier) => [foundersCents(tier, "month"), TIER_PRICE_CENTS[tier].month]));
   });
 
-  it("the last email answer is handed on when it was yes, and only then", async () => {
+  it("the last email answer is handed on, yes or no, and an account never asked has none", async () => {
     account("free");
-    for (const [email, said] of [[{ saidYes: true }, true], [{ saidYes: false }, false], [null, false]] as const) {
+    for (const [email, said] of [[{ saidYes: true }, true], [{ saidYes: false }, false], [null, null]] as const) {
       kept.email = email;
       expect((await resolvePlanChoiceAskNow())?.saidYesToEmail).toBe(said);
     }
@@ -244,6 +244,7 @@ describe("cw2, cw3. the server's answer", () => {
     expect((await plays("everyone"))?.plans.map(({ cents }) => cents)).toEqual([TIER_PRICE_CENTS.low.month, TIER_PRICE_CENTS.high.month]);
     expect((await plays("everyone_yes"))?.saidYesToEmail).toBe(true);
     expect((await plays("early_no"))?.saidYesToEmail).toBe(false);
+    expect((await plays("early"))?.saidYesToEmail).toBeNull();
     expect(await plays("answered")).toBeNull();
     expect(await plays("anything")).toBeNull();
     expect(kept.reads).toEqual([]);

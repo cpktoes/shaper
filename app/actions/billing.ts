@@ -60,7 +60,7 @@
  * on. Anyone can call it at any time; it can only ever write what Stripe says about the caller's own customer.
  *
  * **Reading a plan back is limited for each account.** `refreshMyPlan` asks Stripe on every call, so one account may
- * make it `PLAN_READ_LIMIT` times in `PLAN_READ_WINDOW_MS` and no more. A shaper coming back from paying uses five at
+ * make it `PLAN_READ_LIMIT` times in `PLAN_READ_WINDOW_MS` and no more. A shaper coming back from paying uses eight at
  * most, so nobody paying ever meets it. Once met, the answer comes from the account's own stored record instead: the
  * plan it holds, or "try again", and never that there is no plan. The count is kept in this server copy's memory, as
  * the Contact form's is (`lib/rate-limit/visitor-window.ts` says what that does and does not hold back).

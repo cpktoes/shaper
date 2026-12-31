@@ -21,7 +21,13 @@
  * again with that line under the button and the free choice still in it.
  *
  * **The box about news and offers is a question of its own and never required.** It starts unticked, or as the shaper's
- * own last answer. Whatever is pressed keeps its state with it, yes or no; Compare the Plans keeps nothing.
+ * own last answer. Whatever is pressed keeps its state with it, yes or no, when they touched it or have never answered.
+ * A box they left alone is not a new answer: this window may have stood open while they changed their mind in another
+ * tab, and then the newer answer stands (32-REVIEW-SCREENS IN-02). Compare the Plans keeps nothing.
+ *
+ * **One thing at a time.** It waits while the Pick a display name box is up, by that box's own rule
+ * (`shouldAskDisplayName`), and while a board is named and saved for the first time (`holdPlanChoice`). It opens by itself
+ * once they are answered, in the same visit.
  *
  * **Where it stays shut:** on the order form's page, and on the way back from Stripe's page.
  *
@@ -34,6 +40,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { answerPlanChoice } from "@/app/actions/plan-choice";
+import { useCommunity } from "@/components/community-provider";
 import { LOCK_EDGE } from "@/components/locks/plan-lock-dialog";
 import { PlanButton } from "@/components/pricing/plan-button";
 import { Button } from "@/components/ui/button";
@@ -42,11 +49,12 @@ import { lastWholeDayText } from "@/lib/entitlements/founding";
 import type { PaidTierId } from "@/lib/entitlements/tier-table";
 import { CHOOSE_PLAN_COPY, EMAIL_BOX_STARTS_TICKED } from "@/lib/launch/choose-plan-copy";
 import { FREE_CHOICE, type OfferedPlan, type PlanChoiceAsk, type PlanPress } from "@/lib/launch/plan-choice-rule";
-import { planChoiceShut, reopenPlanChoice, shutPlanChoice, subscribeToPlanChoice } from "@/lib/launch/plan-choice-visit";
+import { planChoiceHeld, planChoiceShut, reopenPlanChoice, shutPlanChoice, subscribeToPlanChoice } from "@/lib/launch/plan-choice-visit";
 import { agreementRequest, lineUnderPlan, subscribeToAgreementRequests } from "@/lib/pricing/choose-plan";
 import { priceText } from "@/lib/pricing/price-text";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
+import { shouldAskDisplayName } from "@/lib/shop/display-name-choice";
 import { cn } from "@/lib/utils";
 
 const { early: EARLY, everyone: EVERYONE, email: EMAIL } = CHOOSE_PLAN_COPY;
@@ -69,23 +77,24 @@ const FREE_COLOURS = {
 
 /** What the server draws, and the browser's first draw to match it: nothing yet. See the header. */
 const shutOnTheServer = () => true;
+const heldOnTheServer = () => false;
 const noRequest = () => null;
 const noLine = () => null;
 
-/** Keeps an answer. The window never waits for it, and a failure is nothing a shaper has to act on. */
-function keep(pressed: PlanPress, saidYes: boolean): void {
+/** Keeps an answer; `saidYes` is null when the box gave none. The window never waits for it, and a failure is nothing a shaper has to act on. */
+function keep(pressed: PlanPress, saidYes: boolean | null): void {
   void answerPlanChoice(pressed, saidYes).catch(() => {});
 }
 
 /** A press on a paid plan's button in this window. `request` is the payment window's own number for it, once it is asked for. */
 interface PaidPress {
   tier: PaidTierId;
-  saidYes: boolean;
+  saidYes: boolean | null;
   request: number | null;
 }
 
 /** Follows a paid press: the payment window asked for, or a line under the button in its place. Answers what notes one. */
-function usePaidPress(): (tier: PaidTierId, saidYes: boolean) => void {
+function usePaidPress(): (tier: PaidTierId, saidYes: boolean | null) => void {
   const press = useRef<PaidPress | null>(null);
   useEffect(
     () =>
@@ -112,6 +121,12 @@ function usePaidPress(): (tier: PaidTierId, saidYes: boolean) => void {
   }, []);
 }
 
+/** True while the Pick a display name box is up (`components/community/display-name-dialog.tsx`), by the rule that opens it. */
+function useNaming(): boolean {
+  const { handoff, displayName, askedByServer } = useCommunity();
+  return shouldAskDisplayName(handoff.kind === "signed-in" ? { kind: "signed-in", nameRead: handoff.nameRead, displayName, askedByServer } : { kind: "signed-out" });
+}
+
 export function ChoosePlanWindow({ ask }: { /** The server's answer, or null for nothing to ask. */ ask: PlanChoiceAsk | null }) {
   return ask === null ? null : <Asked ask={ask} />;
 }
@@ -119,19 +134,25 @@ export function ChoosePlanWindow({ ask }: { /** The server's answer, or null for
 function Asked({ ask }: { ask: PlanChoiceAsk }) {
   const page = usePathname();
   const shut = useSyncExternalStore(subscribeToPlanChoice, planChoiceShut, shutOnTheServer);
+  const held = useSyncExternalStore(subscribeToPlanChoice, planChoiceHeld, heldOnTheServer);
+  const naming = useNaming();
   const paying = useSyncExternalStore(subscribeToAgreementRequests, agreementRequest, noRequest) !== null;
-  // Kept here and not in the window, so it is as it was left if the window stands again.
-  const [saidYes, setSaidYes] = useState(EMAIL_BOX_STARTS_TICKED || ask.saidYesToEmail);
+  // The box as the shaper left it, or null until they touch it. Kept here and not in the window, so it is as it was if the
+  // window stands again.
+  const [touched, setTouched] = useState<boolean | null>(null);
+  const saidYes = touched ?? ask.saidYesToEmail ?? EMAIL_BOX_STARTS_TICKED;
+  // Their answer, or null for none: they have answered before, and left the box alone.
+  const answer = ask.saidYesToEmail === null ? saidYes : touched;
   const notePaidPress = usePaidPress();
   const title = useRef<HTMLHeadingElement | null>(null);
 
   const chooseFree = () => {
     shutPlanChoice();
-    keep(FREE_CHOICE[ask.askedAs], saidYes);
+    keep(FREE_CHOICE[ask.askedAs], answer);
   };
 
   return (
-    <Dialog open={!shut && !paying && page !== ORDER_FORM_PAGE} disablePointerDismissal>
+    <Dialog open={!shut && !held && !naming && !paying && page !== ORDER_FORM_PAGE} disablePointerDismissal>
       <DialogContent
         data-print-hide
         data-choose-plan={ask.askedAs}
@@ -148,7 +169,7 @@ function Asked({ ask }: { ask: PlanChoiceAsk }) {
         <DialogTitle ref={title} tabIndex={-1} className="text-lg leading-snug font-bold text-surf-ink outline-none">
           {ask.askedAs === "early" ? EARLY.title : EVERYONE.title}
         </DialogTitle>
-        <Choices ask={ask} saidYes={saidYes} onSaidYes={setSaidYes} onFree={chooseFree} onPaid={(tier) => notePaidPress(tier, saidYes)} />
+        <Choices ask={ask} saidYes={saidYes} onSaidYes={setTouched} onFree={chooseFree} onPaid={(tier) => notePaidPress(tier, answer)} />
         <Link
           href={PRICING_ROUTE}
           data-choose-plan-compare

@@ -10,13 +10,16 @@ import { priceText } from "../lib/pricing/price-text";
 import { PRICING_COPY } from "../lib/pricing/pricing-copy";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
 import { billingStandIn, builtOnce, noLiveReload, onStandInPage, standInBack } from "./helpers/billing";
+import { finishSignIn, standInClerk } from "./helpers/clerk";
 import { hideDevBadge } from "./helpers/dev-badge";
+import { displayNameDialog, noDisplayName, projectName } from "./helpers/display-name";
 import { asEarlyUser } from "./helpers/early";
 import { dismissStrips, openPreset } from "./helpers/guide";
 import { storedOpenBoard } from "./helpers/open-board";
 import { expectKept, freeChoice, planChoice, planWindow } from "./helpers/plan-choice";
-import { asShaper, asUnreadable } from "./helpers/plan";
+import { asShaper, asUnreadable, asVisitor } from "./helpers/plan";
 import { goToScreen, screenHref } from "./helpers/screens";
+import { shopStandIn } from "./helpers/shop";
 
 /**
  * The choose-a-plan window (Phase 32, plan 32-06; D-11, D-12, D-14), on a computer, an iPhone and an Android phone. From
@@ -26,7 +29,7 @@ import { goToScreen, screenHref } from "./helpers/screens";
  * This suite has no real session, so the window is only ever there for a test that plays it (`planChoice` in
  * `e2e/helpers/plan-choice.ts`). Who is asked on the live site is held in `lib/launch/plan-choice-rule.test.ts`, what is
  * kept in `lib/launch/plan-choice-action.test.ts`, and the words in `lib/launch/words-page-32.test.ts`. The names cw4 to
- * cw18 are the plan's.
+ * cw18 are the plan's; cw19 on came with the review of the window (32-REVIEW-SCREENS.md).
  */
 
 /** A page's first visit is built by the development server on the way. */
@@ -95,6 +98,7 @@ async function daysOf(page: Page): Promise<{ free: string; half: string }> {
 test.describe("the choose-a-plan window (plan 32-06)", () => {
   test.beforeEach(async ({ page }) => {
     test.setTimeout(300_000);
+    page.setDefaultTimeout(60_000);
     await quiet(page);
   });
 
@@ -261,6 +265,28 @@ test.describe("the choose-a-plan window (plan 32-06)", () => {
     await expectKept(last, "early", false);
   });
 
+  test("cw21. a window left open never turns a newer no back into a yes: only a box the shaper touched is an answer", async ({ page }) => {
+    await asEarlyUser(page, "early-free");
+    await planChoice(page, "early", true);
+    await openAsked(page, HOME);
+    await expect(emailBox(page)).toBeChecked();
+    // In another tab they turn emails off; this one still shows the box ticked from their earlier yes.
+    await planChoice(page, "early", false);
+    await press(freeChoice(page));
+    await expectKept(page, "answered", false);
+
+    // The same box, touched and left as it was: that is their answer.
+    const next = await nextVisit(page);
+    await planChoice(next, "early", true);
+    await openAsked(next, HOME);
+    await press(emailBox(next));
+    await press(emailBox(next));
+    await expect(emailBox(next)).toBeChecked();
+    await planChoice(next, "early", false);
+    await press(freeChoice(next));
+    await expectKept(next, "answered", true);
+  });
+
   test("cw13. a plan left unbought: nothing more is asked in that visit, on the way back from Stripe's page or after, and the next visit asks again with the box as it was", async ({ page }) => {
     await builtOnce(page, RAILS, HOME);
     await asShaper(page, "free");
@@ -397,6 +423,75 @@ test.describe("the choose-a-plan window (plan 32-06)", () => {
     await expectKept(page, "answered", true);
   });
 
+  test("cw19. a shaper with no display name is asked for that first, and for a plan straight after it, with nothing loaded again", async ({ page }, testInfo) => {
+    for (const path of [HOME, RAILS]) {
+      const tab = await nextVisit(page);
+      await tab.context().clearCookies();
+      await shopStandIn(tab, "free");
+      await noDisplayName(tab);
+      await asEarlyUser(tab, "early-free");
+      await planChoice(tab, "early");
+      await open(tab, path);
+      await expect(displayNameDialog(tab)).toBeVisible(SERVER);
+      await expectNoWindow(tab, `${path}, over the name box`);
+      await tab.evaluate(() => Object.assign(window, { sameLoad: true }));
+      await pickDisplayName(tab, projectName(testInfo, "Plan Asker"));
+
+      await expect(planWindow(tab)).toBeVisible(SERVER);
+      await expect(planWindow(tab).getByRole("heading", { name: EARLY.title })).toBeFocused();
+      expect(await tab.evaluate(() => "sameLoad" in window), "nothing was loaded again").toBe(true);
+      await press(freeChoice(tab));
+      await expect(planWindow(tab)).toHaveCount(0);
+      await expect(displayNameDialog(tab)).toHaveCount(0);
+      await expectKept(tab, "answered", false);
+      await tab.close();
+    }
+  });
+
+  test("cw20. somebody who signs up by pressing Save names the board and themselves, and is asked for a plan once the board is saved", async ({ page }, testInfo) => {
+    const BOARD = "Sign Up Fish";
+    await standInClerk(page, { signedIn: false });
+    await asVisitor(page);
+    await openPreset(page, "fish", "TEMPLATE");
+    const signInCard = page.locator("[data-sign-in-start]");
+    await expect(async () => {
+      if (!(await signInCard.isVisible())) await press(page.getByRole("button", { name: "Save Board", exact: true }));
+      await expect(signInCard).toBeVisible({ timeout: 3_000 });
+    }).toPass(SERVER);
+
+    // The account is made: no name yet, no plan chosen, and the save they pressed goes on by itself.
+    await asShaper(page, "free");
+    await billingStandIn(page, "none");
+    await shopStandIn(page, "free");
+    await noDisplayName(page);
+    await planChoice(page, "everyone");
+    const saves = await firstSaves(page, BOARD);
+    await finishSignIn(page, "sign-up");
+    const boardName = page.locator("#board-name-input");
+    await expect(boardName).toBeVisible(SERVER);
+    await expect(displayNameDialog(page)).toHaveCount(1, SERVER);
+    await expectNoWindow(page, "over the two name boxes");
+
+    // The board's own name, which the server can't keep until the shaper has one.
+    await boardName.fill(BOARD);
+    await press(page.getByRole("dialog", { name: "Name this board" }).getByRole("button", { name: "Save", exact: true }));
+    await expect(boardName).toHaveCount(0, SERVER);
+    expect(saves.sent()).toBe(1);
+    await expectNoWindow(page, "over the display name box");
+    await pickDisplayName(page, projectName(testInfo, "Saver"));
+
+    // The save goes again by itself, and still nothing is asked until it has landed.
+    await expect.poll(saves.sent, SERVER).toBe(2);
+    await expectNoWindow(page, "while the board is being saved");
+    saves.land();
+    await expect(planWindow(page)).toBeVisible(SERVER);
+    await expect(page.getByText("Saved", { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await press(freeChoice(page));
+    await expect(planWindow(page)).toHaveCount(0);
+    await expectKept(page, "answered", false);
+    expect(saves.sent()).toBe(2);
+  });
+
   test("cw8. with nothing to ask there is no window, for a visitor, for a shaper and for one who has answered", async ({ page }) => {
     const none = async (who: string) => {
       for (const path of [HOME, RAILS]) {
@@ -455,6 +550,34 @@ async function expectWhole(page: Page, { width, height }: { width: number; heigh
     expect(found.y + found.height, name).toBeLessThanOrEqual(frame.y + frame.height + 0.5);
     expect(await control.evaluate((el) => el.scrollWidth <= el.clientWidth), `${name}: its words are whole`).toBe(true);
   }
+}
+
+/** Gives the display name the box asks for, and waits until the box has gone. */
+async function pickDisplayName(page: Page, name: string): Promise<void> {
+  const box = displayNameDialog(page);
+  await box.locator("[data-display-name-dialog-field]").fill(name);
+  await press(box.locator("[data-display-name-dialog-save]"));
+  await expect(box).toHaveCount(0, SERVER);
+}
+
+/**
+ * Plays the server's answers to a first save under this name, in the form Next sends an action's answer in: this suite has
+ * no database. The first is refused, as the real one is for an account with no display name; the next lands once told to.
+ */
+async function firstSaves(page: Page, name: string): Promise<{ sent: () => number; land: () => void }> {
+  let sent = 0;
+  let land: () => void = () => undefined;
+  const landed = new Promise<void>((resolve) => (land = resolve));
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST" || request.headers()["next-action"] === undefined || !(request.postData() ?? "").includes(name)) return route.fallback();
+    sent += 1;
+    const refused = sent === 1;
+    if (!refused) await landed;
+    const answer = refused ? { ok: false, reason: "no-display-name" } : { ok: true, id: "00000000-0000-4000-8000-000000000032", isPublic: true };
+    await route.fulfill({ status: 200, contentType: "text/x-component", body: `0:{"a":"$@1","f":"","q":"","i":false}\n1:${JSON.stringify(answer)}\n` });
+  });
+  return { sent: () => sent, land };
 }
 
 /** The window is still there, once it has had time to go. */

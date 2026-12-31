@@ -31,6 +31,9 @@
  * Everything this button waits for belongs to the board it was about (Phase 28): it stays on the page while the shaper
  * opens another board, so "Saving…", "Not saved", the name box and a save waiting for a display name each go with the
  * store's `boardOnScreen` number and read as off for any other board. The board now on screen always has a clean Save.
+ *
+ * While a first save is on its way, or waits for a display name, the choose-a-plan window waits too (Phase 32): somebody
+ * who signs up by pressing Save has their board saved before they are asked for a plan.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -44,6 +47,7 @@ import { useDesign } from "@/components/design/design-store";
 import { useRackFullCheck } from "@/components/design/use-rack-full-check";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { setModelLocked } from "@/app/design/actions";
+import { holdPlanChoice } from "@/lib/launch/plan-choice-visit";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { BlockedNameError, BoardLimitError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
 
@@ -81,6 +85,10 @@ export function SaveButton() {
   // would be saved under the old one's name. (The store only ever refuses a save while its board is on screen.)
   const resumeSaveAfterName = useRef<string | null>(null);
   const resumeSaveBoard = useRef(boardOnScreen);
+  // The board whose first save waits for that name, or null: with a save on its way, it keeps the choose-a-plan window back.
+  const [waitsForName, setWaitsForName] = useState<number | null>(null);
+  const firstSaveUnfinished = savingThisBoard || waitsForName === boardOnScreen;
+  useEffect(() => (firstSaveUnfinished ? holdPlanChoice() : undefined), [firstSaveUnfinished]);
   // The board on screen as it is after a wait, not as it was at the press.
   const boardNow = useRef(boardOnScreen);
   useEffect(() => {
@@ -117,6 +125,7 @@ export function SaveButton() {
       await saveForFirstTime(name);
     } catch (error) {
       if (error instanceof NoDisplayNameError) resumeSaveAfterName.current = name;
+      if (error instanceof NoDisplayNameError) setWaitsForName(board);
       throw error;
     } finally {
       setFirstSaveInFlight((prev) => (prev === board ? null : prev));
@@ -195,6 +204,7 @@ export function SaveButton() {
     const waiting = resumeSaveAfterName.current;
     if (displayName !== null && !askedByServer && waiting !== null) {
       resumeSaveAfterName.current = null;
+      setWaitsForName(null);
       setFirstSaveError(null);
       runFirstSave(waiting).catch((error: unknown) => settleFirstSaveFailure(error, waiting));
     }

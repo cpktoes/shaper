@@ -28,9 +28,12 @@
  * Phase 28 (D-06): on a plan with a number of boards, one more line says which one this will be, every time: "This will
  * be board 2 of 3." `useBoardNumberLine` owns the count and the words, and hands over the room to hold for them. With no
  * room left, or a count that can't be read, the line stays empty; with no limit in force it does not exist at all.
+ *
+ * Phase 32: while this box is open the choose-a-plan window waits (`holdPlanChoice`), so it never opens over a board that
+ * is being saved for somebody who has just signed up.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Dialog,
@@ -48,6 +51,7 @@ import { countedPrivateAllowance } from "@/components/setup/rack-config";
 import { usePrivateCount } from "@/components/setup/use-private-count";
 import { lockTierOf } from "@/lib/entitlements/lock";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
+import { holdPlanChoice } from "@/lib/launch/plan-choice-visit";
 import { saveBoxLead, SHOP_COPY } from "@/lib/shop/shop-copy";
 import { BlockedNameError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
 import { BoardLimitError } from "@/lib/shop/shop-refusal";
@@ -102,6 +106,7 @@ export function BoardNamePrompt({
     allowance,
     used,
   });
+  useEffect(() => (open ? holdPlanChoice() : undefined), [open]);
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string | null>(initialError);
   const [saving, setSaving] = useState(false);

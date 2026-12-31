@@ -77,6 +77,8 @@ const naming = shouldAskDisplayName(
 
 Add one browser test with the no-name cookie and the window's cookie together.
 
+**Mended** (5370df1f, 2026-12-30): the window waits while the name box is up, by that box's own rule, and opens by itself once the name is given, in the same visit with no reload. It waits for a board's first save too: while the board is being named, while that save is on its way, and while the save waits for a display name. So somebody who signs up by pressing Save names the board and themselves, sees it saved, and is then asked for a plan. Browser tests cw19 and cw20 walk both, on a computer and an iPhone.
+
 ### WR-02: After five "try again" answers, the page is never read again, so a paid plan can stay locked on the screen
 
 **Classification:** WARNING. **Mend before Monday.**
@@ -94,6 +96,8 @@ return BILLING_COPY.stillChecking;
 
 Better, ask two or three more times at 10, 20 and 40 seconds behind the note, and read the page again on the first plan.
 
+**Mended** (610dd7db, 2026-12-30): after the first five tries the page asks three times more, 10, 30 and 70 seconds after the note shows, and stops at the first plan. Whatever the last one says, the page is read again once. That is eight reads at most for a return, under the limit of thirty in ten minutes. It goes on while the shaper walks between the app's pages, and nothing is left running once the app is left. A closed note stays closed. When the first answer names the plan, nothing is different. Nothing under `lib/billing` changed. Browser tests r6b and r6c.
+
 ## Info
 
 ### IN-01: Undo still works on the board behind the window
@@ -108,6 +112,8 @@ Better, ask two or three more times at 10, 20 and 40 seconds behind the note, an
 **The road:** A shaper said yes earlier, so the window opens with the box ticked. In a second tab they turn emails off in App Default Settings. Back in the first tab they press the free choice, and a new yes is kept. They did press a button under a ticked box, but it was ticked for them from an answer they had taken back. The other way round, an open window can turn a new yes into a no, which harms nobody.
 **This is the only road found where a yes is kept that the shaper didn't mean.**
 **Fix:** send what the box started as with the press. If it wasn't touched and the newest stored answer now differs, keep the stored one.
+
+**Mended** (ce4ee3e2, 2026-12-30): the box's answer is sent only when the shaper touched the box, or has never answered. A box left alone sends none, and the last answer stands. Browser test cw21.
 
 ### IN-03: The words kept are the server's, not the ones the browser showed
 

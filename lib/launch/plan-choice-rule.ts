@@ -76,8 +76,8 @@ export interface PlanChoiceAsk {
   /** The end of the free month and of the 60 days, as instants, for an early user. The screen names the last whole day of each. */
   readonly days: { readonly freeUntil: string; readonly halfPriceUntil: string } | null;
   readonly plans: readonly OfferedPlan[];
-  /** The account's last answer about email was yes. */
-  readonly saidYesToEmail: boolean;
+  /** The account's last answer about email, or null for an account that has never answered. */
+  readonly saidYesToEmail: boolean | null;
 }
 
 /**
