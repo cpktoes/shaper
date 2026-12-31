@@ -23,6 +23,10 @@
  * **The box about news and offers is a question of its own and never required.** It starts unticked, or as the shaper's
  * own last answer. Whatever is pressed keeps its state with it, yes or no; Compare the Plans keeps nothing.
  *
+ * **One thing at a time.** It waits while the Pick a display name box is up, by that box's own rule
+ * (`shouldAskDisplayName`), and while a board is named and saved for the first time (`holdPlanChoice`). It opens by itself
+ * once they are answered, in the same visit.
+ *
  * **Where it stays shut:** on the order form's page, and on the way back from Stripe's page.
  *
  * On a small screen it is never taller than the screen and scrolls inside itself, and it starts at its title. Every word
@@ -34,6 +38,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { answerPlanChoice } from "@/app/actions/plan-choice";
+import { useCommunity } from "@/components/community-provider";
 import { LOCK_EDGE } from "@/components/locks/plan-lock-dialog";
 import { PlanButton } from "@/components/pricing/plan-button";
 import { Button } from "@/components/ui/button";
@@ -42,11 +47,12 @@ import { lastWholeDayText } from "@/lib/entitlements/founding";
 import type { PaidTierId } from "@/lib/entitlements/tier-table";
 import { CHOOSE_PLAN_COPY, EMAIL_BOX_STARTS_TICKED } from "@/lib/launch/choose-plan-copy";
 import { FREE_CHOICE, type OfferedPlan, type PlanChoiceAsk, type PlanPress } from "@/lib/launch/plan-choice-rule";
-import { planChoiceShut, reopenPlanChoice, shutPlanChoice, subscribeToPlanChoice } from "@/lib/launch/plan-choice-visit";
+import { planChoiceHeld, planChoiceShut, reopenPlanChoice, shutPlanChoice, subscribeToPlanChoice } from "@/lib/launch/plan-choice-visit";
 import { agreementRequest, lineUnderPlan, subscribeToAgreementRequests } from "@/lib/pricing/choose-plan";
 import { priceText } from "@/lib/pricing/price-text";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
+import { shouldAskDisplayName } from "@/lib/shop/display-name-choice";
 import { cn } from "@/lib/utils";
 
 const { early: EARLY, everyone: EVERYONE, email: EMAIL } = CHOOSE_PLAN_COPY;
@@ -69,6 +75,7 @@ const FREE_COLOURS = {
 
 /** What the server draws, and the browser's first draw to match it: nothing yet. See the header. */
 const shutOnTheServer = () => true;
+const heldOnTheServer = () => false;
 const noRequest = () => null;
 const noLine = () => null;
 
@@ -112,6 +119,12 @@ function usePaidPress(): (tier: PaidTierId, saidYes: boolean) => void {
   }, []);
 }
 
+/** True while the Pick a display name box is up (`components/community/display-name-dialog.tsx`), by the rule that opens it. */
+function useNaming(): boolean {
+  const { handoff, displayName, askedByServer } = useCommunity();
+  return shouldAskDisplayName(handoff.kind === "signed-in" ? { kind: "signed-in", nameRead: handoff.nameRead, displayName, askedByServer } : { kind: "signed-out" });
+}
+
 export function ChoosePlanWindow({ ask }: { /** The server's answer, or null for nothing to ask. */ ask: PlanChoiceAsk | null }) {
   return ask === null ? null : <Asked ask={ask} />;
 }
@@ -119,6 +132,8 @@ export function ChoosePlanWindow({ ask }: { /** The server's answer, or null for
 function Asked({ ask }: { ask: PlanChoiceAsk }) {
   const page = usePathname();
   const shut = useSyncExternalStore(subscribeToPlanChoice, planChoiceShut, shutOnTheServer);
+  const held = useSyncExternalStore(subscribeToPlanChoice, planChoiceHeld, heldOnTheServer);
+  const naming = useNaming();
   const paying = useSyncExternalStore(subscribeToAgreementRequests, agreementRequest, noRequest) !== null;
   // Kept here and not in the window, so it is as it was left if the window stands again.
   const [saidYes, setSaidYes] = useState(EMAIL_BOX_STARTS_TICKED || ask.saidYesToEmail);
@@ -131,7 +146,7 @@ function Asked({ ask }: { ask: PlanChoiceAsk }) {
   };
 
   return (
-    <Dialog open={!shut && !paying && page !== ORDER_FORM_PAGE} disablePointerDismissal>
+    <Dialog open={!shut && !held && !naming && !paying && page !== ORDER_FORM_PAGE} disablePointerDismissal>
       <DialogContent
         data-print-hide
         data-choose-plan={ask.askedAs}

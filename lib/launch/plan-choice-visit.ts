@@ -7,6 +7,11 @@
  * - **The way back from Stripe's page.** That page's address carries a mark (`lib/billing/return-path.ts`), and the app
  *   takes it off at once, often before this window is awake. So the address this load came with is read from the
  *   browser's own record of the load, which nothing changes. The window stays shut for as long as that page is open.
+ *
+ * And one thing keeps it waiting: a board's first save. The box that asks for the board's name holds it back while it is
+ * open (`components/setup/board-name-prompt.tsx`), and so does a first save that is on its way or waits for a display name
+ * (`components/design/save-button.tsx`). So somebody who signs up by pressing Save has their board saved first. The window
+ * then opens by itself.
  */
 
 import { PLAN_MARK, planMarkOf } from "@/lib/billing/return-path";
@@ -15,6 +20,8 @@ export const PLAN_CHOICE_ANSWERED_KEY = "shaper-choose-plan-answered";
 const ANSWERED = "yes";
 
 let answeredHere = false;
+/** How many boxes are holding the window back at this moment. */
+let holds = 0;
 const listeners = new Set<() => void>();
 
 function changed(): void {
@@ -70,6 +77,24 @@ export function reopenPlanChoice(): void {
     // Nothing was kept.
   }
   changed();
+}
+
+/** Holds the window back until the function this answers is called. Calling that twice lets go once. */
+export function holdPlanChoice(): () => void {
+  let holding = true;
+  holds += 1;
+  changed();
+  return () => {
+    if (!holding) return;
+    holding = false;
+    holds -= 1;
+    changed();
+  };
+}
+
+/** True while something else is being asked, which the window waits for. */
+export function planChoiceHeld(): boolean {
+  return holds > 0;
 }
 
 /** Tells a listener about every change above. Answers the function that stops it. */

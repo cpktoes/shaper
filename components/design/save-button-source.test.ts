@@ -50,6 +50,14 @@ describe("save-button.tsx: what Save is waiting for belongs to the board it was 
     expect(forgets).toBeLessThan(SOURCE.indexOf("const waiting = resumeSaveAfterName.current;"));
   });
 
+  it("holds the choose-a-plan window back while this board's first save is on its way or waits for a display name (Phase 32)", () => {
+    expect(SOURCE).toMatch(/const firstSaveUnfinished = savingThisBoard \|\| waitsForName === boardOnScreen;/);
+    expect(SOURCE).toMatch(/useEffect\(\(\) => \(firstSaveUnfinished \? holdPlanChoice\(\) : undefined\), \[firstSaveUnfinished\]\);/);
+    expect(bodyOf("runFirstSave")).toMatch(/if \(error instanceof NoDisplayNameError\) setWaitsForName\(board\);/);
+    // Let go in the same step that sends the save again, so there is no moment between the two.
+    expect(SOURCE).toMatch(/setWaitsForName\(null\);\s*setFirstSaveError\(null\);\s*runFirstSave\(waiting\)/);
+  });
+
   it("the name box belongs to the board it was opened for, so an older board's answer never closes a newer board's box", () => {
     expect(SOURCE).toMatch(/const namePromptOpen = namePromptBoard === boardOnScreen;/);
     expect(bodyOf("setNamePromptOpen")).toMatch(/next \? boardOnScreen : prev === boardOnScreen \? null : prev/);
