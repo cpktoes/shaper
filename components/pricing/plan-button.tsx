@@ -208,12 +208,20 @@ function ChooseButton({ tier, name, interval, inFreeMonth = false }: { tier: Pai
  * The free month's own card, for an early user: the Your plan mark, and under it the button that keeps this same plan
  * once the free month ends. The agreement window says what that costs, that nothing is paid today, and the day the
  * plan starts.
+ *
+ * With its price the label is the longest on any card, so where the three cards stand side by side on a narrow screen,
+ * and only there, it is written a size smaller, to stay on one line inside the button. The card's own width decides.
  */
 function StartPaying({ tier, name, interval, price }: { tier: PaidTierId; name: string; interval: PricingInterval; price: string }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="@container flex flex-col gap-2">
       <YourPlan className="h-11 rounded-lg bg-surf-well" />
-      <Button type="button" data-pricing-start-paying={tier} onClick={() => requestAgreement(tier, interval, "agree")} className={cn(PLAN_BUTTON, CHOOSE_COLOURS)}>
+      <Button
+        type="button"
+        data-pricing-start-paying={tier}
+        onClick={() => requestAgreement(tier, interval, "agree")}
+        className={cn(PLAN_BUTTON, "@max-[235px]:text-xs", CHOOSE_COLOURS)}
+      >
         {PRICING_COPY.early.keepPlan(name, price, interval)}
       </Button>
     </div>
