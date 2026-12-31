@@ -114,7 +114,7 @@ export const LAUNCH_COPY = Object.freeze({
     newTerms: (newTermsDay: string | null): string | null =>
       newTermsDay === null ? null : `Our new terms apply to you from ${newTermsDay}, or from the day you buy a plan if that comes first.`,
     /** S10: line 6. */
-    email: "Our new privacy page says we may email you news and offers if you say yes. You can unsubscribe any time.",
+    email: "We'll email you news and offers only if you say yes.",
     /** S11: its three links and its button, in this order. */
     links: Object.freeze({
       pricing: "Compare the Plans",
