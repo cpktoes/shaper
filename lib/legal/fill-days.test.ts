@@ -20,6 +20,7 @@ import {
   effectiveDayOf,
   fillLegalDays,
   goLiveDaysRefusal,
+  newPolicyDayOf,
   newPrivacyDayFor,
   newTermsDayOf,
 } from "./fill-days";
@@ -209,6 +210,24 @@ describe("reading the days back", () => {
     ["an empty text", ""],
   ])("newTermsDayOf gives no day for %s", (_name, text) => {
     expect(newTermsDayOf(text)).toBeNull();
+  });
+
+  it("newPolicyDayOf gives the filled privacy page's own day, the day after the notice day", () => {
+    expect(newPolicyDayOf(fillLegalDays(PRIVACY, { noticeDay: "2027-01-05" }))).toBe("2027-01-06");
+    expect(newPolicyDayOf(fillLegalDays(PRIVACY, { noticeDay: "2026-12-31" }))).toBe("2027-01-01");
+  });
+
+  it.each([
+    ["a page that is dated and says nothing of an older policy, as today's is", "Effective date: December 24, 2026"],
+    ["a page whose slot is not filled in", PRIVACY],
+    ["a day that is not real", "Effective date: February 30, 2027. Until then, our policy dated December 24, 2026 applies."],
+    ["an older policy's day that is not real", "Effective date: January 2, 2027. Until then, our policy dated December 32, 2026 applies."],
+    ["the sentence on another line", "Effective date: January 2, 2027\nUntil then, our policy dated December 24, 2026 applies."],
+    ["the sentence on a second dated line", "Effective date: January 2, 2027\nEffective date: January 3, 2027. Until then, our policy dated December 24, 2026 applies."],
+    ["the terms' own dated line", fillLegalDays(TERMS, { noticeDay: "2027-01-05", newTermsDay: "2027-01-20" })],
+    ["an empty text", ""],
+  ])("newPolicyDayOf gives no day for %s", (_name, text) => {
+    expect(newPolicyDayOf(text)).toBeNull();
   });
 
   it("effectiveDayOf gives no day for one that is not real", () => {

@@ -20,10 +20,13 @@ const nextConfig: NextConfig = {
   // agrees to are stored with that day. The server reads it from this file in two places that belong to no one page:
   // the root layout, which hands the window the day on every page, and the billing Server Actions, which run under
   // whichever page the shaper pressed Choose on. Without the file beside a route nothing could be sold from it.
+  //
+  // The Privacy file is packed with every route too: the home page and the design pages read the day a new policy takes
+  // effect from it, for the window that What Changes opens (`resolveNewPrivacyDay`). Without it the line would never show.
   outputFileTracingIncludes: {
     "/terms": ["./content/legal/terms.md"],
     "/privacy": ["./content/legal/privacy.md"],
-    "/*": ["./content/legal/terms.md"],
+    "/*": ["./content/legal/terms.md", "./content/legal/privacy.md"],
   },
   // Every Pro file is made in a worker of its own on the server (lib/pro-files/build-in-worker.ts, Phase 26 code
   // review CR-01). Turbopack, which builds the live site and runs `npm run dev`, finds the worker's built file by
