@@ -18,7 +18,7 @@ The six failures, each run again alone three times on the quiet Mac: 18 of 18 pa
 - iPhone: rocker-top-view 820 × 1180 (no box yet), rocker-cut "switching to another blank keeps a start" (30-second limit), shop-unhide h1 (a star not yet pressed)
 - Android: three-d-export 16
 
-Not run yet: the rows that only run in the last two hours of a free month's day (early-window w1b, w1e, p4; pricing-early pe1b), after 3 PM Pacific on December 31.
+The rows that only run in the last two hours of a free month's day (early-window w1b, w1e, p4; pricing-early pe1b) were skipped in the night. They ran the next afternoon: see below.
 
 ## Thursday afternoon, December 31, 2026
 
@@ -35,5 +35,7 @@ On commit e6bf5367: the night's code with the two changes from the founder's loo
 | The built home, design and pricing pages carry both the terms and the privacy file | yes, all three |
 
 **The browser tests 32-11 names,** with choose-plan-window, email-answer, late-answers and pricing-view-only: 18 groups on desktop, iPhone and Android, every one exit 0, no failure. The rows for the last two hours of a day were skipped, as before 3 PM they always are.
+
+**The last-two-hours rows,** run from 3:01 to 3:06 PM Pacific with the whole of early-window and pricing-early: desktop, iPhone and Android all exit 0, 111 passed, none skipped, none failed. w1b, w1e, p4 and pe1b each ran and passed on all three.
 
 The gate itself is Task 1 of 32-11 and is not passed yet: the two sittings, the last look at the payment path and the security check are still to come.
