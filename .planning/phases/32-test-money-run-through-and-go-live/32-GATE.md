@@ -38,4 +38,16 @@ On commit e6bf5367: the night's code with the two changes from the founder's loo
 
 **The last-two-hours rows,** run from 3:01 to 3:06 PM Pacific with the whole of early-window and pricing-early: desktop, iPhone and Android all exit 0, 111 passed, none skipped, none failed. w1b, w1e, p4 and pe1b each ran and passed on all three.
 
+## Thursday night, December 31, 2026
+
+The whole browser suite on the final code, e6bf5367, from 8 PM to 10:43 PM, with the practice app for the sitting left running.
+
+| Run | Result |
+|---|---|
+| Browser tests, all 76 groups (desktop, iPhone, Android, desktop Safari) | 75 groups clean, 1 group with one failure |
+| Types | exit 0 |
+| Lint | exit 0 (3 warnings about unused names in tests) |
+
+**The one failure:** iPhone, shop-unhide h1, a star not yet pressed: the same one as the night before. Alone it passed three of three. Because it came twice, it was repeated 30 times under load and failed 3, with recordings. The cause is in the app, not the Mac: the maker's logo arrives a moment after the Shop's preview opens and pushes the stars down, so a tap in that moment is missed and a second tap works. It is already live, it touches no payment, and it is left for after launch (`.planning/todos/pending/2026-12-31-shop-preview-logo-moves-the-stars.md`). On Friday this one test may fail again for the same reason; any other failure is new.
+
 The gate itself is Task 1 of 32-11 and is not passed yet: the two sittings, the last look at the payment path and the security check are still to come.
