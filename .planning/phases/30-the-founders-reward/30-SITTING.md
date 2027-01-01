@@ -47,3 +47,13 @@
 - **F ended at 4:30 PM and was never charged:** `canceled`, no bill.
 - **Steps 12 and 13, B, C and F, done by 6:20 PM.** B and C read as they should. C's day is January 30, because C paid on December 30.
 - **F's page reads "Your plan has ended.", without GOOD. The walk sheet was wrong, not the app.** F never paid, so the record holds no plan's name once the plan is over, and the app uses the sentence on 29-WORDS for a plan whose name is not known. The line under it, with the day for half price, was there.
+- **The first payments, read December 31 at 7:58 PM.** All three came long after Stripe's own times for them, with nothing changed by anybody: A's 1 hour 41 minutes late, D's and E's 2 hours 10 minutes late. Stripe's status page, which the founder opened, showed no trouble. Why is not known.
+
+| Account | What Stripe did | What the practice copy holds |
+|---|---|---|
+| A | took $3.00 at 7:21 PM, one bill, `paid` | GOOD by the month, active, to January 31, 2027 |
+| D | took $24.00 at 7:56 PM, one bill, `paid` | GOOD by the year, active, to December 31, 2027 |
+| E | tried $3.00 at 7:56 PM, `failed`, bill `open`; tries again January 3 | GOOD by the month, `past_due` since the bill was made at 4:46 PM, so to be fixed by January 14 |
+
+- None was charged before 4:09 PM. Every message was answered 200.
+- **Steps 14 to 17 wait for the founder at the Mac:** the app opens only there, and this evening they were away from it.
