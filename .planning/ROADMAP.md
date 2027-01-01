@@ -600,11 +600,11 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 **Wave 10** *(blocked on Wave 9 completion, the code review, the security check and the built-site run after the last fix)*
 
-- [ ] 30-09-PLAN.md — The founder's first sitting: the GOOD and EPIC plans bought in the free month with test money, nothing charged, one with a card that will fail, and what Stripe holds for them read back
+- [x] 30-09-PLAN.md — The founder's first sitting: the GOOD and EPIC plans bought in the free month with test money, nothing charged, one with a card that will fail, and what Stripe holds for them read back
 
 **Wave 11** *(blocked on Wave 10 completion and four and a half hours)*
 
-- [ ] 30-15-PLAN.md — The founder's second sitting, under ten minutes: the first payments arrive and one fails as meant, then a move up at half price and one after the 60 days
+- [x] 30-15-PLAN.md — The founder's second sitting, under ten minutes: the first payments arrive and one fails as meant, then a move up at half price and one after the 60 days
 
 **UI hint**: yes
 
@@ -655,7 +655,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
   3. After the full browser suite and a code review of the whole branch, the switch is turned on: the pricing page, the locks and the limits are live for every shaper, and the founders are fixed at the go-live moment.
   4. The founder buys a plan on the live site with his own card, sees the tier unlock, and refunds it.
 
-**Plans**: 9/11 plans executed
+**Plans**: 10/11 plans executed
 Plans:
 
 - [x] 32-10-PLAN.md — EPIC is paid for the day it is bought, in the free month too (his ruling of 2026-12-30)
@@ -666,7 +666,7 @@ Plans:
 - [x] 32-02-PLAN.md — A payment nobody here knows tells the founder, and a wrong key can't empty a shaper's plan
 - [x] 32-06-PLAN.md — The choose-a-plan window
 - [x] 32-07-PLAN.md — The email switch in App Default Settings, and what is kept on Your data
-- [ ] 32-08-PLAN.md — One sheet for Thursday's two sittings, walked (takes the place of 30-09 and 30-15)
+- [x] 32-08-PLAN.md — One sheet for Thursday's two sittings, walked (takes the place of 30-09 and 30-15)
 - [x] 32-09-PLAN.md — His one go-live checklist, every line checked against the code
 - [ ] 32-11-PLAN.md — The last checks, the two pushes and launch day
 **UI hint**: no
@@ -707,6 +707,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
 | 28. Saved-Board Limits That Never Take a Board Away | 12/12 | Complete | 2026-12-28 |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 11/11 | Complete | 2026-12-29 |
-| 30. The Founders' Reward | 13/15 | In Progress| — |
+| 30. The Founders' Reward | 15/15 | In Progress| — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 7/7 | In Progress| — |
-| 32. Test Money Run-Through and Go-Live | 9/11 | In Progress | — |
+| 32. Test Money Run-Through and Go-Live | 10/11 | In Progress | — |

@@ -40,6 +40,8 @@
 - `stripe-catalog.ts --check` exits 0.
 - **Sitting one: passed.** The app stays up for 4:09 PM.
 
+WALK ONE: passed
+
 ## Sitting two
 
 - **The first bills came late.** The free month ended at 4:09 PM. Stripe ended F's plan at 4:30 PM, opened A's $3.00 bill at 4:41 PM, and D's $24.00 and E's $3.00 at 4:46 PM. Its own times for taking the money were 5:41 and 5:46 PM. At 6:22 PM all three were still `draft`, never tried, with no error on any of them. So the wait on the walk sheet, one hour and five minutes, is too short.
@@ -56,4 +58,29 @@
 | E | tried $3.00 at 7:56 PM, `failed`, bill `open`; tries again January 3 | GOOD by the month, `past_due` since the bill was made at 4:46 PM, so to be fixed by January 14 |
 
 - None was charged before 4:09 PM. Every message was answered 200.
-- **Steps 14 to 17 wait for the founder at the Mac:** the app opens only there, and this evening they were away from it.
+- The app was still up at 1:42 AM on January 1, after 26 hours, and every figure above was read from Stripe again before the founder sat down.
+- **Step 15, A moved up to the EPIC plan by the month, January 1, 1:44 AM:** one bill of $4.78 `paid`. That is $4.44 for the rest of the month ($7.40 of EPIC less $2.96 of GOOD) and $0.34 sales tax. The plan is now `founders_high_month`, $7.50, active, still to January 31, 2027. He told us $4.78.
+- **California's tax starts today.** Yesterday's bills carry none and say `product_exempt`; today's two carry 7.75% and say `standard_rated`. Stripe added it by itself. The walk sheet's "about $4.50" and "about $96" are before tax.
+- **Step 14, E:** the page read as the sheet says, to be fixed by January 14. He didn't pay it.
+- **Step 16, D, after the 60 days.** The practice launch day was moved back 61 days at 1:47 AM. At 1:51 AM D moved up to the EPIC plan by the year: one bill of $103.33 `paid`, which is $95.90 for the rest of the year ($119.87 less $23.97) and $7.43 tax. The plan became `high_year`, $120, the usual price and not half. He told us $103.33. D opened the payment page three times before paying, and was charged once.
+- **Step 17, D's account deleted, 1:52 AM:** the EPIC plan is `canceled` at Stripe in the same minute. Stripe's message about it came when no account here held that customer any more, and was answered 200. No record of D's plan is left.
+- He reported nothing wrong on any screen.
+
+### All six read back, January 1, 1:53 AM
+
+| Account | What Stripe holds | As it should be |
+|---|---|---|
+| A | EPIC by the month at $7.50, active, to January 31; paid $3.00, then $4.78 | yes |
+| B | both EPIC plans `canceled`: $60.00 refunded in full, $7.50 disputed | yes |
+| C | EPIC by the month at $7.50, active, paid once, to January 30; the GOOD plan never billed | yes |
+| D | EPIC by the year, paid $24.00, then $103.33, `canceled` with the account | yes |
+| E | GOOD by the month, $3.00 unpaid, `past_due`, tried again January 3 | yes |
+| F | GOOD plan `canceled`, never billed | yes |
+
+- **The agreements kept** for these six, 16 in all: 12 for new plans in sitting one (one for each time a payment page was opened, paid or not) and 4 for moving up in sitting two. Each holds the price before tax that was shown: $3, $24, $7.50, $60 and $120. D's are kept after the account is gone, as the law on such agreements asks.
+- **The practice copy is put back:** launch day moved to now at 1:53 AM, and the check after it says "everything is as it should be", 10 of 10 accounts marked. The site owner's own plan: EPIC, no end date, on 2 accounts, the same as before the walk.
+- 19 of 19, 11 of 11, 5 of 5 and 7 of 7 columns, 26 migrations; `stripe-catalog.ts --check` exits 0.
+- The app was stopped by its own process numbers. Nothing else was stopped.
+- **The app he walked is the build of 6e8b929b.** Two small changes came after it: a sentence about the privacy page in What Changes, and the price on the early user's GOOD button. Neither changes what is charged.
+
+WALK: passed

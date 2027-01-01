@@ -29,3 +29,9 @@ open until this is done. It is a to-do, not a blocking task: the phase does not 
 
 California's base rate of 7.25% plus any district tax is a research assumption, not a confirmed figure, so the number
 recorded is the one read back from Stripe.
+
+## Mostly answered, January 1, 2027
+
+Two moves up in the sandbox on January 1, both with a California address, carried 7.75%: $0.34 on $4.44 and $7.43 on $95.90.
+Bills made the day before say `product_exempt`. Only a brand-new purchase has not been looked at; the founder's own first real
+purchase on launch day shows it.

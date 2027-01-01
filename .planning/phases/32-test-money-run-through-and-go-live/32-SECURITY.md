@@ -2,11 +2,10 @@
 phase: 32
 slug: test-money-run-through-and-go-live
 status: draft
-# threats_open = count of OPEN threats at or above workflow.security_block_on severity (high): T-32-101 and T-32-102.
-# Both wait for sitting two (December 31, about 5:15 PM Pacific). Neither is a safeguard missing from the code.
-threats_open: 2
-# threats_waiting = the same two, and T-32-104 (medium, does not block).
-threats_waiting: 3
+# The three rows that waited for sitting two (T-32-101, T-32-102, T-32-104) closed on January 1, 2027, when the walk passed.
+# status stays draft until production has its three migrations (go-live steps 7 to 9).
+threats_open: 0
+threats_waiting: 0
 asvs_level: 1
 register_authored_at_plan_time: true
 created: 2026-12-31
@@ -129,10 +128,10 @@ created: 2026-12-31
 | ID | Threat | Severity | What answers it | Status |
 |---|---|---|---|---|
 | T-32-100 | A real charge, or a write to the real database | high | No line may carry `--live` or `--production` (walk sheet, line 156). The start line refuses a live key (T-32-41). The record: practice settings only, and Stripe says every object is a test one. Sitting two uses the same running app | closed |
-| T-32-101 | Something bought or deleted on the founder's own account | high | Six new test accounts, and his plan's line written down before. **The same line after the sittings is not there yet** | **open** (waits for sitting two) |
-| T-32-102 | A fault seen in a sitting and not carried to the launch | high | What should happen was written before anything was bought, and all six accounts agree after sitting one. **The record doesn't yet end `WALK: passed`** | **open** (waits for sitting two) |
-| T-32-103 | A key, a link or a person's details on a page | high | The record was searched: prices, days and times, no id. To be searched once more when it is finished | closed |
-| T-32-104 | The app stops between the sittings and Stripe's messages are missed | medium | It was up at 1 PM on December 31, after almost fourteen hours. **The look just before sitting two is still to come** | **open** (waits for sitting two) |
+| T-32-101 | Something bought or deleted on the founder's own account | high | Six new test accounts, and his plan's line written down before. The same line after the sittings, January 1, 1:54 AM: EPIC, no end date, on 2 accounts | closed |
+| T-32-102 | A fault seen in a sitting and not carried to the launch | high | What should happen was written before anything was bought, and all six accounts agree after sitting one. The record ends `WALK: passed`, with no open item | closed |
+| T-32-103 | A key, a link or a person's details on a page | high | The record was searched: prices, days and times, no id. Searched again on January 1 when it was finished: none | closed |
+| T-32-104 | The app stops between the sittings and Stripe's messages are missed | medium | It was up at 1 PM on December 31, after almost fourteen hours. Up again at 1:42 AM on January 1, with the first GOOD payments read from Stripe before he sat down | closed |
 
 ### Plan 32-09: the go-live page
 
@@ -187,7 +186,7 @@ No threat table covers these, so the ids and severities are this check's own.
 | Plans at interim with the live key in place? | Nothing is sold: `billing.ts:610`, `:675` |
 | Names in what a browser downloads? | The finished build was searched for the server's setting names, both early-user price names and the shapes of keys: none |
 
-## What is waiting, and what closes it
+## What was waiting, and what closed it (all done January 1, 2027)
 
 | Rows | What it takes |
 |---|---|
@@ -231,12 +230,13 @@ Carried from 30-SECURITY.md, in code this phase left alone: UF-4 (a far-off time
 | Audit date | Rows | Closed | Open | Run by |
 |---|---|---|---|---|
 | 2026-12-31 | 59 (53 ids and 6 later changes) | 56 | 3, all waiting for sitting two | gsd-security-auditor (Opus), at `e6bf5367` |
+| 2027-01-01 | the 3 that waited | 3 | 0 | the orchestrator, from the finished record |
 
 ## Sign-off
 
 - [x] Every threat has a disposition
 - [x] The accepted risk is in the log
-- [ ] The three waiting rows settled, and `threats_open` set to 0
+- [x] The three waiting rows settled, and `threats_open` set to 0
 - [ ] Production has migrations 0023, 0024 and 0025, read back (steps 7 to 9)
 - [ ] `status: verified` set in the frontmatter
 
@@ -244,9 +244,9 @@ Carried from 30-SECURITY.md, in code this phase left alone: UF-4 (a far-off time
 
 | Severity | Closed | Open | Total |
 |---|---|---|---|
-| high | 32 | 2 (T-32-101, T-32-102) | 34 |
-| medium | 18 | 1 (T-32-104) | 19 |
+| high | 34 | 0 | 34 |
+| medium | 19 | 0 | 19 |
 | low | 6 | 0 | 6 |
-| **All** | **56** | **3** | **59** |
+| **All** | **59** | **0** | **59** |
 
-**Verdict: no safeguard is missing from the code, but don't push yet: two high rows stay open until sitting two is recorded as passed.**
+**Verdict: no safeguard is missing from the code, and no row is open.** The production migrations are still to come, on the go-live page.

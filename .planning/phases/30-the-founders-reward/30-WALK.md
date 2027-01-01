@@ -25,7 +25,7 @@ If you see something else than what is written, write a line under the step and 
 
 ## Sitting one, about 25 minutes
 
-- [ ] **1. Get Stripe ready.** (2 minutes) Paste this in Terminal, press Return, then say `ready`.
+- [x] **1. Get Stripe ready.** (2 minutes) Paste this in Terminal, press Return, then say `ready`.
 
   ```bash
   cd ~/Code/shaper/.claude/worktrees/photo-trace-int && npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-catalog.ts
@@ -35,7 +35,7 @@ If you see something else than what is written, write a line under the step and 
 
   Wait until the agent says the app is up. Then open http://localhost:3000.
 
-- [ ] **2. Sign up six test accounts.** (4 minutes) Press **Sign in** and type the address. The code is always **424242**, and no email is sent. If it asks for a password, use one for all six. Sign out between them, from your picture at the top.
+- [x] **2. Sign up six test accounts.** (4 minutes) Press **Sign in** and type the address. The code is always **424242**, and no email is sent. If it asks for a password, use one for all six. Sign out between them, from your picture at the top.
 
   Do them in this order, so you end as A:
 
@@ -54,7 +54,7 @@ If you see something else than what is written, write a line under the step and 
 
   You should see: your picture at the top, each time. If 424242 isn't taken, use six addresses of your own. Those codes may land in spam.
 
-- [ ] **3. As A: the GOOD plan, by the month.** (3 minutes) Open http://localhost:3000/pricing. Press **Keep GOOD Plan**, tick the box, and press **Continue to Payment**. Pay with **4242 4242 4242 4242**.
+- [x] **3. As A: the GOOD plan, by the month.** (3 minutes) Open http://localhost:3000/pricing. Press **Keep GOOD Plan**, tick the box, and press **Continue to Payment**. Pay with **4242 4242 4242 4242**.
 
   You should see, in this order:
   - in the window: "You pay nothing today. Your plan starts Dec 31, 2026, when your free month ends."
@@ -67,15 +67,15 @@ If you see something else than what is written, write a line under the step and 
 
   Say `A bought` and go on. If the agent answers "stop", stop there.
 
-- [ ] **4. As D: the GOOD plan, by the year.** (2 minutes) The same, but press **Yearly** first. Pay with **4242 4242 4242 4242**.
+- [x] **4. As D: the GOOD plan, by the year.** (2 minutes) The same, but press **Yearly** first. Pay with **4242 4242 4242 4242**.
 
   You should see: $24 a year in the window, and $0.00 due today at Stripe.
 
-- [ ] **5. As E: a card that will fail tonight.** (2 minutes) The GOOD plan by the month, like A, but pay with **4000 0000 0000 0341**.
+- [x] **5. As E: a card that will fail tonight.** (2 minutes) The GOOD plan by the month, like A, but pay with **4000 0000 0000 0341**.
 
   You should see the same as A. Stripe takes this card now and fails it later, on purpose.
 
-- [ ] **6. As C: move up to the EPIC plan, with two cards that don't go through first.** (5 minutes) Start only when the agent has said "go on" about A.
+- [x] **6. As C: move up to the EPIC plan, with two cards that don't go through first.** (5 minutes) Start only when the agent has said "go on" about A.
 
   1. Buy the GOOD plan by the month with **4242 4242 4242 4242**, like A.
   2. Open the pricing page again and press **Choose EPIC Plan**. Tick, and go on. Stripe's page says $7.50 due today. Pay with **4000 0000 0000 0002**.
@@ -91,23 +91,23 @@ If you see something else than what is written, write a line under the step and 
 
   If the app says "Your last payment wasn't finished, so you weren't charged", wait two minutes and press again. If it says "You pay nothing until then" after you paid in part 5, write that down. If you let the bank's payment through by mistake, C has the EPIC plan already: say so and go to step 7.
 
-- [ ] **7. As F: cancel before the first payment.** (2 minutes) Buy the GOOD plan by the month with **4242 4242 4242 4242**. Open **Your plan** and press **Cancel Plan**. Confirm on Stripe's page, which opens in a new tab.
+- [x] **7. As F: cancel before the first payment.** (2 minutes) Buy the GOOD plan by the month with **4242 4242 4242 4242**. Open **Your plan** and press **Cancel Plan**. Confirm on Stripe's page, which opens in a new tab.
 
   You should see, in Your plan: "Your plan is cancelled, and you won't be charged." Its last day reads as yesterday. That's the squeezed month again.
 
-- [ ] **8. As B: the EPIC plan by the year, and the bank asks first.** (3 minutes) Open any board and go to **TEMPLATE**. In the same tab, open http://localhost:3000/pricing. Press **Yearly**, then **Get EPIC Plan Now**. Stripe's page says $60.00 due today. Pay with **4000 0027 6000 3184**, and this time **let the payment through** on the bank's page.
+- [x] **8. As B: the EPIC plan by the year, and the bank asks first.** (3 minutes) Open any board and go to **TEMPLATE**. In the same tab, open http://localhost:3000/pricing. Press **Yearly**, then **Get EPIC Plan Now**. Stripe's page says $60.00 due today. Pay with **4000 0027 6000 3184**, and this time **let the payment through** on the bank's page.
 
   You should see: you're back on TEMPLATE, and it says "You're on the EPIC plan." Press **Print Template** and pick **One Long Sheet**. **Download PDF** has no padlock.
 
-- [ ] **9. Still B: a full refund.** (2 minutes) In Stripe's dashboard, check that it says **Sandbox**. Open **Payments**, find the one for $60.00 at the top, press its three dots, and refund all of it. Refund only. Delete nothing there. Then go back to TEMPLATE, reload, and say `refunded`.
+- [x] **9. Still B: a full refund.** (2 minutes) In Stripe's dashboard, check that it says **Sandbox**. Open **Payments**, find the one for $60.00 at the top, press its three dots, and refund all of it. Refund only. Delete nothing there. Then go back to TEMPLATE, reload, and say `refunded`.
 
   You should see: the padlock is back on **Download PDF** for One Long Sheet. **Your plan** says "GOOD plan" and that it is free. If not, wait a minute and reload.
 
-- [ ] **10. Still B: a payment the buyer disputes.** (2 minutes more. Skip it if you've had enough.) On the pricing page press **Get EPIC Plan Now**, by the month. Pay $7.50 with **4000 0000 0000 0259**. Wait a minute, reload, and say `disputed`.
+- [x] **10. Still B: a payment the buyer disputes.** (2 minutes more. Skip it if you've had enough.) On the pricing page press **Get EPIC Plan Now**, by the month. Pay $7.50 with **4000 0000 0000 0259**. Wait a minute, reload, and say `disputed`.
 
   You should see: the EPIC plan ends by itself, and Your plan says "GOOD plan", free, again. If the EPIC plan is still there after five minutes, say so and go on. The agent looks at whether Stripe sent it at all.
 
-- [ ] **11. Say `walked one`,** with a line for anything that looked wrong. Leave the Mac on.
+- [x] **11. Say `walked one`,** with a line for anything that looked wrong. Leave the Mac on.
 
 **If the finishing time comes too soon:** steps 3 to 7 must be done by then. Steps 8 to 10 can run past it. The window then says "You pay today, and your free month ends today." That's right.
 
@@ -123,33 +123,33 @@ Start when the agent says it is ready, at or after the **Come back at** time. Th
 
   You should see: C has the EPIC plan and "Renews on Jan 30, 2027." F has the FAIR plan and "Your plan has ended. You're on the FAIR plan. You keep every board."
 
-- [ ] **14. As E:** open **Your plan**. (1 minute)
+- [x] **14. As E:** open **Your plan**. (1 minute)
 
   You should see: "Your last payment didn't go through. Fix it by Jan 14, 2027 to keep your GOOD plan."
 
-- [ ] **15. As A: move up after the first payment.** (2 minutes) Open **Your plan**.
+- [x] **15. As A: move up after the first payment.** (2 minutes) Open **Your plan**.
 
   You should see: "Renews on Jan 31, 2027."
 
   Press **Move Up to EPIC Plan**, then **Choose EPIC Plan** on the pricing page. Tick, go on, and confirm on Stripe's page.
 
-  You should see: about $4.50 due today, then "You're on the EPIC plan." Write the amount: ______________
+  You should see: about $4.50 due today, then "You're on the EPIC plan." Write the amount: $4.78, with California's tax, which starts on January 1
 
-- [ ] **16. As D: move up after the 60 days.** (2 minutes) Say `day 61` and wait for "go". Sign in as D, open the pricing page, and press **Yearly**.
+- [x] **16. As D: move up after the 60 days.** (2 minutes) Say `day 61` and wait for "go". Sign in as D, open the pricing page, and press **Yearly**.
 
   You should see: the EPIC plan at $120 a year.
 
   Press **Choose EPIC Plan**. The window says "The last day for half price was" and a day. Tick, go on, and confirm.
 
-  You should see: about $96 due today. Write the amount: ______________
+  You should see: about $96 due today. Write the amount: $103.33, with tax
 
-- [ ] **17. Still D: delete the account.** (1 minute) Be sure it is D. Open your picture's menu, **Your data**, **Delete my account…**
+- [x] **17. Still D: delete the account.** (1 minute) Be sure it is D. Open your picture's menu, **Your data**, **Delete my account…**
 
   You should see, in the box: "Your EPIC plan ends as soon as your account is deleted, and you aren't charged again."
 
   Type DELETE and press **Delete my account forever**. You're signed out. If it says the account or the plan couldn't be ended, say `stop`.
 
-- [ ] **18. Say `walked two`,** with a line for anything that looked wrong. That's all of it.
+- [x] **18. Say `walked two`,** with a line for anything that looked wrong. That's all of it.
 
 ## What the agent does for you
 
