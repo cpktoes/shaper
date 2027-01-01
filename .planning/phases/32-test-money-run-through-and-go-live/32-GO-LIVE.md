@@ -38,7 +38,7 @@ For each line: paste it in Terminal and **don't press Return yet**. Go and copy 
    printf 'DATABASE_URL_UNPOOLED="%s"\n' "$(pbpaste)" >> ~/Downloads/live-keys.txt
    ```
 
-3. Clerk, the **Production** instance, **API keys**, the secret key.
+3. The Clerk key named `launch`, made on January 1 and kept in your password manager. It starts `sk_live_`. (Clerk shows a key only once, when it is made. If you don't have it: Clerk, the switch at the top on **Production**, **API keys**, **+ Add new key**. Never delete the older key: the live site uses it.)
 
    ```bash
    printf 'CLERK_SECRET_KEY="%s"\n' "$(pbpaste)" >> ~/Downloads/live-keys.txt
@@ -47,7 +47,7 @@ For each line: paste it in Terminal and **don't press Return yet**. Go and copy 
 4. Check it. This shows a number, never a key.
 
    ```bash
-   grep -cE '="(postgres|sk_live_)' ~/Downloads/live-keys.txt
+   grep -cE '="(postgres[^ ]{40,}|sk_live_[A-Za-z0-9]{20,})"$' ~/Downloads/live-keys.txt
    ```
 
    You should see `3`. If not, delete the file with the next line and start again.
@@ -88,30 +88,30 @@ You can't break anything here: nobody can buy yet. Don't make a live key yet. St
 
 About 40 minutes of your time, with a wait in the middle for the tests. Nobody can buy after this. Shapers can read the plans, the new terms and the day.
 
-- [ ] **5. An agent: everything is checked.** Thursday's two sittings came out clean, the payment code was reviewed, and every test passed on the very code that goes up. Don't start before it says so.
-- [ ] **6. You: make the key file** (A above).
-- [ ] **7. You: look at the real database.** This only reads.
+- [x] **5. An agent: everything is checked.** Thursday's two sittings came out clean, the payment code was reviewed, and every test passed on the very code that goes up. Don't start before it says so.
+- [x] **6. You: make the key file** (A above).
+- [x] **7. You: look at the real database.** This only reads.
 
   ```bash
   CHECK_ENV_FILE=~/Downloads/live-keys.txt npx --no-install tsx scripts/check-preference-columns.ts
   ```
 
-  You should see `(6 of 19 columns)` on the `account_entitlements` line, and the word `missing` on the lines for `billing_consents`, `plan_choices` and `email_answers`. That is right for now. The last line is `drizzle migrations recorded:` and a number, most likely 23. **Write it down:** ______
+  You should see `(6 of 19 columns)` on the `account_entitlements` line, and the word `missing` on the lines for `billing_consents`, `plan_choices` and `email_answers`. That is right for now. The last line is `drizzle migrations recorded:` and a number, most likely 23. **Write it down:** 23
 
   If it already says `(19 of 19 columns)`, your file points at the practice copy. Stop.
-- [ ] **8. You: add what paying needs.** It only adds. Today's site keeps working.
+- [x] **8. You: add what paying needs.** It only adds. Today's site keeps working.
 
   ```bash
   MIGRATE_ENV_FILE=~/Downloads/live-keys.txt npx --no-install drizzle-kit migrate
   ```
 
   You should see `migrations applied successfully!` That line alone proves little, so go on to step 9.
-- [ ] **9. You: look again,** with the line from step 7. This is the proof.
+- [x] **9. You: look again,** with the line from step 7. This is the proof.
 
   You should see `(19 of 19 columns)` for `account_entitlements`, `(11 of 11 columns)` for `billing_consents`, `(5 of 5 columns)` for `plan_choices`, `(7 of 7 columns)` for `email_answers`, and a number **three higher** than the one you wrote down.
 
   If one is missing, stop. **Nothing may be pushed until this reads right,** not even a private copy: private copies read the real database too.
-- [ ] **10. You: a first look at the early users.** It writes nothing.
+- [x] **10. You: a first look at the early users.** It writes nothing.
 
   ```bash
   EARLY_ENV_FILE=~/Downloads/live-keys.txt npx --no-install tsx scripts/mark-early-users.ts --production --check --launch-at now
@@ -134,7 +134,7 @@ About 40 minutes of your time, with a wait in the middle for the tests. Nobody c
   ```
 
 - [ ] **12. You: the day, in Vercel** (B above). Name `SHAPER_LAUNCH_DAY`, value `2027-01-04`, Production only. If you see `SHAPER_SELLER_NAME` or `SHAPER_SELLER_ADDRESS` there, delete them. Nothing reads them.
-- [ ] **13. An agent: the dates on the terms and the privacy page.** The terms carry today, January 1, and say January 17 for accounts made before. The privacy page carries January 2. All tests run once more.
+- [x] **13. An agent: the dates on the terms and the privacy page.** The terms carry today, January 1, and say January 17 for accounts made before. The privacy page carries January 2. All tests run once more.
 - [ ] **14. You: a private copy.** Say `push the private copy`. Open the link the agent gives you, and one board. In Chrome choose View, Developer, **View Source**, press Command F and type `termsDay`.
 
   You should see January 1, 2027 beside it, on the home page and on the board's page. If it says `null`, stop: no plan could be sold from that page. Pricing says "not found" on a private copy, and that is right. Don't save or delete anything there. It uses the real database.

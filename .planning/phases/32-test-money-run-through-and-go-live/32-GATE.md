@@ -83,3 +83,10 @@ On spare copies of 0ad612e8, with the four pages step 13 writes: notice day Janu
 | The built site | exit 0: 134 passed, 19 skipped |
 
 At step 13 the four pages are written here for real and compared with the tested ones. If they are the same and no app code has changed since, these runs stand. If the push slips past Friday, or anything differs, both runs are made again.
+
+## Friday's steps, January 1, 2027
+
+- **Steps 6 to 9, about 11:30 AM:** before, 6 of 19 columns, three tables missing, 23 migrations. After the founder's run, 19 of 19, 11 of 11, 5 of 5 and 7 of 7 columns, and 26. drizzle's own success line never showed; the read-back is the proof.
+- **Step 10, 11:41 AM, a look:** 275 accounts, none marked yet, none paying, 11 EPIC plans from the old Pro tag, and the site owner's own plan EPIC with no end date on 1 account. Nothing was written.
+- **The Clerk key:** Clerk shows a secret key only once now, so a second one named `launch` was made for these steps. The live site keeps its own.
+- **Step 13:** the four pages were written here and are the same, byte for byte, as the ones tested at 2:14 AM. No app code has changed since, so those runs stand.
