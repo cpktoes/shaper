@@ -232,7 +232,7 @@ At **about 7 AM Pacific**. Steps 26 to 33 take about 40 minutes, and buying one 
   EARLY_ENV_FILE=~/Downloads/live-keys.txt npx --no-install tsx scripts/mark-early-users.ts --production --launch-at now --promised-launch-day 2027-01-04
   ```
 
-  You should see about 260 accounts marked, about a dozen old EPIC plans ended, and last: `Read back from the record: everything is as it should be.` If it stops before that, run it again. If it then says a launch moment is already on the record, the first run did work: type the last line of step 31, which reads it back, and go on if it ends the same way.
+  You should see about 260 accounts marked, `Of those, accounts that already pay for a plan: 0`, about a dozen old EPIC plans ended, and last: `Read back from the record: everything is as it should be.` If it stops before that, run it again. If it then says a launch moment is already on the record, the first run did work: type the last line of step 31, which reads it back, and go on if it ends the same way. If it counts anyone as already paying, stop and tell the agent: nobody can have paid yet.
 - [ ] **29. You: turn plans on.** In Vercel, edit the `SHAPER_TIERS_LIVE` that is for **Production**. Its value is `interim`. Type `1` in its place, with no space, and save. Then make a new deploy (C above).
 - [ ] **30. You: is it on?** When it says Ready, open Pricing signed out. You should see **Choose GOOD Plan** and **Choose EPIC Plan**, and no "Starts Jan 4". If nothing changed after five minutes, check that the value is exactly `1`.
 - [ ] **31. You: take in anyone who signed up in between.** Do this at once. Look, run, then read back.
@@ -308,7 +308,7 @@ If only the window is wrong, delete `SHAPER_PLAN_CHOICE` in Vercel and make a ne
 - [ ] **A full refund ends the whole plan.** To let somebody keep it, refund only a part.
 - [ ] **Somebody asks for a copy of what they agreed to:** send it within five days.
 - [ ] **January 17:** the new terms reach everyone. Nothing to do.
-- [ ] **Thursday, February 4, an hour after the time in step 31:** the first GOOD payments, all at once. EPIC plans were paid for on the day they were bought. Look in Stripe for payments that failed and for anyone charged twice.
+- [ ] **Thursday, February 4, in the evening, and again on Friday morning:** the first GOOD payments, all at once. The free month ends at the time in step 31, and Stripe can take the money hours later: in our practice it took three to four. Nobody loses their plan in that wait. EPIC plans were paid for on the day they were bought. Look in Stripe for payments that failed and for anyone charged twice.
 - [ ] **February 18:** a card that failed on February 4 reaches its last day. Look at one such account, if there is one.
 - [ ] **March 4:** the last day for half price. A shaper who hasn't opened the app by then will have missed it, because there was no email.
 - [ ] **Early March:** the 30 days for an early user to come back at half price should be built by now. An agent's.

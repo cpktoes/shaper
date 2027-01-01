@@ -50,4 +50,24 @@ The whole browser suite on the final code, e6bf5367, from 8 PM to 10:43 PM, with
 
 **The one failure:** iPhone, shop-unhide h1, a star not yet pressed: the same one as the night before. Alone it passed three of three. Because it came twice, it was repeated 30 times under load and failed 3, with recordings. The cause is in the app, not the Mac: the maker's logo arrives a moment after the Shop's preview opens and pushes the stars down, so a tap in that moment is missed and a second tap works. It is already live, it touches no payment, and it is left for after launch (`.planning/todos/pending/2026-12-31-shop-preview-logo-moves-the-stars.md`). On Friday this one test may fail again for the same reason; any other failure is new.
 
-The gate itself is Task 1 of 32-11 and is not passed yet: the two sittings, the last look at the payment path and the security check are still to come.
+## Friday, January 1, 2027: what the gate waited for
+
+- **The sittings:** both passed, with no open item (30-SITTING.md, `WALK: passed`).
+- **The last look at the payment code,** on Fable: everything committed on the payment path after 839fd8e6, which is seven commits. Nothing critical, no warning, two notes (32-REVIEW-LAST.md). 3,793 payment tests passed.
+  - Note 1, a record that mixes test money with real money: it can't be there. The real database has no columns for Stripe until Friday's step 8 adds them empty, and step 28 counts who already pays. The page now says that count must be 0.
+  - Note 2, a "still checking" line that can outstay its use when Stripe is slow for over a minute: a to-do for after launch. Money and plan are right all the same.
+- **The security check:** 59 rows, none open (32-SECURITY.md).
+- **The code:** nothing in the app has changed since e6bf5367, the commit of Thursday's runs. Only planning pages came after it.
+
+| The five runs and the full suite, on e6bf5367 | Result |
+|---|---|
+| Unit tests | exit 0: 25,504 passed, 2 skipped |
+| Types | exit 0 |
+| Lint | exit 0 |
+| The built site | exit 0: 134 passed, 19 skipped, with the dated pages of the rehearsal |
+| The scoped browser specs | 18 groups, all exit 0; the last-two-hours rows too |
+| The full browser suite | 75 of 76 groups clean; the one failure is explained above and is not new |
+
+Step 13 dates the Terms and the privacy page, and the unit tests and the built site run once more on that.
+
+GATE ONE: passed
