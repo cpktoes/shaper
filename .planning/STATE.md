@@ -2,19 +2,19 @@
 gsd_state_version: 1.0
 milestone: v1.8
 milestone_name: Turn on Pro
-current_phase: 29
-current_phase_name: Paying — Checkout, Managing a Plan and the Emails
+current_phase: 32
+current_phase_name: Test Money Run-Through and Go-Live
 status: executing
-stopped_at: Phase 29 complete 2026-12-29 (verified, the founder's walk passed). Not live yet; goes live with Phase 28, production migration 0023 first. Next: Phase 31's terms and privacy words drafted for the founder, and Phase 30
-last_updated: "2026-12-29T17:05:00.000Z"
-last_activity: 2026-12-29
-last_activity_desc: Phase 29 complete; the launch notice decided
+stopped_at: Phases 30 and 31 complete, 32 at 10 of 11 plans. Both test-money sittings passed 2027-01-01. Next: 32-11, the gate on the commit to push, then 32-GO-LIVE steps 5 to 16 with the founder on Friday January 1; launch Monday January 4
+last_updated: "2027-01-01T10:10:00.000Z"
+last_activity: 2027-01-01
+last_activity_desc: Both sittings passed; Phase 30 verified
 progress:
   total_phases: 9
-  completed_phases: 6
-  total_plans: 62
-  completed_plans: 60
-  percent: 67
+  completed_phases: 8
+  total_plans: 91
+  completed_plans: 90
+  percent: 89
 ---
 
 # Project State
@@ -24,16 +24,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-24)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** Phase 29 — Paying — Checkout, Managing a Plan and the Emails
+**Current focus:** Phase 32 — Test Money Run-Through and Go-Live
 
 ## Current Position
 
-Phase: 29 (Paying — Checkout, Managing a Plan and the Emails) — COMPLETE
-Plan: 11 of 11 (the second sitting walked 2026-12-29; quick task 261229-1a8 fixed what it found; his check of the real sign-in card passed the same day; verified)
-Status: Phase 29 complete; next Phase 31's words drafted early, and Phase 30
-Last activity: 2026-12-29 — Phase 29 complete (29-VERIFICATION.md); the paying words settled (quick 261229-bwb); the launch notice decided
+Phase: 32 (Test Money Run-Through and Go-Live) — 10 of 11 plans
+Plan: 32-11, the last one: the gate, one push on Friday January 1, the keys at the weekend, launch on Monday January 4
+Status: Phases 30 and 31 complete; both test-money sittings passed
+Last activity: 2027-01-01 — the second sitting passed (30-SITTING.md); Phase 30 verified 7/7 (30-VERIFICATION.md)
 
-Progress: [███████░░░] 67% (v1.8, 6 of 9 phases)
+Progress: [█████████░] 89% (v1.8, 8 of 9 phases; 90 of 91 plans)
 
 ## Performance Metrics
 

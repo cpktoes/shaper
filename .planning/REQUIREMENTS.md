@@ -51,27 +51,27 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 
 Added by the founder on 2026-12-21, from the "Free accounts and discount codes" to-do (discount codes stay a to-do).
 
-- [ ] **GRANT-03**: A founder on their free month sees which tier they have and the day it ends
+- [x] **GRANT-03**: An early user in their free month sees that they have the GOOD plan and the day it ends
 
 ### Founders
 
-- [ ] **FOUND-01**: Every account that exists before billing goes live — the accounts the founder marked Pro by hand included — is recorded as a founder automatically
-- [ ] **FOUND-02**: A founder gets 1 month of the low tier free with no card needed, then can stay on it at half price ($3 a month or $24 a year). *(Was 3 months; the founder, 2026-12-27.)*
-- [ ] **FOUND-03**: Within 60 days of launch a founder can take the high tier at half price instead ($7.50 a month or $60 a year)
-- [ ] **FOUND-04**: A founder keeps the founders' price as long as their plan never lapses. *(The 30 days to come back at that price are AFTER-06.)*
-- [ ] **FOUND-05**: A founder keeps every board saved before launch, even beyond their tier's limit
+- [x] **FOUND-01**: Every account made before launch day is recorded as an early user automatically. Accounts once marked Pro by hand get the same deal as everybody else, and their hand-given EPIC ends at launch; the site owner's own plan is untouched. *(Reworded to the founder's rulings of 2026-12-29 and 30. The real run is Phase 32's.)*
+- [x] **FOUND-02**: An early user gets 1 month of the GOOD plan free with no card needed, then can start it at half price ($3 a month or $24 a year) until 60 days after launch. Bought in the free month, it is first charged when the month ends
+- [x] **FOUND-03**: Within 60 days of launch an early user can take the EPIC plan at half price instead ($7.50 a month or $60 a year). It is paid, and opens, the day it is bought
+- [x] **FOUND-04**: An early user keeps the half price as long as their plan never lapses; a plan that lapses inside the 60 days can be started again at half price. *(The 30 days to come back at that price are AFTER-06.)*
+- [x] **FOUND-05**: An early user keeps every board saved before launch, even beyond their plan's limit
 
 ### Terms and privacy
 
-- [ ] **LEGAL-01**: The terms say that prices and which features sit in which tier may change; a change reaches a paying shaper only at their next renewal, with at least 30 days' emailed notice and the right to cancel
-- [ ] **LEGAL-02**: The terms and privacy pages name Stripe as the seller and payment processor and set out renewal, cancelling and the refund rule; the `[PAYMENT PROVIDER]` placeholder is gone
-- [ ] **LEGAL-03**: A plain-English billing FAQ answers what each tier includes, what happens to boards on a downgrade, refunds and the founders' price
+- [x] **LEGAL-01**: The terms say that prices and which features sit in which tier may change; a change reaches a paying shaper only at their next renewal, with at least 30 days' emailed notice and the right to cancel
+- [x] **LEGAL-02**: The terms and privacy pages say that Stripe charges and collects every payment for us and set out renewal, cancelling and the refund rule; the `[PAYMENT PROVIDER]` placeholder is gone
+- [x] **LEGAL-03**: A plain-English billing FAQ answers what each tier includes, what happens to boards on a downgrade, refunds and the early users' price
 
 ### Go-live
 
-- [ ] **LAUNCH-01**: Before any real card, the whole path runs with Stripe's test money: buy, unlock, cancel, re-lock, a declined renewal, a card needing the bank's extra check, a refund, a founder's expired card, and deleting an account with a live plan
+- [ ] **LAUNCH-01**: Before any real card, the whole path runs with Stripe's test money: buy, unlock, cancel, re-lock, a declined renewal, a card needing the bank's extra check, a refund, an early user's expired card, and deleting an account with a live plan
 - [ ] **LAUNCH-02**: The site is on Vercel's paid plan before the first real charge, and test keys and live keys can never be mixed up
-- [ ] **LAUNCH-03**: Shapers are told what is changing — the tiers, the founders' reward and `.brd` moving to the low tier — before launch day
+- [ ] **LAUNCH-03**: Shapers are told what is changing — the plans, the early users' deal and `.brd` moving to the GOOD plan — before launch day. *(Ticked when the pages are up: 32-GO-LIVE step 16.)*
 
 ## Just after launch
 
@@ -131,15 +131,15 @@ put off, not dropped. Each has the latest moment it can wait to.
 | BILL-07 | Phase 27 | Complete |
 | BILL-08 | Phase 29 | Complete |
 | BILL-09 | Phase 29 | Complete |
-| GRANT-03 | Phase 30 | Pending |
-| FOUND-01 | Phase 30 | Pending |
-| FOUND-02 | Phase 30 | Pending |
-| FOUND-03 | Phase 30 | Pending |
-| FOUND-04 | Phase 30 | Pending |
-| FOUND-05 | Phase 30 | Pending |
-| LEGAL-01 | Phase 31 | Pending |
-| LEGAL-02 | Phase 31 | Pending |
-| LEGAL-03 | Phase 31 | Pending |
+| GRANT-03 | Phase 30 | Complete |
+| FOUND-01 | Phase 30 | Complete |
+| FOUND-02 | Phase 30 | Complete |
+| FOUND-03 | Phase 30 | Complete |
+| FOUND-04 | Phase 30 | Complete |
+| FOUND-05 | Phase 30 | Complete |
+| LEGAL-01 | Phase 31 | Complete |
+| LEGAL-02 | Phase 31 | Complete |
+| LEGAL-03 | Phase 31 | Complete |
 | LAUNCH-01 | Phase 32 | Pending |
 | LAUNCH-02 | Phase 32 | Pending |
 | LAUNCH-03 | Phase 31 | Pending |

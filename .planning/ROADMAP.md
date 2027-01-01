@@ -96,8 +96,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 27: Tier Names, the Pricing Page and the Locks in the Page** - The founder names the tiers from a mocked-up pricing page; the pricing page is built from the tier table; every screen gives each tier exactly what it includes, each lock naming the tier that unlocks it — behind the switch (completed 2026-12-26)
 - [x] **Phase 28: Saved-Board Limits That Never Take a Board Away** - 3 / 25 / 100 boards (none / 5 / all private), checked on the server wherever a board is made, a plain message at the limit, and a downgrade that never deletes, hides or publishes a board — behind the switch
 - [x] **Phase 29: Paying — Checkout, Managing a Plan and the Emails** - Stripe's hosted checkout, the tier unlocking within seconds on every device, moving up to EPIC, card and cancel in the app, receipts and failed-card notices, the consent record, and the 14-day refund done by hand — all with Stripe's test money
-- [ ] **Phase 30: The Founders' Reward** - Every account made before go-live is a founder: 1 free month of the low tier with no card, then half price kept while the plan never lapses, and every board kept
-- [ ] **Phase 31: Terms, Privacy, a Billing FAQ and Telling the Shapers** - The terms and privacy page rewritten for Stripe, renewals, cancelling, refunds and price changes; a plain-English billing FAQ; and every shaper told what is changing before launch day
+- [x] **Phase 30: The Founders' Reward** - Every account made before launch day is an early user: 1 free month of the GOOD plan with no card, then half price, if started within 60 days, kept while the plan never lapses, and every board kept (completed 2027-01-01)
+- [x] **Phase 31: Terms, Privacy, a Billing FAQ and Telling the Shapers** - The terms and privacy page rewritten for Stripe, renewals, cancelling, refunds and price changes; a plain-English billing FAQ; and every shaper told what is changing before launch day
 - [ ] **Phase 32: Test Money Run-Through and Go-Live** - The whole paying path proven with Stripe's test money, the site on Vercel's paid plan with live and test keys kept apart, the switch turned on, and the founder's own first real purchase refunded
 
 ## Phase Details
@@ -544,19 +544,21 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 ### Phase 30: The Founders' Reward
 
-**Goal**: Everyone with an account before billing goes live is a founder — 1 free month of the low tier, then half price kept as long as their plan never lapses, and every board kept
+**Goal**: Everyone with an account before launch day is an early user — 1 free month of the GOOD plan, then half price (started within 60 days) kept as long as their plan never lapses, and every board kept
 **Depends on**: Phase 29 (the Stripe prices a founder's offer is built on)
 **Requirements**: FOUND-01, FOUND-02, FOUND-03, FOUND-04, FOUND-05, GRANT-03
 **Success Criteria** (what must be TRUE):
 
-  1. Every account that exists before go-live, the hand-marked Pro accounts included, is recorded as a founder automatically — the founder runs the backfill on production and reads the count back — and an account made after the go-live moment is not.
-  2. A signed-in founder sees the founders' prices on the pricing page: 1 month of the low tier free with no card, the day it ends shown, then $3 a month or $24 a year; and, within 60 days of launch, the high tier at $7.50 a month or $60 a year instead.
-  3. A founder keeps the founders' price as long as the plan never lapses; a failed card keeps it through the grace window.
-  4. A founder keeps every board saved before launch, even beyond their tier's limit.
+  1. Every account made before the launch moment is recorded as an early user automatically, and one made after it is not. Accounts once marked Pro by hand are treated no differently, and their hand-given EPIC ends at launch; the site owner's own plan is untouched. (The run on production and its read-back are Phase 32's.)
+  2. A signed-in early user sees their own deal on the pricing page: 1 month of the GOOD plan free with no card, the day it ends shown; then, started within 60 days of launch, GOOD at $3 a month or $24 a year, or EPIC at $7.50 a month or $60 a year. GOOD bought in the free month is first charged when the month ends; EPIC is paid, and opens, the day it is bought.
+  3. An early user keeps the half price as long as the plan never lapses; a failed card keeps it for its 14 days; a plan that lapses inside the 60 days can be started again at half price.
+  4. An early user keeps every board saved before launch, even beyond their plan's limit.
+
+*Reworded 2027-01-01 to the founder's later rulings (30-CONTEXT, 32-CONTEXT D-14).*
 
 *Shortened by the founder on 2026-12-27: 1 free month, not 3; the Founder mark and the 30 days to come back wait until just after launch (AFTER-06, AFTER-07). Settled 2026-12-29 by the founder: the free month starts on launch day for everyone, and either plan can be started at half price until the same day, 60 days after launch; after that, full price.*
 
-**Plans**: 15 plans, in 11 waves (planned 2026-12-29, 30-10 added the same evening, revised the same day after the plan check; 30-11 to 30-15 added 2026-12-30 for two rulings the founder made after seeing the windows: a plan bought in the free month is first charged the day the free month ends, with the EPIC plan open right away, D-24, which overturns D-11; and the seller's name and address come out of the payment windows, D-25, which overturns D-19; no migration for either; no UI-SPEC, as in 27, 28 and 29; never more than two plans at once, and one at a time from wave 6 on; it stops twice, at the end, for the founder's test-money sitting, now in two short parts four and a half hours apart so he sees the first payments arrive (30-09 and 30-12 to 30-15 revised 2026-12-30 after the plan check: the GOOD plan is kept until the EPIC purchase is finished, and the agent runs everything in the sittings but the sign-ups, the cards and Stripe's own pages); the window's terms line and the new words beside the box, D-17 and D-18, are built here for every buyer; his own account is never charged, D-21; everyone signed up before launch gets the same deal, so the plans from the old Pro tag end at the launch moment, D-22)
+**Plans**: 15 plans, in 11 waves (planned 2026-12-29, 30-10 added the same evening, revised the same day after the plan check; 30-11 to 30-15 added 2026-12-30 for two rulings the founder made after seeing the windows: a plan bought in the free month is first charged the day the free month ends, with the EPIC plan open right away, D-24, which overturns D-11 (the EPIC half was replaced by 32-CONTEXT D-14: EPIC is paid the day it is bought); and the seller's name and address come out of the payment windows, D-25, which overturns D-19; no migration for either; no UI-SPEC, as in 27, 28 and 29; never more than two plans at once, and one at a time from wave 6 on; it stops twice, at the end, for the founder's test-money sitting, now in two short parts four and a half hours apart so he sees the first payments arrive (30-09 and 30-12 to 30-15 revised 2026-12-30 after the plan check: the GOOD plan is kept until the EPIC purchase is finished, and the agent runs everything in the sittings but the sign-ups, the cards and Stripe's own pages); the window's terms line and the new words beside the box, D-17 and D-18, are built here for every buyer; his own account is never charged, D-21; everyone signed up before launch gets the same deal, so the plans from the old Pro tag end at the launch moment, D-22)
 
 **Wave 1**
 
@@ -616,9 +618,9 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 **Success Criteria** (what must be TRUE):
 
   1. The terms say that prices and which features sit in which tier may change, and that a change reaches a paying shaper only at their next renewal, with at least 30 days' emailed notice and the right to cancel.
-  2. The terms and privacy pages name Stripe as the seller and payment processor and set out renewal, cancelling and the 14-day refund rule; the `[PAYMENT PROVIDER]` placeholder is gone. *(Planning note, 2026-12-25: both pages also say every paid plan starts boards private and shows the logo in the Shop; only EPIC does, so those sentences are corrected here.)*
-  3. A plain-English billing FAQ answers what each tier includes, what happens to boards on a downgrade, refunds and the founders' price.
-  4. Before launch day every shaper with an account is told — by email, and on the site for anyone visiting — about the tiers, the founders' reward and `.brd` export and Open as a Board moving to the low tier, with the date it all starts.
+  2. The terms and privacy pages say that Stripe charges and collects every payment for us and set out renewal, cancelling and the 14-day refund rule; the `[PAYMENT PROVIDER]` placeholder is gone. *(Planning note, 2026-12-25: both pages also say every paid plan starts boards private and shows the logo in the Shop; only EPIC does, so those sentences are corrected here.)*
+  3. A plain-English billing FAQ answers what each tier includes, what happens to boards on a downgrade, refunds and the early users' price.
+  4. Before launch day shapers are told on the site (no email: 32-CONTEXT) about the plans, the early users' deal and `.brd` export and Open as a Board moving to the GOOD plan, with the date it all starts.
   5. From the day the notice goes out until launch day, `/pricing` opens to be read: the three plans, their prices, the board limits and the side-by-side table, the day plans start in place of every buying button, and the early users' free month and half price said plainly. Nothing can be bought, no plan is marked as the reader's own, and on launch day the page becomes the ordinary one by itself. The day is one server setting; without it the page stays "not found", as today. *(The founder, 2026-12-29, so the email can link to the tick list.)*
 
 **Plans**: 7 plans in 4 waves (planned 2026-12-30; no UI-SPEC, as in 27 to 30; never more than two builders at once)
@@ -650,10 +652,10 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 **Requirements**: LAUNCH-01, LAUNCH-02
 **Success Criteria** (what must be TRUE):
 
-  1. Before any real card, the whole path runs on a production build with Stripe's test money: buy, unlock, cancel, re-lock, a declined renewal, a card needing the bank's extra check, a refund, a founder's expired card, and deleting an account with a live plan (which ends the plan).
+  1. Before any real card, the whole path runs on a production build with Stripe's test money: buy, unlock, cancel, re-lock, a declined renewal, a card needing the bank's extra check, a refund, an early user's expired card, and deleting an account with a live plan (which ends the plan).
   2. The site is on Vercel's paid plan before the first real charge; live keys sit only in production and test keys everywhere else, and the app refuses to take a payment if a key is in the wrong place.
-  3. After the full browser suite and a code review of the whole branch, the switch is turned on: the pricing page, the locks and the limits are live for every shaper, and the founders are fixed at the go-live moment.
-  4. The founder buys a plan on the live site with his own card, sees the tier unlock, and refunds it.
+  3. After the full browser suite and a code review of the whole branch, the switch is turned on: the pricing page, the locks and the limits are live for every shaper, and the early users are fixed at the launch moment.
+  4. The founder buys a plan on the live site with real money, from a new account, sees the tier unlock, and refunds it.
 
 **Plans**: 10/11 plans executed
 Plans:
@@ -707,6 +709,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
 | 28. Saved-Board Limits That Never Take a Board Away | 12/12 | Complete | 2026-12-28 |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 11/11 | Complete | 2026-12-29 |
-| 30. The Founders' Reward | 15/15 | In Progress| — |
-| 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 7/7 | In Progress| — |
+| 30. The Founders' Reward | 15/15 | Complete | 2027-01-01 |
+| 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 7/7 | Complete | 2026-12-31 |
 | 32. Test Money Run-Through and Go-Live | 10/11 | In Progress | — |

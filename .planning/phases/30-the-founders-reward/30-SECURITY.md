@@ -4,11 +4,9 @@ slug: the-founders-reward
 status: draft
 # threats_open = count of OPEN threats at or above workflow.security_block_on severity (the blocking gate)
 threats_open: 0
-# threats_waiting = thirteen of this phase's own. None is a safeguard missing from code that is built: the two
-# test-money sittings with the founder (plans 30-09 and 30-15) have not happened, and the phase gate (plan 30-14,
-# Tasks 2 and 3) has not run. Phase 29's W-1 (the production migration before the next push) also still waits and
-# now covers migration 0024 as well as 0023; it is listed below as carried and is not counted in the thirteen.
-threats_waiting: 13
+# The thirteen that waited for the gate and the two sittings closed on January 1, 2027 (see the audit trail).
+# status stays draft until production has its migrations (32-GO-LIVE steps 7 to 9).
+threats_waiting: 0
 asvs_level: 1
 register_authored_at_plan_time: true
 created: 2026-12-30
@@ -132,11 +130,11 @@ created: 2026-12-30
 | T-30-56 | 05 | Elevation of privilege | high | mitigate | `move-plan.ts:145-147` (`launchHeld`), `:201`. Tests `move-plan.test.ts:873-1007` (no row, a row with no grant, an ended grant; a launch moment still ahead stops it just the same) | closed |
 | T-30-57 | 05 | Denial of service | high | mitigate | The mark script `:322` (the moment and the endings in one batch), `early-users-plan.ts:761-764` (the read-back fails on an old-tag plan with no end date or one that ends at another instant). Tests `early-users-plan.test.ts:599-621` (one millisecond either side, on the real reader) | closed |
 | T-30-58 | 05 | Tampering | low | accept | AR-30-02 | closed (accepted) |
-| T-30-60 | 09 | Information disclosure | high | mitigate | Plan 30-09 is a sitting with the founder that has not happened; its record does not exist yet. Today the walk sheet and the to-do hold lines to paste and no key, id, link, name or address (the search of T-30-51) | waiting (W-1) |
-| T-30-61 | 09 | Tampering | medium | mitigate | Not happened. The plan keeps the catalogue's writing run, every link, every card and every press on Stripe's pages for the founder; `scripts/stripe-test-checkout.ts:966-974` still refuses every live key | waiting (W-1) |
-| T-30-62 | 09 | Elevation of privilege | high | mitigate | Not happened. What is in place: the mark script refuses a key and a database that do not belong together (T-30-12), and the practice option is refused beside the production option (T-30-74) | waiting (W-1) |
-| T-30-63 | 09 | Elevation of privilege | medium | accept | AR-30-03, with a look that has not happened yet: a price changed on Link's own page. The app's part is built (T-30-22, T-30-28) | waiting (W-1) |
-| T-30-64 | 09 | Denial of service | medium | mitigate | Not happened. What is in place: the read-back's own line for the site owner's plan, and a run that fails when the count changes (T-30-19) | waiting (W-1) |
+| T-30-60 | 09 | Information disclosure | high | mitigate | Plan 30-09 is a sitting with the founder that has not happened; its record does not exist yet. Today the walk sheet and the to-do hold lines to paste and no key, id, link, name or address (the search of T-30-51) | closed, January 1: 30-SITTING.md, sitting one |
+| T-30-61 | 09 | Tampering | medium | mitigate | Not happened. The plan keeps the catalogue's writing run, every link, every card and every press on Stripe's pages for the founder; `scripts/stripe-test-checkout.ts:966-974` still refuses every live key | closed, January 1: 30-SITTING.md, sitting one |
+| T-30-62 | 09 | Elevation of privilege | high | mitigate | Not happened. What is in place: the mark script refuses a key and a database that do not belong together (T-30-12), and the practice option is refused beside the production option (T-30-74) | closed, January 1: 30-SITTING.md, sitting one |
+| T-30-63 | 09 | Elevation of privilege | medium | accept | AR-30-03, with a look that has not happened yet: a price changed on Link's own page. The app's part is built (T-30-22, T-30-28) | accepted (AR-30-03). The sittings never changed a price on Link's own page; the look with real money is on 32-GO-LIVE.md |
+| T-30-64 | 09 | Denial of service | medium | mitigate | Not happened. What is in place: the read-back's own line for the site owner's plan, and a run that fails when the count changes (T-30-19) | closed, January 1: 30-SITTING.md, sitting one |
 | T-30-65 | 11 | Tampering | high | mitigate | `checkout.ts:257-277` (the first payment's moment at `:269` is the offer's own, from the record), `first-payment.ts:49-58`; no argument of `startCheckout` reaches it (`ownership.test.ts:262`). The zone is cleaned at `billing.ts:290-292` and goes only to the day's formatter, which falls back for a name it does not know (`plan-view.ts:299-317`, `founding.ts:180-192`). Tests `checkout.test.ts:1163-1293`, `:1333`, `first-payment-later.test.ts:159-180` | closed |
 | T-30-66 | 11 | Elevation of privilege | high | mitigate | `plan-state.ts:314-334`. Tests `plan-state.test.ts:577-815` (the table of every other state). The plan said one caller; since plan 30-12 the rule has three more doors, each named and held to one call by `plan-state.test.ts:819-860` (the checkout's look, the read's ending, the move up's standing) | closed |
 | T-30-67 | 11 | Tampering | high | mitigate | `first-payment.ts:32` (two hours), `:56-58` (rounded up to the second), `:81-97`; `checkout.ts:512-514` (`not-yet`). Tests `checkout.test.ts:1343-1406`, `first-payment-later.test.ts:116-126`. Whether Stripe really bills at that second is the second sitting's to see (T-30-84) | closed |
@@ -151,14 +149,14 @@ created: 2026-12-30
 | T-30-76 | 13 | Repudiation | medium | mitigate | `billing-copy.ts:165`, `:240-242` (the copy-by-email line is part of the stored text). Tests `no-seller-source.test.ts:313-326` (exactly once in every window, and in every version) | closed |
 | T-30-77 | 13 | Denial of service | medium | mitigate | Nothing in `components/billing/agreement-window.tsx` asks for a seller's line before it draws its box (`no-seller-source.test.ts:187`). The browser rows that tick the box the moment the window opens were not run (W-3) | closed |
 | T-30-78 | 13 | Tampering | low | mitigate | `billing-stand-in.test.ts:166-287` (each choice is a record read by the reader's own rules), `:292-491` (the ten early ones) | closed |
-| T-30-79 | 14 | Information disclosure | high | mitigate | Checked today for the two pages plan 30-14 has written, the walk sheet and the to-do: no key, signing value, database address, link, id, name or address (the search of T-30-51). The gate's own record is still to be written | waiting (W-3) |
-| T-30-80 | 14 | Elevation of privilege | high | mitigate | The gate has not run. This audit listed, read and named no settings file, so it cannot say whether the founder's file is in the folder | waiting (W-3) |
-| T-30-81 | 14 | Repudiation | medium | mitigate | The gate has not run | waiting (W-3) |
-| T-30-82 | 14 | Tampering | medium | mitigate | The gate has not run | waiting (W-3) |
-| T-30-83 | 15 | Information disclosure | high | mitigate | Plan 30-15 is the second sitting, not happened; its record does not exist yet | waiting (W-2) |
-| T-30-84 | 15 | Tampering | high | mitigate | Not happened. The code's side is closed (T-30-67); what only Stripe can show is the time on each first bill | waiting (W-2) |
-| T-30-85 | 15 | Elevation of privilege | high | mitigate | Not happened. In place as for T-30-62 | waiting (W-2) |
-| T-30-86 | 15 | Denial of service | medium | mitigate | Not happened. In place as for T-30-64 | waiting (W-2) |
+| T-30-79 | 14 | Information disclosure | high | mitigate | Checked today for the two pages plan 30-14 has written, the walk sheet and the to-do: no key, signing value, database address, link, id, name or address (the search of T-30-51). The gate's own record is still to be written | closed, January 1: 30-GATE.md, `GATE: passed` |
+| T-30-80 | 14 | Elevation of privilege | high | mitigate | The gate has not run. This audit listed, read and named no settings file, so it cannot say whether the founder's file is in the folder | closed, January 1: 30-GATE.md, `GATE: passed` |
+| T-30-81 | 14 | Repudiation | medium | mitigate | The gate has not run | closed, January 1: 30-GATE.md, `GATE: passed` |
+| T-30-82 | 14 | Tampering | medium | mitigate | The gate has not run | closed, January 1: 30-GATE.md, `GATE: passed` |
+| T-30-83 | 15 | Information disclosure | high | mitigate | Plan 30-15 is the second sitting, not happened; its record does not exist yet | closed, January 1: 30-SITTING.md, sitting two |
+| T-30-84 | 15 | Tampering | high | mitigate | Not happened. The code's side is closed (T-30-67); what only Stripe can show is the time on each first bill | closed, January 1: 30-SITTING.md, sitting two |
+| T-30-85 | 15 | Elevation of privilege | high | mitigate | Not happened. In place as for T-30-62 | closed, January 1: 30-SITTING.md, sitting two |
+| T-30-86 | 15 | Denial of service | medium | mitigate | Not happened. In place as for T-30-64 | closed, January 1: 30-SITTING.md, sitting two |
 | T-30-SC | all | Tampering | high | mitigate | `git diff 35493497^ 52bf2204 -- package.json package-lock.json` is empty across the phase's commits | closed |
 
 *Status: open · closed · waiting · open — below high threshold (non-blocking)*
@@ -277,6 +275,7 @@ Each of these was an attempt to get something the app should not give. None succ
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-12-30 | 86 | 73 | 0 open, 13 waiting (W-1 to W-3), and Phase 29's W-1 carried | gsd-security-auditor (Fable), at `52bf2204` |
+| 2027-01-01 | the 13 that waited | 12, and T-30-63 accepted | 0 open, 0 waiting; the production migrations still carried | the orchestrator, from 30-GATE.md and 30-SITTING.md |
 
 ---
 
@@ -285,7 +284,7 @@ Each of these was an attempt to get something the app should not give. None succ
 - [x] All threats have a disposition (mitigate / accept / transfer)
 - [x] Accepted risks documented in Accepted Risks Log
 - [x] `threats_open: 0` confirmed
-- [ ] The thirteen waiting threats settled (W-1 the first sitting, W-2 the second sitting, W-3 the gate)
+- [x] The thirteen waiting threats settled, January 1, 2027 (W-1 the first sitting, W-2 the second sitting, W-3 the gate)
 - [ ] Production has migrations 0023 and 0024 (carried from Phase 29's W-1)
 - [ ] `status: verified` set in frontmatter
 
