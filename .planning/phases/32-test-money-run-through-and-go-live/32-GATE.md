@@ -71,3 +71,15 @@ The whole browser suite on the final code, e6bf5367, from 8 PM to 10:43 PM, with
 Step 13 dates the Terms and the privacy page, and the unit tests and the built site run once more on that.
 
 GATE ONE: passed
+
+## The dated version, tested ahead, January 1, 2027, 2:14 to 2:29 AM
+
+On spare copies of 0ad612e8, with the four pages step 13 writes: notice day January 1, new-terms day January 17. It holds for a push on Friday, January 1.
+
+| Run | Result |
+|---|---|
+| The fill command and the two words pages | exit 0 |
+| Unit tests | exit 0: 25,497 passed, 9 skipped |
+| The built site | exit 0: 134 passed, 19 skipped |
+
+At step 13 the four pages are written here for real and compared with the tested ones. If they are the same and no app code has changed since, these runs stand. If the push slips past Friday, or anything differs, both runs are made again.
