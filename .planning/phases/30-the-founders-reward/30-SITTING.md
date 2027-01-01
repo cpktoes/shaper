@@ -39,3 +39,11 @@
 - Every message from Stripe was answered 200. Neither of the two lines that mean "stop" was printed.
 - `stripe-catalog.ts --check` exits 0.
 - **Sitting one: passed.** The app stays up for 4:09 PM.
+
+## Sitting two
+
+- **The first bills came late.** The free month ended at 4:09 PM. Stripe ended F's plan at 4:30 PM, opened A's $3.00 bill at 4:41 PM, and D's $24.00 and E's $3.00 at 4:46 PM. Its own times for taking the money were 5:41 and 5:46 PM. At 6:22 PM all three were still `draft`, never tried, with no error on any of them. So the wait on the walk sheet, one hour and five minutes, is too short.
+- **Nobody is locked out in that wait.** At 6:22 PM the practice copy still held A and E on GOOD by the month and D on GOOD by the year, all `active`.
+- **F ended at 4:30 PM and was never charged:** `canceled`, no bill.
+- **Steps 12 and 13, B, C and F, done by 6:20 PM.** B and C read as they should. C's day is January 30, because C paid on December 30.
+- **F's page reads "Your plan has ended.", without GOOD. The walk sheet was wrong, not the app.** F never paid, so the record holds no plan's name once the plan is over, and the app uses the sentence on 29-WORDS for a plan whose name is not known. The line under it, with the day for half price, was there.

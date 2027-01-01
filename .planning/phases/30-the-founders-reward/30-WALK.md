@@ -115,13 +115,13 @@ If you see something else than what is written, write a line under the step and 
 
 Start when the agent says it is ready, at or after the **Come back at** time. The days below are right for December 31.
 
-- [ ] **12. As B,** still signed in: reload, and open **Your plan**. (1 minute)
+- [x] **12. As B,** still signed in: reload, and open **Your plan**. (1 minute)
 
   You should see: "FAIR plan", and "Your EPIC plan has ended."
 
-- [ ] **13. As C, then as F:** open **Your plan**. (2 minutes)
+- [x] **13. As C, then as F:** open **Your plan**. (2 minutes)
 
-  You should see: C has the EPIC plan and "Renews on Jan 31, 2027." F has the FAIR plan and "Your GOOD plan has ended. You're on the FAIR plan. You keep every board."
+  You should see: C has the EPIC plan and "Renews on Jan 30, 2027." F has the FAIR plan and "Your plan has ended. You're on the FAIR plan. You keep every board."
 
 - [ ] **14. As E:** open **Your plan**. (1 minute)
 
